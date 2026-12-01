@@ -1,0 +1,77 @@
+# GPU & Display
+
+- id: gpu.hags.disable
+  title: Turn off hardware-accelerated GPU scheduling
+  category: GPU & Display
+  subcategory: Graphics
+  tags: [hags, gpu scheduling, latency, frame generation]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: reboot
+  affects: [Gaming, Display]
+  description: >
+    Turns off hardware-accelerated GPU scheduling (HAGS), so Windows instead of the GPU manages the GPU's
+    work queue. HAGS is on by default for most current GPUs.
+  implications: >
+    Occasionally fixes stutter or crashes with older drivers or capture software. On current drivers it
+    usually helps slightly, so only turn it off to fix a specific problem.
+  breaks:
+    - feature: DLSS Frame Generation
+      detail: NVIDIA Frame Generation requires HAGS; the option greys out in games.
+    - feature: AMD Fluid Motion Frames and some newer GPU features
+      detail: Features that depend on GPU-side scheduling may be unavailable.
+  warnings:
+    - when: gpu.nvidiaPresent
+      severity: medium
+      message: You have NVIDIA graphics. DLSS Frame Generation stops working without HAGS.
+  actions:
+    - registry.set: { hive: machine, path: 'SYSTEM\CurrentControlSet\Control\GraphicsDrivers', name: HwSchMode, type: dword, value: 1, default: { type: dword, value: 2 } }
+
+- id: gpu.windowed-optimizations.enable
+  title: Turn on optimizations for windowed games
+  category: GPU & Display
+  subcategory: Graphics
+  tags: [flip model, windowed, borderless, latency]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Gaming, Display]
+  description: >
+    Turns on "Optimizations for windowed games", which upgrades older DirectX 10/11 games running windowed or
+    borderless to the flip presentation model.
+  implications: >
+    Lower latency and support for variable refresh rate and Auto HDR in borderless games. This writes the
+    whole DirectX graphics-preference value, so the Variable refresh rate and Auto HDR switches under
+    Settings > Display > Graphics return to their defaults.
+  breaks:
+    - feature: Custom Graphics settings toggles
+      detail: Any changes you made to Variable refresh rate or Auto HDR in Graphics settings are reset; undoing this tweak restores them.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\DirectX\UserGpuPreferences', name: DirectXUserGlobalSettings, type: string, value: 'SwapEffectUpgradeEnable=1;', default: absent }
+
+- id: gpu.mpo.disable
+  title: Disable multiplane overlay (MPO)
+  category: GPU & Display
+  subcategory: Display
+  tags: [mpo, flicker, black screen, dwm]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: reboot
+  affects: [Display, Gaming, Battery]
+  description: >
+    Sets the Desktop Window Manager OverlayTestMode value to 5, which turns off multiplane overlays — the
+    display feature that lets windows such as videos and games bypass desktop composition.
+  implications: >
+    A long-standing fix for flickering, black screens and browser stutter on some NVIDIA and multi-monitor
+    setups. Without MPO, windowed games and videos can have slightly higher latency and laptops use more
+    power during video playback. Recent Windows builds may ignore this value.
+  breaks:
+    - feature: Independent flip for windowed apps
+      detail: Windowed games and video lose the low-latency overlay path.
+    - feature: Video playback battery life
+      detail: Laptops may use more power while playing video.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Microsoft\Windows\Dwm', name: OverlayTestMode, type: dword, value: 5, default: absent }

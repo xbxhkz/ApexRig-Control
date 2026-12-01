@@ -6,7 +6,7 @@ namespace ApexRig.Catalog.Tests;
 public class CatalogContentTests
 {
     /// <summary>Raised by each content task: 22 (T15) → 42 (T16) → 62 (T17) → 80 (T18).</summary>
-    private const int MinimumEntries = 22;
+    private const int MinimumEntries = 42;
 
     private static readonly TweakCatalog Catalog = CatalogLoader.LoadEmbedded();
 

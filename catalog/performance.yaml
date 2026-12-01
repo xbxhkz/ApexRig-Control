@@ -1,0 +1,227 @@
+# Performance & Gaming — values read from a stock 26100+ install; disputed tweaks are labelled as such.
+
+- id: perf.game-mode.disable
+  title: Turn off Game Mode
+  category: Performance & Gaming
+  subcategory: Gaming
+  tags: [game mode, gaming, fps]
+  tier: safe
+  evidence: disputed
+  reversibility: exact
+  restart: none
+  affects: [Gaming, Performance]
+  description: >
+    Turns off Game Mode, which tells Windows to prioritize the game you're playing and to hold back Windows
+    Update installs and driver installs while you play.
+  implications: >
+    On current Windows 11, Game Mode helps more than it hurts on most PCs, so leave it on unless you have
+    measured stutter with it. A few older titles and capture setups behave better without it.
+  breaks:
+    - feature: Game-time resource prioritization
+      detail: Background apps compete equally with the game for CPU time.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\GameBar', name: AutoGameModeEnabled, type: dword, value: 0, default: absent }
+
+- id: perf.game-dvr.disable
+  title: Turn off background game recording (Game DVR)
+  category: Performance & Gaming
+  subcategory: Gaming
+  tags: [game dvr, capture, recording, xbox]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Gaming, Performance]
+  description: >
+    Turns off Xbox Game Bar's capture features, including "Record what happened" background recording, which
+    keeps encoding the last few minutes of gameplay in the background.
+  implications: >
+    Frees GPU encoder time and a little performance in games. Game Bar's record and screenshot buttons stop
+    working; use your GPU vendor's tool (NVIDIA App, AMD Adrenalin) or OBS instead.
+  breaks:
+    - feature: Game Bar capture (Win+Alt+R, Win+Alt+G)
+      detail: Recording clips and "record what happened" stop working.
+  actions:
+    - registry.set: { hive: user, path: 'System\GameConfigStore', name: GameDVR_Enabled, type: dword, value: 0, default: { type: dword, value: 1 } }
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\GameDVR', name: AppCaptureEnabled, type: dword, value: 0, default: absent }
+
+- id: perf.game-bar-controller.disable
+  title: Don't open Game Bar with the controller Xbox button
+  category: Performance & Gaming
+  subcategory: Gaming
+  tags: [game bar, xbox, controller]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Gaming, Input]
+  description: >
+    Stops the Xbox button on a controller from opening Xbox Game Bar.
+  implications: >
+    Pressing the Xbox/Guide button no longer pops up the overlay in the middle of a game. Win+G still opens it.
+  breaks:
+    - feature: Controller shortcut to Game Bar
+      detail: The Xbox button no longer opens the overlay; Steam Big Picture can use the button instead.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\GameBar', name: UseNexusForGameBarEnabled, type: dword, value: 0, default: absent }
+
+- id: perf.fullscreen-optimizations.disable
+  title: Disable fullscreen optimizations for all games
+  category: Performance & Gaming
+  subcategory: Gaming
+  tags: [fso, fullscreen exclusive, latency]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: signOut
+  affects: [Gaming, Display]
+  description: >
+    Tells Windows to honor true exclusive fullscreen instead of quietly running fullscreen games in an
+    optimized borderless mode.
+  implications: >
+    Some older DirectX 9–11 games gain a little input latency headroom; most modern games see no difference,
+    and alt-tabbing out of games becomes slower with a black flash.
+  breaks:
+    - feature: Fast alt-tab and overlays in fullscreen games
+      detail: Switching away from a fullscreen game takes longer and some overlays (volume, notifications) can't draw over it.
+    - feature: Auto HDR and windowed game optimizations in exclusive fullscreen
+      detail: These features rely on the optimized path and may not apply.
+  actions:
+    - registry.set: { hive: user, path: 'System\GameConfigStore', name: GameDVR_FSEBehaviorMode, type: dword, value: 2, default: { type: dword, value: 0 } }
+    - registry.set: { hive: user, path: 'System\GameConfigStore', name: GameDVR_HonorUserFSEBehaviorMode, type: dword, value: 1, default: absent }
+    - registry.set: { hive: user, path: 'System\GameConfigStore', name: GameDVR_FSEBehavior, type: dword, value: 2, default: absent }
+    - registry.set: { hive: user, path: 'System\GameConfigStore', name: GameDVR_DXGIHonorFSEWindowsCompatible, type: dword, value: 1, default: absent }
+
+- id: perf.system-responsiveness.games
+  title: Reserve less CPU for background multimedia (SystemResponsiveness 10)
+  category: Performance & Gaming
+  subcategory: Scheduling
+  tags: [mmcss, cpu, latency]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: reboot
+  affects: [Gaming, Audio, Performance]
+  description: >
+    Lowers the share of CPU time the Multimedia Class Scheduler (MMCSS) reserves for low-priority tasks from
+    20% to 10%, giving multimedia-registered threads such as games and audio more time.
+  implications: >
+    Effects are small and inconsistent on modern multi-core CPUs. Some users report smoother audio under
+    load; others see no change.
+  breaks:
+    - feature: Background task responsiveness
+      detail: Background work can feel slower while a game or audio app is busy.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile', name: SystemResponsiveness, type: dword, value: 10, default: { type: dword, value: 20 } }
+
+- id: perf.mmcss-games.high
+  title: Raise MMCSS priority for games
+  category: Performance & Gaming
+  subcategory: Scheduling
+  tags: [mmcss, priority, games task]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: reboot
+  affects: [Gaming, Performance]
+  description: >
+    Changes the MMCSS "Games" task profile to High scheduling category and priority 6 (from Medium and 2).
+    Only games that register with MMCSS use this profile.
+  implications: >
+    Can reduce stutter in games that use MMCSS while other programs are busy. Many games don't register with
+    MMCSS, so they see no difference.
+  breaks:
+    - feature: Fair sharing with other apps
+      detail: Voice chat, streaming or recording software running beside the game may get less CPU time.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games', name: Priority, type: dword, value: 6, default: { type: dword, value: 2 } }
+    - registry.set: { hive: machine, path: 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games', name: Scheduling Category, type: string, value: High, default: { type: string, value: Medium } }
+
+- id: perf.priority-separation.foreground
+  title: Favor the foreground app (Win32PrioritySeparation 0x2A)
+  category: Performance & Gaming
+  subcategory: Scheduling
+  tags: [quantum, foreground boost, scheduler]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: none
+  affects: [Performance]
+  description: >
+    Sets the scheduler to short, fixed time slices with the maximum foreground boost (0x2A), so the window
+    you're using gets three times the CPU time slice of background processes.
+  implications: >
+    The active app (usually your game) gets more CPU time when the system is busy. Benchmarks show little
+    difference on modern CPUs.
+  breaks:
+    - feature: Background throughput
+      detail: Renders, compiles or downloads running in the background can finish more slowly while you use another app.
+  actions:
+    - registry.set: { hive: machine, path: 'SYSTEM\CurrentControlSet\Control\PriorityControl', name: Win32PrioritySeparation, type: dword, value: 42, default: { type: dword, value: 2 } }
+
+- id: perf.power-throttling.disable
+  title: Turn off power throttling
+  category: Performance & Gaming
+  subcategory: Power
+  tags: [eco qos, background, battery]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: reboot
+  affects: [Performance, Battery]
+  description: >
+    Turns off Windows power throttling (EcoQoS), which runs background processes on efficient cores and at
+    lower clock speeds to save power.
+  implications: >
+    Background apps run at full speed. On desktops this mostly matters on hybrid Intel CPUs, where it can stop
+    background work being parked on E-cores. Power use and heat rise slightly.
+  breaks:
+    - feature: Battery life
+      detail: Laptops lose noticeable battery life because background apps are no longer slowed down.
+  warnings:
+    - when: power.isLaptop
+      severity: high
+      message: This is a laptop. Turning off power throttling shortens battery life and can make it run hotter.
+  actions:
+    - registry.set: { hive: machine, path: 'SYSTEM\CurrentControlSet\Control\Power\PowerThrottling', name: PowerThrottlingOff, type: dword, value: 1, default: absent }
+
+- id: perf.startup-delay.remove
+  title: Remove the startup-apps delay
+  category: Performance & Gaming
+  subcategory: Startup
+  tags: [startup, boot, login]
+  tier: safe
+  evidence: reported
+  reversibility: exact
+  restart: none
+  affects: [Startup]
+  description: >
+    Removes the few-second delay Explorer adds before launching startup apps after you sign in.
+  implications: >
+    Startup apps appear sooner, but they now compete with Explorer while the desktop is loading, which can
+    make the first seconds after sign-in feel busier on slow drives.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize', name: StartupDelayInMSec, type: dword, value: 0, default: absent }
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Serialize', name: WaitForIdleState, type: dword, value: 0, default: absent }
+
+- id: perf.background-apps.deny
+  title: Stop Store apps running in the background
+  category: Performance & Gaming
+  subcategory: Apps
+  tags: [background apps, uwp, notifications]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: signOut
+  affects: [Apps, Notifications, Battery]
+  description: >
+    Sets the "Let Windows apps run in the background" policy to Force Deny for every Microsoft Store app.
+  implications: >
+    Fewer background processes and slightly better battery life. Store apps only do work while they are open.
+  breaks:
+    - feature: Notifications from Store apps
+      detail: Apps like Phone Link, WhatsApp, Mail and Calendar can't receive or show notifications while closed.
+    - feature: Background sync
+      detail: Store apps stop syncing until you open them.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\AppPrivacy', name: LetAppsRunInBackground, type: dword, value: 2, default: absent }

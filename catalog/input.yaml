@@ -1,0 +1,124 @@
+# Input — Control Panel values are REG_SZ strings; writing them as DWORD would silently do nothing.
+
+- id: input.mouse-acceleration.disable
+  title: Turn off Enhance pointer precision (mouse acceleration)
+  category: Input
+  subcategory: Mouse
+  tags: [mouse, acceleration, aim, raw input]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: signOut
+  affects: [Input, Gaming]
+  description: >
+    Turns off "Enhance pointer precision", so the pointer moves the same distance for the same hand movement
+    no matter how fast you move the mouse.
+  implications: >
+    Consistent 1:1 aim, preferred by most competitive players. If you're used to acceleration, the pointer
+    will feel slower at first; adjust the pointer speed or your mouse DPI. Games that use raw input are
+    unaffected either way.
+  breaks:
+    - feature: Fast pointer flicks with low-DPI mice
+      detail: Crossing large or multiple screens takes more hand movement.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Mouse', name: MouseSpeed, type: string, value: '0', default: { type: string, value: '1' } }
+    - registry.set: { hive: user, path: 'Control Panel\Mouse', name: MouseThreshold1, type: string, value: '0', default: { type: string, value: '6' } }
+    - registry.set: { hive: user, path: 'Control Panel\Mouse', name: MouseThreshold2, type: string, value: '0', default: { type: string, value: '10' } }
+
+- id: input.sticky-keys-shortcut.disable
+  title: Stop the Sticky Keys prompt when pressing Shift five times
+  category: Input
+  subcategory: Keyboard
+  tags: [sticky keys, shift, accessibility, gaming]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: signOut
+  affects: [Input, Accessibility, Gaming]
+  description: >
+    Turns off the keyboard shortcut that offers to turn on Sticky Keys when you press Shift five times.
+  implications: >
+    No more pop-up stealing focus from your game. Sticky Keys itself can still be turned on in Settings >
+    Accessibility > Keyboard.
+  breaks:
+    - feature: Sticky Keys shortcut
+      detail: People who rely on the Shift x5 shortcut must use Settings instead.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Accessibility\StickyKeys', name: Flags, type: string, value: '506', default: { type: string, value: '510' } }
+
+- id: input.filter-keys-shortcut.disable
+  title: Stop the Filter Keys prompt when holding right Shift
+  category: Input
+  subcategory: Keyboard
+  tags: [filter keys, shift, accessibility]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: signOut
+  affects: [Input, Accessibility]
+  description: >
+    Turns off the shortcut that offers Filter Keys when you hold right Shift for eight seconds.
+  implications: >
+    No accidental Filter Keys prompt. The feature remains available in Settings.
+  breaks:
+    - feature: Filter Keys shortcut
+      detail: Filter Keys must be turned on from Settings.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Accessibility\Keyboard Response', name: Flags, type: string, value: '122', default: { type: string, value: '126' } }
+
+- id: input.toggle-keys-shortcut.disable
+  title: Stop the Toggle Keys prompt when holding Num Lock
+  category: Input
+  subcategory: Keyboard
+  tags: [toggle keys, num lock, accessibility]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: signOut
+  affects: [Input, Accessibility]
+  description: >
+    Turns off the shortcut that offers Toggle Keys when you hold Num Lock for five seconds.
+  implications: >
+    No accidental Toggle Keys prompt. The feature remains available in Settings.
+  breaks:
+    - feature: Toggle Keys shortcut
+      detail: Toggle Keys must be turned on from Settings.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Accessibility\ToggleKeys', name: Flags, type: string, value: '58', default: { type: string, value: '62' } }
+
+- id: input.keyboard-delay.shortest
+  title: Shortest keyboard repeat delay
+  category: Input
+  subcategory: Keyboard
+  tags: [keyboard, repeat, typing]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: signOut
+  affects: [Input]
+  description: >
+    Sets the delay before a held key starts repeating to the shortest setting (0, about 250 ms; the default is
+    1, about 500 ms).
+  implications: >
+    Held keys and arrow keys start repeating sooner, which makes text navigation faster. Light typists may get
+    accidental repeated letters.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Keyboard', name: KeyboardDelay, type: string, value: '0', default: { type: string, value: '1' } }
+
+- id: input.hover-time.faster
+  title: Faster mouse hover response
+  category: Input
+  subcategory: Mouse
+  tags: [hover, tooltip, taskbar]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: signOut
+  affects: [Input, Desktop]
+  description: >
+    Lowers the time the pointer must rest on something before Windows treats it as a hover from 400 ms to
+    100 ms (tooltips, taskbar thumbnails and hover-to-open menus).
+  implications: >
+    The desktop feels snappier, but tooltips and thumbnails may pop up when you only pass the pointer over them.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Mouse', name: MouseHoverTime, type: string, value: '100', default: { type: string, value: '400' } }
