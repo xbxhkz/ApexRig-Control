@@ -15,4 +15,5 @@
   <ItemGroup>
   </ItemGroup>
   <ItemGroup><ProjectReference Include="../../src/ApexRig.Core/ApexRig.Core.csproj" /></ItemGroup>
+  <ItemGroup><None Update="Fixtures/**" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

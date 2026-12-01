@@ -1,0 +1,43 @@
+- id: services.wlan-autoconfig.disable
+  title: Disable WLAN AutoConfig service
+  category: Services
+  subcategory: Networking
+  tags: [wifi, wireless]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: reboot
+  affects: [Networking]
+  description: >
+    Stops the Windows service that discovers, connects to and manages Wi-Fi networks.
+  implications: >
+    Saves a negligible amount of RAM on desktops that only use Ethernet.
+  breaks:
+    - feature: Wi-Fi
+      detail: No wireless networks can be found or joined until the service is re-enabled.
+    - feature: Mobile hotspot
+      detail: Sharing your connection over Wi-Fi stops working.
+  dependsOn: []
+  conflictsWith: []
+  warnings:
+    - when: network.activeIsWifi
+      severity: high
+      message: You're connected over Wi-Fi right now. Applying this will disconnect you.
+  appliesTo:
+    minBuild: 26100
+    requires: [hardware.hasWifiAdapter]
+  actions:
+    - service.startType: { name: WlanSvc, target: disabled, default: automatic, stopNow: false }
+
+- id: privacy.advertising-id.disable
+  title: Turn off advertising ID
+  category: Privacy & Telemetry
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Privacy]
+  description: Stops apps from using your advertising ID.
+  implications: Ads in apps are less personalized.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo', name: Enabled, type: dword, value: 0, default: absent }
