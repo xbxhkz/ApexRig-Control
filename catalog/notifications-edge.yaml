@@ -1,0 +1,155 @@
+# Notifications and Edge. Edge policies (HKLM\SOFTWARE\Policies\Microsoft\Edge) are documented on Microsoft Learn;
+# any Edge policy makes edge://management show "Your browser is managed by your organization".
+
+- id: notify.tips.disable
+  title: Turn off tips and suggestions notifications
+  category: Notifications
+  subcategory: System
+  tags: [tips, suggestions, notifications]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Notifications]
+  description: >
+    Turns off "Get tips and suggestions when using Windows".
+  implications: >
+    No more pop-ups suggesting features or Microsoft services.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', name: SubscribedContent-338389Enabled, type: dword, value: 0, default: absent }
+
+- id: notify.welcome-experience.disable
+  title: Don't show the Windows welcome experience after updates
+  category: Notifications
+  subcategory: System
+  tags: [welcome, whats new, updates]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Notifications]
+  description: >
+    Turns off "Show me the Windows welcome experience after updates and occasionally when I sign in to
+    highlight what's new and suggested".
+  implications: >
+    No full-screen "what's new" pages after feature updates.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', name: SubscribedContent-310093Enabled, type: dword, value: 0, default: absent }
+
+- id: notify.finish-setup.disable
+  title: Stop "Let's finish setting up your device" prompts
+  category: Notifications
+  subcategory: System
+  tags: [scoobe, setup, oobe, microsoft 365]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Notifications]
+  description: >
+    Turns off "Suggest ways to get the most out of Windows and finish setting up this device", the
+    full-screen prompt that pushes Microsoft 365, OneDrive backup and Phone Link.
+  implications: >
+    The setup reminder screen no longer appears after sign-in or updates.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement', name: ScoobeSystemSettingEnabled, type: dword, value: 0, default: absent }
+
+- id: notify.lock-screen.disable
+  title: Hide notifications on the lock screen
+  category: Notifications
+  subcategory: Privacy
+  tags: [lock screen, toast, privacy]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Notifications, Privacy]
+  description: >
+    Stops notifications appearing on the lock screen.
+  implications: >
+    Messages and reminders can't be read by someone walking past your locked PC.
+  breaks:
+    - feature: Seeing reminders while locked
+      detail: You must unlock to see notifications that arrived while away.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\PushNotifications', name: LockScreenToastEnabled, type: dword, value: 0, default: absent }
+
+- id: edge.startup-boost.disable
+  title: Turn off Edge startup boost
+  category: Edge
+  subcategory: Performance
+  tags: [edge, startup, background]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Startup, Apps]
+  description: >
+    Sets Edge's StartupBoostEnabled policy to off, so Edge no longer preloads in the background when you sign in.
+  implications: >
+    One less background process after sign-in. Edge opens a little slower the first time. Edge reports that
+    it's "managed by your organization".
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Edge', name: StartupBoostEnabled, type: dword, value: 0, default: absent }
+
+- id: edge.background-mode.disable
+  title: Stop Edge running after it's closed
+  category: Edge
+  subcategory: Performance
+  tags: [edge, background apps, extensions]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Apps, Battery]
+  description: >
+    Sets Edge's BackgroundModeEnabled policy to off, so closing the last Edge window really exits Edge.
+  implications: >
+    Saves memory and battery. Edge reports that it's "managed by your organization".
+  breaks:
+    - feature: Background extensions and web app notifications
+      detail: Extensions and installed web apps can't run or notify you while Edge is closed.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Edge', name: BackgroundModeEnabled, type: dword, value: 0, default: absent }
+
+- id: edge.shopping.disable
+  title: Turn off Edge shopping features
+  category: Edge
+  subcategory: Privacy
+  tags: [edge, shopping, coupons, price comparison]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Apps, Privacy]
+  description: >
+    Sets Edge's EdgeShoppingAssistantEnabled policy to off, removing price comparison, coupons and cashback
+    pop-ups.
+  implications: >
+    No shopping pop-ups while browsing. Edge reports that it's "managed by your organization".
+  breaks:
+    - feature: Coupons and price history
+      detail: Edge stops offering coupons, price tracking and cashback.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Edge', name: EdgeShoppingAssistantEnabled, type: dword, value: 0, default: absent }
+
+- id: edge.sidebar.disable
+  title: Hide the Edge sidebar
+  category: Edge
+  subcategory: Interface
+  tags: [edge, sidebar, copilot]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Apps]
+  description: >
+    Sets Edge's HubsSidebarEnabled policy to off, removing the app launcher bar on the right side of Edge.
+  implications: >
+    More room for web pages. On current Edge the Copilot toolbar button is controlled separately and may still
+    show. Edge reports that it's "managed by your organization".
+  breaks:
+    - feature: Sidebar apps
+      detail: Sidebar tools and apps pinned to the sidebar are no longer available.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Edge', name: HubsSidebarEnabled, type: dword, value: 0, default: absent }

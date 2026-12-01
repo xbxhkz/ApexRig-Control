@@ -1,0 +1,397 @@
+# Visual Effects & Desktop, Taskbar & Start, File Explorer
+
+- id: visual.transparency.disable
+  title: Turn off transparency effects
+  category: Visual Effects & Desktop
+  subcategory: Appearance
+  tags: [transparency, acrylic, mica, gpu]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Desktop, Battery]
+  description: >
+    Turns off the see-through blur (acrylic and Mica) on the taskbar, Start, Action Center and app windows.
+  implications: >
+    Surfaces become solid colors. Slightly less GPU work, which can help battery life on older laptops.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize', name: EnableTransparency, type: dword, value: 0, default: { type: dword, value: 1 } }
+
+- id: visual.window-animations.disable
+  title: Turn off minimize and maximize animations
+  category: Visual Effects & Desktop
+  subcategory: Animations
+  tags: [animations, snappy, minimize]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: signOut
+  affects: [Desktop]
+  description: >
+    Turns off the zoom animation when windows minimize, maximize and restore.
+  implications: >
+    Windows appear and disappear instantly, which makes the desktop feel faster.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Desktop\WindowMetrics', name: MinAnimate, type: string, value: '0', default: { type: string, value: '1' } }
+
+- id: visual.taskbar-animations.disable
+  title: Turn off taskbar animations
+  category: Visual Effects & Desktop
+  subcategory: Animations
+  tags: [animations, taskbar]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Desktop, Taskbar]
+  description: >
+    Turns off animations for taskbar buttons and thumbnails.
+  implications: >
+    Taskbar buttons and previews appear without sliding or fading.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: TaskbarAnimations, type: dword, value: 0, default: absent }
+
+- id: visual.menu-delay.shorter
+  title: Open submenus faster
+  category: Visual Effects & Desktop
+  subcategory: Animations
+  tags: [menu delay, context menu, snappy]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: signOut
+  affects: [Desktop]
+  description: >
+    Lowers the delay before a cascading menu opens when you hover over it from 400 ms to 100 ms.
+  implications: >
+    Right-click submenus such as "Send to" and "Open with" appear almost instantly. They can also open when
+    you only pass the pointer over them.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Desktop', name: MenuShowDelay, type: string, value: '100', default: { type: string, value: '400' } }
+
+- id: visual.snap-flyout.disable
+  title: Hide the Snap layouts flyout on the maximize button
+  category: Visual Effects & Desktop
+  subcategory: Windows
+  tags: [snap, layouts, maximize]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Desktop]
+  description: >
+    Stops the Snap layouts panel from popping up when you hover over a window's maximize button.
+  implications: >
+    No accidental pop-ups near the maximize button. Snap layouts still work with Win+Z and window dragging.
+  breaks:
+    - feature: Hover-to-snap on the maximize button
+      detail: You need Win+Z or drag to the top of the screen to use Snap layouts.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: EnableSnapAssistFlyout, type: dword, value: 0, default: absent }
+
+- id: visual.wallpaper-quality.full
+  title: Use full-quality desktop wallpaper
+  category: Visual Effects & Desktop
+  subcategory: Appearance
+  tags: [wallpaper, jpeg, compression]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Desktop]
+  description: >
+    Stops Windows recompressing JPEG wallpapers to about 85% quality when you set them.
+  implications: >
+    Wallpapers keep their full detail and don't show compression banding. Takes effect next time you set a
+    wallpaper.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\Desktop', name: JPEGImportQuality, type: dword, value: 100, default: absent }
+
+- id: visual.this-pc-icon.show
+  title: Show "This PC" on the desktop
+  category: Visual Effects & Desktop
+  subcategory: Desktop icons
+  tags: [this pc, computer, desktop icons]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Desktop]
+  description: >
+    Adds the This PC icon to the desktop, the same as ticking it in Desktop icon settings.
+  implications: >
+    One-click access to your drives from the desktop.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel', name: '{20D04FE0-3AEA-1069-A2D8-08002B30309D}', type: dword, value: 0, default: absent }
+
+- id: taskbar.widgets.disable
+  title: Turn off Widgets
+  category: Taskbar & Start
+  subcategory: Taskbar
+  tags: [widgets, news, weather]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: explorer
+  affects: [Taskbar, Privacy]
+  description: >
+    Sets the "Allow widgets" policy to off, removing the Widgets board and its taskbar button for every user.
+  implications: >
+    The weather/news button disappears and the widgets background process no longer runs. Settings shows
+    Widgets as managed by your organization.
+  breaks:
+    - feature: Widgets board (Win+W)
+      detail: News, weather and other widgets can't be opened.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Dsh', name: AllowNewsAndInterests, type: dword, value: 0, default: absent }
+
+- id: taskbar.task-view.hide
+  title: Hide the Task View button
+  category: Taskbar & Start
+  subcategory: Taskbar
+  tags: [task view, virtual desktops]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Taskbar]
+  description: >
+    Removes the Task View button from the taskbar.
+  implications: >
+    More room on the taskbar. Task View still opens with Win+Tab.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: ShowTaskViewButton, type: dword, value: 0, default: absent }
+
+- id: taskbar.search.icon-only
+  title: Show search as an icon only
+  category: Taskbar & Start
+  subcategory: Taskbar
+  tags: [search box, taskbar]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Taskbar, Search]
+  description: >
+    Shrinks the taskbar search box to a search icon.
+  implications: >
+    Frees taskbar space. You can still press Win and start typing to search.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Search', name: SearchboxTaskbarMode, type: dword, value: 1, default: absent }
+
+- id: taskbar.align-left
+  title: Align taskbar icons to the left
+  category: Taskbar & Start
+  subcategory: Taskbar
+  tags: [alignment, classic, start button]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Taskbar, Start]
+  description: >
+    Moves the Start button and taskbar icons from the center to the left edge.
+  implications: >
+    The classic layout. Start opens from the bottom-left corner.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: TaskbarAl, type: dword, value: 0, default: absent }
+
+- id: taskbar.start-recommendations.disable
+  title: Hide tips and app promotions in Start
+  category: Taskbar & Start
+  subcategory: Start
+  tags: [recommended, promotions, start menu]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Start, Privacy]
+  description: >
+    Turns off "Show recommendations for tips, shortcuts, new apps, and more" in Start.
+  implications: >
+    The Recommended section stops promoting apps and tips. Your own recent files are controlled separately.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: Start_IrisRecommendations, type: dword, value: 0, default: absent }
+
+- id: taskbar.recent-files.disable
+  title: Don't show recent files in Start and jump lists
+  category: Taskbar & Start
+  subcategory: Start
+  tags: [recent files, jump lists, privacy]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Start, Taskbar, Explorer, Privacy]
+  description: >
+    Turns off "Show recommended files in Start, recent files in File Explorer, and items in Jump Lists".
+  implications: >
+    Other people using your screen won't see what you've been working on.
+  breaks:
+    - feature: Jump lists
+      detail: Right-clicking a taskbar app no longer lists its recent files.
+    - feature: Recommended files in Start
+      detail: The Recommended section no longer shows your recent documents.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: Start_TrackDocs, type: dword, value: 0, default: absent }
+
+- id: taskbar.recently-added-apps.hide
+  title: Hide recently added apps in Start
+  category: Taskbar & Start
+  subcategory: Start
+  tags: [recently added, start menu]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Start]
+  description: >
+    Sets the "Remove Recently added list from Start Menu" policy.
+  implications: >
+    Newly installed apps aren't highlighted in Start. They're still in the All apps list.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\Explorer', name: HideRecentlyAddedApps, type: dword, value: 1, default: absent }
+
+- id: taskbar.end-task.enable
+  title: Add "End task" to taskbar right-click menus
+  category: Taskbar & Start
+  subcategory: Taskbar
+  tags: [end task, kill, frozen app]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Taskbar]
+  description: >
+    Turns on the "End task" option when you right-click an app on the taskbar (Settings > System > For
+    developers).
+  implications: >
+    Force-close a frozen app without opening Task Manager. Unsaved work in that app is lost.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced\TaskbarDeveloperSettings', name: TaskbarEndTask, type: dword, value: 1, default: absent }
+
+- id: taskbar.clock-seconds.show
+  title: Show seconds in the taskbar clock
+  category: Taskbar & Start
+  subcategory: Taskbar
+  tags: [clock, seconds, time]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Taskbar, Battery]
+  description: >
+    Shows seconds in the clock at the right end of the taskbar (the system tray).
+  implications: >
+    Handy for timing things. Updating the clock every second costs a tiny amount of power on laptops.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: ShowSecondsInSystemClock, type: dword, value: 1, default: absent }
+
+- id: taskbar.account-notifications.disable
+  title: Hide account notifications in Start
+  category: Taskbar & Start
+  subcategory: Start
+  tags: [microsoft account, start menu, promotions]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Start]
+  description: >
+    Turns off "Show account-related notifications" in Start, such as prompts to back up or finish setting up
+    your Microsoft account.
+  implications: >
+    The badge on your profile picture in Start stops nagging. Important security alerts still appear in Settings.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: Start_AccountNotifications, type: dword, value: 0, default: absent }
+
+- id: explorer.file-extensions.show
+  title: Show file name extensions
+  category: File Explorer
+  subcategory: View
+  tags: [extensions, .exe, security]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: explorer
+  affects: [Explorer, Security]
+  description: >
+    Shows extensions such as .exe, .pdf and .jpg on file names in File Explorer.
+  implications: >
+    Makes disguised files like "invoice.pdf.exe" obvious — a real security benefit. Renaming a file can now
+    change its extension by accident; Windows warns you when that happens.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: HideFileExt, type: dword, value: 0, default: absent }
+
+- id: explorer.hidden-files.show
+  title: Show hidden files and folders
+  category: File Explorer
+  subcategory: View
+  tags: [hidden files, appdata]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Explorer]
+  description: >
+    Shows files and folders marked hidden, such as AppData. Protected operating-system files stay hidden.
+  implications: >
+    Easier troubleshooting and game-save hunting. Folders look a little more cluttered, and hidden files
+    appear faded.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: Hidden, type: dword, value: 1, default: absent }
+
+- id: explorer.open-to-this-pc
+  title: Open File Explorer to This PC
+  category: File Explorer
+  subcategory: Navigation
+  tags: [this pc, home, start location]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Explorer]
+  description: >
+    Makes new File Explorer windows open to This PC (your drives) instead of Home.
+  implications: >
+    Drives are one click away. Recent and favorite files are still under Home in the navigation pane.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: LaunchTo, type: dword, value: 1, default: absent }
+
+- id: explorer.compact-view.enable
+  title: Use compact view in File Explorer
+  category: File Explorer
+  subcategory: View
+  tags: [compact, density, spacing]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Explorer]
+  description: >
+    Reduces the spacing between items in File Explorer so more files fit on screen.
+  implications: >
+    Denser lists, as in older Windows versions. Items are smaller touch targets.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: UseCompactMode, type: dword, value: 1, default: absent }
+
+- id: explorer.quick-access-history.disable
+  title: Don't show recent and frequent files in Home
+  category: File Explorer
+  subcategory: Privacy
+  tags: [quick access, recent, frequent, home]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Explorer, Privacy]
+  description: >
+    Stops File Explorer's Home page from listing your recently used files and frequently used folders.
+  implications: >
+    Home only shows what you pin. Others using your screen won't see your recent activity.
+  breaks:
+    - feature: Recent files in Home
+      detail: You'll need to browse to files instead of reopening them from Home.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer', name: ShowRecent, type: dword, value: 0, default: absent }
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer', name: ShowFrequent, type: dword, value: 0, default: absent }
