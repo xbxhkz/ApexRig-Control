@@ -1,0 +1,376 @@
+# Privacy & Telemetry
+# Every path/service/task below was checked on Windows 11 (26100+). Policy values use the documented
+# Group Policy registry locations; "default: absent" means Windows ships without the value.
+
+- id: privacy.diagnostic-data.required-only
+  title: Send only required diagnostic data
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [telemetry, diagnostics, data collection]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Privacy]
+  description: >
+    Sets the "Allow Diagnostic Data" policy to Required (1), the lowest level Windows Home and Pro honor.
+    Windows stops sending optional diagnostic data such as browsing and app-usage details, enhanced error
+    reports and inking/typing samples.
+  implications: >
+    Less data leaves your PC. The Diagnostics & feedback page in Settings shows "Some settings are managed
+    by your organization" and the optional-data toggle is locked off. On Home and Pro, 0 (Security) is
+    silently treated as 1, so this is the strongest setting that actually works there.
+  breaks:
+    - feature: Windows Insider Program
+      detail: Insider builds require optional diagnostic data; Windows will ask you to turn it back on or stop offering flights.
+    - feature: Tailored experiences
+      detail: Tips and recommendations based on your diagnostic data stop.
+  warnings: []
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\DataCollection', name: AllowTelemetry, type: dword, value: 1, default: absent }
+
+- id: privacy.diagnostic-data.security-only
+  title: Send no diagnostic data (Security level, Enterprise/Education only)
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [telemetry, diagnostics, enterprise]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: reboot
+  affects: [Privacy, Updates]
+  description: >
+    Sets "Allow Diagnostic Data" to 0 (Security). Only Enterprise, Education and IoT editions honor this;
+    it stops all diagnostic data except what Windows Security needs.
+  implications: >
+    The least data Windows can send. Some Windows Update quality-and-reliability features that depend on
+    diagnostic data (such as compatibility safeguard holds tailored to your device) stop working.
+  breaks:
+    - feature: Windows Update safeguards
+      detail: Device-specific upgrade blocks that rely on diagnostic data can no longer be evaluated for this PC.
+    - feature: Windows Insider Program
+      detail: Insider flights are not offered at this level.
+  conflictsWith: [privacy.diagnostic-data.required-only]
+  appliesTo:
+    editions: [enterprise, education]
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\DataCollection', name: AllowTelemetry, type: dword, value: 0, default: absent }
+
+- id: privacy.tailored-experiences.disable
+  title: Turn off tailored experiences
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [personalization, tips, ads]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Privacy]
+  description: >
+    Stops Microsoft from using your diagnostic data to personalize tips, ads and recommendations
+    (Settings > Privacy & security > Diagnostics & feedback > Tailored experiences).
+  implications: >
+    Tips and suggestions become generic. Nothing else changes; this does not reduce the amount of data sent.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Privacy', name: TailoredExperiencesWithDiagnosticDataEnabled, type: dword, value: 0, default: { type: dword, value: 1 } }
+
+- id: privacy.advertising-id.disable
+  title: Turn off advertising ID
+  category: Privacy & Telemetry
+  subcategory: General
+  tags: [ads, tracking]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Privacy]
+  description: >
+    Turns off the per-user advertising ID that apps can read to show you personalized ads across apps.
+  implications: >
+    Ads inside Store apps are no longer personalized across apps. You still see ads; they just aren't
+    linked to an identifier. The ID is reset if you turn it back on.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo', name: Enabled, type: dword, value: 0, default: { type: dword, value: 1 } }
+
+- id: privacy.activity-history.disable
+  title: Turn off activity history
+  category: Privacy & Telemetry
+  subcategory: General
+  tags: [timeline, activity]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: signOut
+  affects: [Privacy]
+  description: >
+    Uses the activity-feed policies to stop Windows from recording the apps, files and sites you use
+    (activity history) and from uploading it to your Microsoft account.
+  implications: >
+    "Pick up where you left off" suggestions and cross-device activity resume stop working. Existing history
+    can still be cleared in Settings.
+  breaks:
+    - feature: Resume activities across devices
+      detail: Continuing work started on another PC through activity history no longer works.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\System', name: EnableActivityFeed, type: dword, value: 0, default: absent }
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\System', name: PublishUserActivities, type: dword, value: 0, default: absent }
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\System', name: UploadUserActivities, type: dword, value: 0, default: absent }
+
+- id: privacy.app-launch-tracking.disable
+  title: Don't track app launches
+  category: Privacy & Telemetry
+  subcategory: General
+  tags: [start menu, most used]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Privacy, Start]
+  description: >
+    Stops Windows from recording which apps you launch to build the "Most used" list in Start and search.
+  implications: >
+    The Most used section in Start disappears and search ranks apps less personally.
+  breaks:
+    - feature: Most used apps in Start
+      detail: The list is hidden and no longer updated.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', name: Start_TrackProgs, type: dword, value: 0, default: absent }
+
+- id: privacy.inking-typing.disable
+  title: Stop collecting inking and typing data
+  category: Privacy & Telemetry
+  subcategory: Speech, inking & typing
+  tags: [keyboard, handwriting, dictionary]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Privacy, Input]
+  description: >
+    Stops Windows from building a personal dictionary from your typing and handwriting, and from harvesting
+    contact names to improve recognition.
+  implications: >
+    Handwriting and text suggestions learn less about you, so recognition of unusual names and words may be
+    slightly worse.
+  breaks:
+    - feature: Personalized handwriting recognition
+      detail: Pen input no longer adapts to your handwriting over time.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\InputPersonalization', name: RestrictImplicitInkCollection, type: dword, value: 1, default: absent }
+    - registry.set: { hive: user, path: 'Software\Microsoft\InputPersonalization', name: RestrictImplicitTextCollection, type: dword, value: 1, default: absent }
+    - registry.set: { hive: user, path: 'Software\Microsoft\InputPersonalization\TrainedDataStore', name: HarvestContacts, type: dword, value: 0, default: absent }
+
+- id: privacy.feedback-prompts.disable
+  title: Never ask for feedback
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [feedback hub, notifications, siuf]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Privacy, Notifications]
+  description: >
+    Sets the "Do not show feedback notifications" policy so Windows never pops up surveys asking how it is doing.
+  implications: >
+    No more feedback survey notifications. You can still open Feedback Hub manually.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\DataCollection', name: DoNotShowFeedbackNotifications, type: dword, value: 1, default: absent }
+
+- id: privacy.online-speech.disable
+  title: Turn off online speech recognition
+  category: Privacy & Telemetry
+  subcategory: Speech, inking & typing
+  tags: [voice, dictation, speech]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Privacy, Input, Accessibility]
+  description: >
+    Stops sending your voice to Microsoft's cloud speech service. Only on-device speech recognition is used.
+  implications: >
+    Voice recordings stay on your PC, but voice typing quality drops and some languages stop working entirely.
+  breaks:
+    - feature: Voice typing (Win+H)
+      detail: Cloud-based dictation stops; only languages with an offline model keep working.
+    - feature: Speech in some apps
+      detail: Apps that rely on Windows cloud speech recognition lose voice input.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy', name: HasAccepted, type: dword, value: 0, default: { type: dword, value: 1 } }
+
+- id: privacy.location.disable
+  title: Turn off location services for everyone
+  category: Privacy & Telemetry
+  subcategory: App permissions
+  tags: [gps, location, maps]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: reboot
+  affects: [Privacy, Apps, Time]
+  description: >
+    Sets the "Turn off location" policy, which disables the Windows location platform for all users and apps.
+  implications: >
+    No app can get your location. Settings shows location as managed by your organization.
+  breaks:
+    - feature: Automatic time zone
+      detail: Windows can no longer change the time zone when you travel.
+    - feature: Find my device
+      detail: Your PC can't report its location if it's lost or stolen.
+    - feature: Maps, Weather and location-aware apps
+      detail: They fall back to manual locations or stop working.
+  warnings:
+    - when: power.isLaptop
+      severity: medium
+      message: On a laptop this also stops Find my device from locating it if it's lost or stolen.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\LocationAndSensors', name: DisableLocation, type: dword, value: 1, default: absent }
+
+- id: privacy.diagtrack.disable
+  title: Disable Connected User Experiences and Telemetry service
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [diagtrack, telemetry, service]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: reboot
+  affects: [Privacy, Updates]
+  description: >
+    Disables the DiagTrack service, the component that collects and uploads Windows diagnostic data.
+  implications: >
+    Diagnostic uploads stop regardless of the policy level. Windows Update keeps working.
+  breaks:
+    - feature: Windows Insider Program
+      detail: Insider builds stop being offered and Feedback Hub can't attach diagnostics.
+    - feature: Diagnostic Data Viewer
+      detail: There is no data to view.
+    - feature: Some update compatibility checks
+      detail: Device-specific upgrade safeguards may not be evaluated for this PC.
+  actions:
+    - service.startType: { name: DiagTrack, target: disabled, default: automatic, stopNow: true }
+
+- id: privacy.dmwappush.disable
+  title: Disable Device Management WAP Push service
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [dmwappushservice, mdm, service]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: reboot
+  affects: [Privacy, Management]
+  description: >
+    Disables dmwappushservice, which routes device-management push messages (MDM) and supports some
+    diagnostic routing.
+  implications: >
+    No effect on a personal PC that isn't enrolled in work or school management.
+  breaks:
+    - feature: Work or school device management (Intune/MDM)
+      detail: Enrollment and policy pushes can fail; don't use this on a managed PC.
+  actions:
+    - service.startType: { name: dmwappushservice, target: disabled, default: manual, stopNow: true }
+
+- id: privacy.ceip-tasks.disable
+  title: Disable Customer Experience Improvement Program tasks
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [ceip, scheduled tasks]
+  tier: safe
+  evidence: reported
+  reversibility: exact
+  restart: none
+  affects: [Privacy]
+  description: >
+    Disables the scheduled tasks that gather and send Customer Experience Improvement Program data
+    (Consolidator and USB CEIP).
+  implications: >
+    Fewer background telemetry jobs. No visible change.
+  actions:
+    - scheduledTask: { path: '\Microsoft\Windows\Customer Experience Improvement Program\Consolidator', enabled: false, default: true }
+    - scheduledTask: { path: '\Microsoft\Windows\Customer Experience Improvement Program\UsbCeip', enabled: false, default: true }
+
+- id: privacy.compat-appraiser.disable
+  title: Disable compatibility appraiser tasks
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [appraiser, compattelrunner, scheduled tasks, cpu]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: none
+  affects: [Privacy, Updates, Performance]
+  description: >
+    Disables the Application Experience tasks that scan installed apps and drivers for upgrade compatibility
+    (CompatTelRunner) and back up that data.
+  implications: >
+    Stops the periodic CPU and disk spikes from CompatTelRunner.exe. Windows has less information about
+    whether a feature update will work well on this PC.
+  breaks:
+    - feature: Feature-update compatibility assessment
+      detail: Windows Update may not detect apps or drivers that block an upgrade, so a problem could surface after upgrading instead of before.
+  actions:
+    - scheduledTask: { path: '\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser Exp', enabled: false, default: true }
+    - scheduledTask: { path: '\Microsoft\Windows\Application Experience\Microsoft Compatibility Appraiser', enabled: false, default: true }
+    - scheduledTask: { path: '\Microsoft\Windows\Application Experience\MareBackup', enabled: false, default: true }
+
+- id: privacy.error-reporting.disable
+  title: Turn off Windows Error Reporting
+  category: Privacy & Telemetry
+  subcategory: Diagnostics
+  tags: [wer, crash, error reports]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Privacy, Reliability]
+  description: >
+    Sets the Windows Error Reporting policy to disabled, so crash and hang reports are no longer created or
+    sent to Microsoft.
+  implications: >
+    No error-report uploads. When apps crash you get less information about why.
+  breaks:
+    - feature: Problem reports and solutions
+      detail: Reliability Monitor shows fewer details and Windows can't offer known fixes for crashes.
+    - feature: App developers' crash data
+      detail: Developers who use Windows Error Reporting stop receiving your crash dumps.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\Windows Error Reporting', name: Disabled, type: dword, value: 1, default: absent }
+
+- id: privacy.settings-suggestions.disable
+  title: Hide suggested content in Settings
+  category: Privacy & Telemetry
+  subcategory: General
+  tags: [suggestions, settings, ads]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Privacy]
+  description: >
+    Turns off the "Show me suggested content in the Settings app" option, which promotes Microsoft services
+    and features inside Settings.
+  implications: >
+    Settings pages stop showing promotional cards.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', name: SubscribedContent-338393Enabled, type: dword, value: 0, default: absent }
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', name: SubscribedContent-353694Enabled, type: dword, value: 0, default: absent }
+    - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', name: SubscribedContent-353696Enabled, type: dword, value: 0, default: absent }
+
+- id: privacy.language-list.hide
+  title: Don't let websites see your language list
+  category: Privacy & Telemetry
+  subcategory: General
+  tags: [browser, language, fingerprinting]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Privacy]
+  description: >
+    Turns off "Let websites show me locally relevant content by accessing my language list".
+  implications: >
+    Some websites may show content in a default language instead of your preferred one.
+  actions:
+    - registry.set: { hive: user, path: 'Control Panel\International\User Profile', name: HttpAcceptLanguageOptOut, type: dword, value: 1, default: absent }

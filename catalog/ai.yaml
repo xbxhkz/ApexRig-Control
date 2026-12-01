@@ -1,0 +1,158 @@
+# AI Features — policy names checked against Microsoft Learn (Policy CSP - WindowsAI, Notepad, Windows Search).
+
+- id: ai.recall-snapshots.disable
+  title: Turn off saving snapshots for Recall
+  category: AI Features
+  subcategory: Recall
+  tags: [recall, copilot+, screenshots]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Privacy, AI]
+  description: >
+    Sets the "Turn off saving snapshots for use with Recall" policy (DisableAIDataAnalysis). Recall stops
+    taking screenshots of your activity, and any snapshots already saved are deleted.
+  implications: >
+    Only matters on Copilot+ PCs with Recall. Saved snapshots are deleted when this applies and are not
+    restored by undoing it.
+  breaks:
+    - feature: Recall timeline and search
+      detail: There is nothing to search; existing snapshots are deleted.
+  appliesTo:
+    editions: [pro, enterprise, education]
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\WindowsAI', name: DisableAIDataAnalysis, type: dword, value: 1, default: absent }
+
+- id: ai.recall.remove
+  title: Remove Recall from Windows
+  category: AI Features
+  subcategory: Recall
+  tags: [recall, copilot+, optional feature]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: reboot
+  affects: [AI, Privacy]
+  description: >
+    Sets the "Allow Recall to be enabled" policy to disabled (AllowRecallEnablement = 0). Windows removes the
+    Recall component and deletes any saved snapshots at the next restart.
+  implications: >
+    Recall disappears completely. Undoing the policy lets Windows offer Recall again, but deleted snapshots
+    are gone for good.
+  breaks:
+    - feature: Recall
+      detail: The Recall app and its snapshots are removed.
+    - feature: Click to Do inside Recall
+      detail: Click to Do actions launched from Recall go away with it.
+  appliesTo:
+    minBuild: 26100
+    editions: [pro, enterprise, education]
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\WindowsAI', name: AllowRecallEnablement, type: dword, value: 0, default: absent }
+
+- id: ai.click-to-do.disable
+  title: Turn off Click to Do
+  category: AI Features
+  subcategory: Copilot+ features
+  tags: [click to do, screenshot, copilot+]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [AI, Privacy]
+  description: >
+    Sets the "Disable Click to Do" policy. Click to Do takes a screenshot when you invoke it and analyzes it
+    locally to suggest actions on text and images.
+  implications: >
+    The Click to Do entry points (Win+click, Snipping Tool button) disappear. Only affects PCs that have the
+    feature.
+  breaks:
+    - feature: Click to Do
+      detail: Actions on on-screen text and images (summarize, look up, edit image) are unavailable.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\WindowsAI', name: DisableClickToDo, type: dword, value: 1, default: absent }
+    - registry.set: { hive: user, path: 'Software\Policies\Microsoft\Windows\WindowsAI', name: DisableClickToDo, type: dword, value: 1, default: absent }
+
+- id: ai.copilot.legacy-policy-off
+  title: Turn off Windows Copilot (legacy policy)
+  category: AI Features
+  subcategory: Copilot
+  tags: [copilot, sidebar]
+  tier: safe
+  evidence: disputed
+  reversibility: exact
+  restart: signOut
+  affects: [AI]
+  description: >
+    Sets the older "Turn off Windows Copilot" policy for your account. It removed the Copilot sidebar on
+    earlier Windows 11 releases.
+  implications: >
+    On current Windows 11, Copilot is a normal Store app and this policy no longer removes it. It is kept
+    for PCs that still have the built-in sidebar. To get rid of the Copilot app, uninstall it from Settings
+    > Apps.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Policies\Microsoft\Windows\WindowsCopilot', name: TurnOffWindowsCopilot, type: dword, value: 1, default: absent }
+
+- id: ai.start-web-search.disable
+  title: Remove web results from Start search
+  category: AI Features
+  subcategory: Search
+  tags: [bing, search, start menu, web]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: explorer
+  affects: [Search, Start, Privacy]
+  description: >
+    Sets the "Turn off display of recent search entries / search box suggestions" policy for your account
+    (DisableSearchBoxSuggestions), which stops Start search from sending your typing to Bing and showing web
+    results.
+  implications: >
+    Start search only finds apps, files and settings on your PC. It's often faster as a result.
+  breaks:
+    - feature: Web results in Start search
+      detail: Searching the web from Start no longer works; use a browser instead.
+    - feature: Recent searches in File Explorer
+      detail: The search box no longer suggests your recent searches.
+  actions:
+    - registry.set: { hive: user, path: 'Software\Policies\Microsoft\Windows\Explorer', name: DisableSearchBoxSuggestions, type: dword, value: 1, default: absent }
+
+- id: ai.search-highlights.disable
+  title: Turn off search highlights
+  category: AI Features
+  subcategory: Search
+  tags: [search, bing, highlights]
+  tier: safe
+  evidence: cosmetic
+  reversibility: exact
+  restart: explorer
+  affects: [Search, Start]
+  description: >
+    Sets the "Allow search highlights" policy to off, removing the daily illustrations, trending searches and
+    notable dates from the search box and search home.
+  implications: >
+    The search box and search page become plain.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\Windows Search', name: EnableDynamicContentInWSB, type: dword, value: 0, default: absent }
+
+- id: ai.notepad-ai.disable
+  title: Turn off AI features in Notepad
+  category: AI Features
+  subcategory: Apps
+  tags: [notepad, copilot, rewrite]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [AI, Apps]
+  description: >
+    Sets Notepad's DisableAIFeatures policy, which removes Copilot-powered Rewrite, Summarize and Write from
+    Notepad.
+  implications: >
+    Notepad becomes a plain text editor again. Restart Notepad for the change to show.
+  breaks:
+    - feature: Notepad Rewrite / Summarize / Write
+      detail: The AI menu and buttons are removed.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\WindowsNotepad', name: DisableAIFeatures, type: dword, value: 1, default: absent }
