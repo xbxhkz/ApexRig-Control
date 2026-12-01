@@ -63,6 +63,12 @@ public sealed class ServiceAccess : IServiceAccess
             throw Error(name, "stop");
     });
 
+    public void Start(string name) => WithService(name, Advapi32.SERVICE_START, h =>
+    {
+        if (!Advapi32.StartService(h, 0, 0) && Marshal.GetLastPInvokeError() != Advapi32.ERROR_SERVICE_ALREADY_RUNNING)
+            throw Error(name, "start");
+    });
+
     private static void WithService(string name, uint access, Action<nint> act)
     {
         var scm = Advapi32.OpenSCManager(null, null, Advapi32.SC_MANAGER_CONNECT);

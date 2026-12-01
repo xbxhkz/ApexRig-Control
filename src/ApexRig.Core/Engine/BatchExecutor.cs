@@ -133,6 +133,24 @@ public sealed class BatchExecutor(
         {
             var befores = JournalQueries.RevertibleBefores(journal.ReadAll().Entries, t.Id)
                 .Where(b => b.BatchId != batch).ToList();
+
+            // Check every entry before touching anything, so a refused revert leaves the system and journal as they were.
+            foreach (var b in befores)
+            {
+                if (b.Target != JournalEntry.MachineTarget && b.Target != user?.Sid)
+                {
+                    var msg = $"This change was made for another Windows account ({b.Target}). Sign in as that account to undo it.";
+                    log(JournalKind.Failed, t.Id, detail: msg);
+                    return new ItemResult(t.Id, ItemOutcome.Failed, msg);
+                }
+                if (!SnapshotMatchesCatalog(t, b))
+                {
+                    const string msg = "A recorded original value doesn't match this tweak's definition, so it was not restored. The change journal may have been edited.";
+                    log(JournalKind.Failed, t.Id, detail: msg);
+                    return new ItemResult(t.Id, ItemOutcome.Failed, msg);
+                }
+            }
+
             if (befores.Count > 0)
             {
                 foreach (var b in befores)
@@ -158,6 +176,24 @@ public sealed class BatchExecutor(
             log(JournalKind.Failed, t.Id, detail: ex.Message);
             return new ItemResult(t.Id, ItemOutcome.Failed, ex.Message);
         }
+    }
+
+    /// <summary>
+    /// The elevated process only restores what the catalog action at that index could have changed:
+    /// the same registry value, service or task. Anything else in the journal is ignored.
+    /// </summary>
+    private static bool SnapshotMatchesCatalog(TweakDefinition t, JournalEntry b)
+    {
+        if (b.ActionIndex is not { } i || i < 0 || i >= t.Actions.Count) return false;
+        static bool Same(string x, string y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+        return (t.Actions[i], b.Snapshot) switch
+        {
+            (RegistrySetAction a, RegistrySnapshot s) => a.Hive == s.Hive && Same(a.Path, s.Path) && Same(a.Name, s.Name),
+            (RegistryDeleteAction a, RegistrySnapshot s) => a.Hive == s.Hive && Same(a.Path, s.Path) && Same(a.Name, s.Name),
+            (ServiceStartAction a, ServiceSnapshot s) => Same(a.ServiceName, s.ServiceName),
+            (ScheduledTaskAction a, TaskSnapshot s) => Same(a.TaskPath, s.TaskPath),
+            _ => false,
+        };
     }
 
     private string TargetOf(TweakAction a) =>

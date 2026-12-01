@@ -83,3 +83,31 @@ public class SecureDirectoryTests
         finally { Directory.Delete(dir, true); }
     }
 }
+
+public class SecureDirectoryTakeoverTests
+{
+    [Fact]
+    public void Pre_created_folder_and_file_are_taken_over_by_administrators()
+    {
+        Gate.VmAdmin();
+        var dir = Path.Combine(Path.GetTempPath(), "apexrig-takeover-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var file = Path.Combine(dir, "journal.jsonl");
+            File.WriteAllText(file, "");
+            var fs = new FileInfo(file).GetAccessControl();
+            fs.AddAccessRule(new FileSystemAccessRule(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null),
+                FileSystemRights.FullControl, AccessControlType.Allow));
+            new FileInfo(file).SetAccessControl(fs);
+
+            SecureDirectory.EnsureAdminOnly(dir);
+
+            var after = new FileInfo(file).GetAccessControl();
+            after.GetOwner(typeof(SecurityIdentifier))!.Value.ShouldBe("S-1-5-32-544");
+            after.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
+                .Select(r => ((SecurityIdentifier)r.IdentityReference).Value).ShouldNotContain("S-1-5-32-545");
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+}

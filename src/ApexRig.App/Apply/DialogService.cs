@@ -26,6 +26,11 @@ public sealed class DialogService(CatalogLookup lookup) : IDialogService
                            $"  [{c.Tweak.Tier}]{(c.AddedAsDependency ? "  (required by another change)" : "")}",
                 bold: false, brush: c.Tweak.Tier == Tier.Safe ? null : TierBrush(c.Tweak.Tier)));
 
+        if (plan.Skipped.Count > 0)
+        {
+            Add(body, Label("CAN'T BE UNDONE AUTOMATICALLY"));
+            foreach (var sk in plan.Skipped) Add(body, Text("– " + sk.Message, brush: TierBrush(Tier.Advanced)));
+        }
         if (plan.Blocking.Count > 0)
         {
             Add(body, Label("CAN'T APPLY YET"));

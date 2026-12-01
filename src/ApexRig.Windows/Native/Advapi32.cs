@@ -7,6 +7,8 @@ internal static partial class Advapi32
     public const uint SC_MANAGER_CONNECT = 0x0001;
     public const uint SERVICE_CHANGE_CONFIG = 0x0002;
     public const uint SERVICE_STOP = 0x0020;
+    public const uint SERVICE_START = 0x0010;
+    public const int ERROR_SERVICE_ALREADY_RUNNING = 1056;
     public const uint SERVICE_QUERY_STATUS = 0x0004;
     public const uint SERVICE_NO_CHANGE = 0xFFFFFFFF;
     public const uint SERVICE_CONTROL_STOP = 0x00000001;
@@ -46,6 +48,10 @@ internal static partial class Advapi32
     [LibraryImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool ControlService(nint service, uint control, out SERVICE_STATUS status);
+
+    [LibraryImport("advapi32.dll", EntryPoint = "StartServiceW", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool StartService(nint service, uint argCount, nint argVectors);
 
     [LibraryImport("advapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

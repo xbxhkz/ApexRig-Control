@@ -27,6 +27,7 @@ public sealed class FakeServices : IServiceAccess
 {
     public Dictionary<string, ServiceStart> StartTypes { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Stopped { get; } = [];
+    public List<string> Started { get; } = [];
 
     public ServiceStart? GetStartType(string name) => StartTypes.TryGetValue(name, out var s) ? s : null;
 
@@ -37,6 +38,8 @@ public sealed class FakeServices : IServiceAccess
     }
 
     public void Stop(string name) => Stopped.Add(name);
+
+    public void Start(string name) => Started.Add(name);
 }
 
 public sealed class FakeTasks : IScheduledTaskAccess

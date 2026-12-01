@@ -21,6 +21,9 @@ public interface IServiceAccess
     ServiceStart? GetStartType(string name);
     void SetStartType(string name, ServiceStart start);
     void Stop(string name);
+
+    /// <summary>Starts the service; no-op when it is already running.</summary>
+    void Start(string name);
 }
 
 public interface IScheduledTaskAccess

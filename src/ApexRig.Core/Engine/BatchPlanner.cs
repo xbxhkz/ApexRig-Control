@@ -16,6 +16,9 @@ public sealed record BatchPlan(
     IReadOnlyList<(string TweakTitle, LiveWarning Warning)> ActiveWarnings)
 {
     public bool CanExecute => Blocking.Count == 0 && Changes.Count > 0;
+
+    /// <summary>Reverts that can't be planned (their tweak is no longer in the catalog). Shown, not blocking.</summary>
+    public IReadOnlyList<PlanProblem> Skipped { get; init; } = [];
 }
 
 public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<string, TweakStatus> status)
@@ -23,10 +26,13 @@ public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<strin
     public BatchPlan Plan(ChangeSet set)
     {
         var blocking = new List<PlanProblem>();
+        var skipped = new List<PlanProblem>();
         var known = new List<(TweakDefinition t, ChangeKind k)>();
         foreach (var (id, kind) in set.Items)
         {
             if (catalog.Find(id) is { } t) known.Add((t, kind));
+            else if (kind == ChangeKind.Revert)
+                skipped.Add(new(id, $"'{id}' is no longer in this version's catalog, so it can't be undone automatically"));
             else blocking.Add(new(id, $"'{id}' is not in the catalog"));
         }
 
@@ -68,7 +74,9 @@ public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<strin
 
         var changes = reverts.Concat(applies).ToList();
 
-        foreach (var c in changes)
+        // Only applies are gated on applicability: undoing a recorded change must always be possible,
+        // even if the hardware or account that made the tweak applicable has since gone away.
+        foreach (var c in applies)
             if (status.TryGetValue(c.Tweak.Id, out var s) && s.State == TweakState.NotApplicable)
                 blocking.Add(new(c.Tweak.Id, $"{c.Tweak.Title} does not apply to this PC"));
 
@@ -93,7 +101,10 @@ public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<strin
             changes.Count == 0 ? Tier.Safe : changes.Max(c => c.Tweak.Tier),
             changes.Count == 0 ? RestartKind.None : changes.Max(c => c.Tweak.Restart),
             applying.SelectMany(t => t.Breaks.Select(b => (t.Title, b))).ToList(),
-            applying.SelectMany(t => (status.TryGetValue(t.Id, out var s) ? s.ActiveWarnings : []).Select(w => (t.Title, w))).ToList());
+            applying.SelectMany(t => (status.TryGetValue(t.Id, out var s) ? s.ActiveWarnings : []).Select(w => (t.Title, w))).ToList())
+        {
+            Skipped = skipped,
+        };
     }
 
     /// <summary>How many tweaks in <paramref name="scope"/> this one (transitively) depends on.</summary>

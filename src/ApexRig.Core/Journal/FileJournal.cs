@@ -48,7 +48,12 @@ public sealed class FileJournal(string filePath) : IJournal
                 entries.Add(JsonSerializer.Deserialize<JournalEntry>(line, SnapshotJson.Options)
                             ?? throw new JsonException("null entry"));
             }
-            catch (JsonException) { corrupt++; }
+            // Any line that doesn't decode into a well-formed entry is damage, not a reason to crash at startup.
+            catch (Exception ex) when (ex is JsonException or ArgumentException or FormatException
+                                           or InvalidOperationException or KeyNotFoundException or NotSupportedException)
+            {
+                corrupt++;
+            }
         }
         return new(entries, corrupt);
     }

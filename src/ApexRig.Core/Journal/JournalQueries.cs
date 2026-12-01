@@ -2,11 +2,21 @@ namespace ApexRig.Core.Journal;
 
 public static class JournalQueries
 {
-    /// <summary>Batches that started but never recorded completion (crash or power loss mid-apply).</summary>
+    /// <summary>
+    /// Batches that started but never recorded completion (crash or power loss mid-apply) and still have
+    /// changes that haven't been undone. Once those changes are reverted the batch stops being reported.
+    /// </summary>
     public static IReadOnlyList<Guid> IncompleteBatches(IReadOnlyList<JournalEntry> all)
     {
         var completed = all.Where(e => e.Kind == JournalKind.BatchCompleted).Select(e => e.BatchId).ToHashSet();
-        return all.Where(e => e.Kind == JournalKind.BatchStarted && !completed.Contains(e.BatchId))
+        var unfinished = all.Where(e => e.Kind == JournalKind.BatchStarted && !completed.Contains(e.BatchId))
+                            .Select(e => e.BatchId).ToHashSet();
+        var outstanding = new HashSet<Guid>();
+        foreach (var tweakId in all.Where(e => e.Kind == JournalKind.Before && e.TweakId is not null && unfinished.Contains(e.BatchId))
+                                   .Select(e => e.TweakId!).Distinct())
+            foreach (var b in RevertibleBefores(all, tweakId))
+                if (unfinished.Contains(b.BatchId)) outstanding.Add(b.BatchId);
+        return all.Where(e => e.Kind == JournalKind.BatchStarted && outstanding.Contains(e.BatchId))
                   .Select(e => e.BatchId).Distinct().ToList();
     }
 

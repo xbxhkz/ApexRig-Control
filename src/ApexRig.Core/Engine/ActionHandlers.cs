@@ -76,7 +76,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         switch (s)
         {
             case RegistrySnapshot r: SetOrDelete(r.Hive, r.Path, r.Name, r.Original); break;
-            case ServiceSnapshot sv: _services.SetStartType(sv.ServiceName, sv.Original); break;
+            case ServiceSnapshot sv: SetAndStartIfAutomatic(sv.ServiceName, sv.Original); break;
             case TaskSnapshot t: _tasks.SetEnabled(t.TaskPath, t.OriginalEnabled); break;
             default: throw new NotSupportedException($"unsupported snapshot {s.GetType().Name}");
         }
@@ -88,10 +88,20 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         {
             case RegistrySetAction r: SetOrDelete(r.Hive, r.Path, r.Name, r.WindowsDefault); break;
             case RegistryDeleteAction r: SetOrDelete(r.Hive, r.Path, r.Name, r.WindowsDefault); break;
-            case ServiceStartAction s: _services.SetStartType(s.ServiceName, s.WindowsDefault); break;
+            case ServiceStartAction s: SetAndStartIfAutomatic(s.ServiceName, s.WindowsDefault); break;
             case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.WindowsDefault); break;
             default: throw Unsupported(a);
         }
+    }
+
+    /// <summary>
+    /// Undoing a "disable and stop" must bring an automatic service back now, not after the next restart,
+    /// otherwise the feature stays broken while the app reports it as undone.
+    /// </summary>
+    private void SetAndStartIfAutomatic(string name, ServiceStart start)
+    {
+        _services.SetStartType(name, start);
+        if (start is ServiceStart.Automatic or ServiceStart.AutomaticDelayed) _services.Start(name);
     }
 
     private void SetOrDelete(RegHive hive, string path, string name, RegistryValue? value)

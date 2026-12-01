@@ -69,6 +69,20 @@ public class CatalogContentTests
         CategoryPrefixes[t.Category].ShouldBe(prefix, $"{id} is in category '{t.Category}'");
     }
 
+    /// <summary>
+    /// Fixed-length quanta (bits 2-3 = 10) give foreground and background threads the same time slice, so a
+    /// value with them can never "favor the foreground app" as such a tweak would claim (final review I6).
+    /// </summary>
+    [Fact]
+    public void No_tweak_sets_fixed_length_quanta_for_Win32PrioritySeparation()
+    {
+        var offending = Catalog.Tweaks.SelectMany(t => t.Actions.OfType<RegistrySetAction>().Select(a => (t.Id, a)))
+            .Where(x => x.a.Name.Equals("Win32PrioritySeparation", StringComparison.OrdinalIgnoreCase)
+                        && x.a.Value.Data is uint v && ((v >> 2) & 0b11) == 0b10)
+            .Select(x => x.Id).ToList();
+        offending.ShouldBeEmpty();
+    }
+
     private static readonly Dictionary<string, string> CategoryPrefixes = new()
     {
         ["Privacy & Telemetry"] = "privacy",

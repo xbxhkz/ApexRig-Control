@@ -137,28 +137,6 @@
     - registry.set: { hive: machine, path: 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games', name: Priority, type: dword, value: 6, default: { type: dword, value: 2 } }
     - registry.set: { hive: machine, path: 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile\Tasks\Games', name: Scheduling Category, type: string, value: High, default: { type: string, value: Medium } }
 
-- id: perf.priority-separation.foreground
-  title: Favor the foreground app (Win32PrioritySeparation 0x2A)
-  category: Performance & Gaming
-  subcategory: Scheduling
-  tags: [quantum, foreground boost, scheduler]
-  tier: advanced
-  evidence: disputed
-  reversibility: exact
-  restart: none
-  affects: [Performance]
-  description: >
-    Sets the scheduler to short, fixed time slices with the maximum foreground boost (0x2A), so the window
-    you're using gets three times the CPU time slice of background processes.
-  implications: >
-    The active app (usually your game) gets more CPU time when the system is busy. Benchmarks show little
-    difference on modern CPUs.
-  breaks:
-    - feature: Background throughput
-      detail: Renders, compiles or downloads running in the background can finish more slowly while you use another app.
-  actions:
-    - registry.set: { hive: machine, path: 'SYSTEM\CurrentControlSet\Control\PriorityControl', name: Win32PrioritySeparation, type: dword, value: 42, default: { type: dword, value: 2 } }
-
 - id: perf.power-throttling.disable
   title: Turn off power throttling
   category: Performance & Gaming
