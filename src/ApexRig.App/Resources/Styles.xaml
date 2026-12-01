@@ -10,10 +10,7 @@
     <res:JoinConverter x:Key="Join" />
     <res:BoolWhenNonZeroConverter x:Key="BoolWhenNonZero" />
 
-    <!-- Tier colours: Safe neutral, Advanced amber, Critical red. -->
-    <SolidColorBrush x:Key="TierSafeBrush" Color="#FF6E7681" />
-    <SolidColorBrush x:Key="TierAdvancedBrush" Color="#FFD29922" />
-    <SolidColorBrush x:Key="TierCriticalBrush" Color="#FFE5534B" />
+    <!-- Tier brushes come from Theme/Tokens.xaml. -->
 
     <Style x:Key="PageTitle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="28" />
