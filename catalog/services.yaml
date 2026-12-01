@@ -1,0 +1,267 @@
+# Services — default start types read from a stock 26100+ install. All are Advanced: each one turns off
+# a Windows feature someone relies on. Services that don't exist on a PC show as "Not found on this PC".
+
+- id: services.wlan-autoconfig.disable
+  title: Disable WLAN AutoConfig service
+  category: Services
+  subcategory: Networking
+  tags: [wifi, wireless, wlansvc]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: reboot
+  affects: [Networking]
+  description: >
+    Stops the Windows service that discovers, connects to and manages Wi-Fi networks.
+  implications: >
+    Saves a negligible amount of RAM on desktops that only ever use Ethernet. Nothing else improves.
+  breaks:
+    - feature: Wi-Fi
+      detail: No wireless networks can be found or joined until the service is re-enabled.
+    - feature: Mobile hotspot
+      detail: Sharing your connection over Wi-Fi stops working.
+    - feature: Wi-Fi Direct and some casting
+      detail: Wireless display (Miracast) and Wi-Fi Direct printers stop working.
+  warnings:
+    - when: network.activeIsWifi
+      severity: high
+      message: You're connected over Wi-Fi right now. Applying this will disconnect you.
+  appliesTo:
+    requires: [hardware.hasWifiAdapter]
+  actions:
+    - service.startType: { name: WlanSvc, target: disabled, default: automatic, stopNow: false }
+
+- id: services.sysmain.disable
+  title: Disable SysMain (Superfetch)
+  category: Services
+  subcategory: Performance
+  tags: [superfetch, sysmain, prefetch, ram]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: reboot
+  affects: [Performance, Startup]
+  description: >
+    Disables SysMain, which watches which apps you use and preloads them into spare RAM so they start faster.
+  implications: >
+    On SSD-only PCs the benefit of SysMain is small, and disabling it can reduce background disk activity.
+    On hard drives it usually makes app launches and boot slower. Free RAM is not "wasted" RAM — SysMain
+    releases it instantly when apps need it.
+  breaks:
+    - feature: App launch prefetching
+      detail: Frequently used apps no longer preload, so first launches after boot are slower, especially from a hard drive.
+  actions:
+    - service.startType: { name: SysMain, target: disabled, default: automatic, stopNow: true }
+
+- id: services.windows-search.disable
+  title: Disable Windows Search indexing
+  category: Services
+  subcategory: Search
+  tags: [indexer, wsearch, search]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: reboot
+  affects: [Search, Start, Explorer, Apps]
+  description: >
+    Disables the Windows Search service that builds and maintains the search index of your files, email and
+    settings.
+  implications: >
+    No more background indexing disk and CPU use. Every search becomes a slow full scan instead of an instant
+    lookup.
+  breaks:
+    - feature: Start menu and taskbar search
+      detail: Finding files becomes slow and incomplete; searching Settings may not work.
+    - feature: File Explorer search
+      detail: Searches crawl every folder instead of using the index.
+    - feature: Outlook (classic) search
+      detail: Outlook's instant search relies on the Windows index and stops working.
+  actions:
+    - service.startType: { name: WSearch, target: disabled, default: automaticDelayed, stopNow: true }
+
+- id: services.print-spooler.disable
+  title: Disable Print Spooler
+  category: Services
+  subcategory: Devices
+  tags: [printing, spooler, printnightmare]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Printing, Security]
+  description: >
+    Disables the Print Spooler service that manages print jobs. It has a history of serious security holes
+    (PrintNightmare), so PCs that never print are safer without it.
+  implications: >
+    Removes an attack surface on PCs that never print.
+  breaks:
+    - feature: All printing
+      detail: No printer — physical or virtual — can print.
+    - feature: Microsoft Print to PDF
+      detail: Saving documents as PDF through the print dialog stops working.
+    - feature: Fax and scan apps that use printers
+      detail: Anything going through the spooler fails.
+  actions:
+    - service.startType: { name: Spooler, target: disabled, default: automatic, stopNow: true }
+
+- id: services.fax.disable
+  title: Disable Fax service
+  category: Services
+  subcategory: Devices
+  tags: [fax]
+  tier: advanced
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Devices]
+  description: >
+    Disables the Fax service used by Windows Fax and Scan. It's an optional feature that many PCs no longer have.
+  implications: >
+    No change for almost everyone; the service only runs when you send or receive a fax.
+  breaks:
+    - feature: Windows Fax and Scan (faxing)
+      detail: Sending or receiving faxes from this PC stops working.
+  actions:
+    - service.startType: { name: Fax, target: disabled, default: manual, stopNow: true }
+
+- id: services.maps-broker.disable
+  title: Disable Downloaded Maps Manager
+  category: Services
+  subcategory: Apps
+  tags: [maps, mapsbroker]
+  tier: advanced
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Apps]
+  description: >
+    Disables MapsBroker, the service that downloads and updates offline maps for the Maps app.
+  implications: >
+    Removes a rarely needed background service.
+  breaks:
+    - feature: Offline maps
+      detail: Offline maps can't be downloaded or updated; apps that use them fall back to online maps.
+  actions:
+    - service.startType: { name: MapsBroker, target: disabled, default: manual, stopNow: true }
+
+- id: services.retail-demo.disable
+  title: Disable Retail Demo service
+  category: Services
+  subcategory: Apps
+  tags: [retail demo, store mode]
+  tier: advanced
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Apps]
+  description: >
+    Disables the Retail Demo service, which only runs when a PC is put into in-store demo mode.
+  implications: >
+    No visible change on a personal PC; it only stops a service that has nothing to do outside a shop.
+  breaks:
+    - feature: Retail demo mode
+      detail: The PC can no longer be switched into store-display mode.
+  actions:
+    - service.startType: { name: RetailDemo, target: disabled, default: manual, stopNow: true }
+
+- id: services.xbox.disable
+  title: Disable Xbox Live services
+  category: Services
+  subcategory: Gaming
+  tags: [xbox, game pass, xbl]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: reboot
+  affects: [Gaming, Apps]
+  description: >
+    Disables Xbox Live Auth Manager, Xbox Live Game Save and Xbox Live Networking, which sign you in to Xbox
+    services and sync game saves.
+  implications: >
+    Only sensible if you never use Xbox or Game Pass games on this PC.
+  breaks:
+    - feature: Game Pass and Microsoft Store games
+      detail: Many won't launch or can't sign in to Xbox.
+    - feature: Cloud saves for Xbox games
+      detail: Saves stop syncing; progress can be lost when switching devices.
+    - feature: Xbox app and party chat
+      detail: Sign-in, friends and multiplayer features fail.
+  actions:
+    - service.startType: { name: XblAuthManager, target: disabled, default: manual, stopNow: true }
+    - service.startType: { name: XblGameSave, target: disabled, default: manual, stopNow: true }
+    - service.startType: { name: XboxNetApiSvc, target: disabled, default: manual, stopNow: true }
+
+- id: services.bluetooth.disable
+  title: Disable Bluetooth Support Service
+  category: Services
+  subcategory: Devices
+  tags: [bluetooth, bthserv]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: reboot
+  affects: [Devices, Audio, Input]
+  description: >
+    Disables bthserv, the service that discovers and pairs Bluetooth devices.
+  implications: >
+    Only sensible on PCs with no Bluetooth devices at all.
+  breaks:
+    - feature: Bluetooth mice, keyboards and controllers
+      detail: Wireless input devices that use Bluetooth stop connecting — you may lose your mouse or keyboard.
+    - feature: Bluetooth headphones and speakers
+      detail: Audio devices can't connect.
+    - feature: Nearby sharing and Phone Link calls
+      detail: Features that need Bluetooth stop working.
+  warnings:
+    - when: power.isLaptop
+      severity: medium
+      message: Laptops often rely on Bluetooth mice and headsets. Make sure you have a wired keyboard or mouse before applying.
+  actions:
+    - service.startType: { name: bthserv, target: disabled, default: manual, stopNow: true }
+
+- id: services.biometrics.disable
+  title: Disable Windows Biometric Service
+  category: Services
+  subcategory: Security
+  tags: [windows hello, fingerprint, face]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: reboot
+  affects: [Sign-in, Security]
+  description: >
+    Disables WbioSrvc, the service behind Windows Hello fingerprint and face sign-in.
+  implications: >
+    You must sign in with a PIN or password. Make sure you know your PIN or password before applying.
+  breaks:
+    - feature: Windows Hello face and fingerprint
+      detail: Biometric sign-in and biometric approval in apps stop working.
+  warnings:
+    - when: power.isLaptop
+      severity: medium
+      message: Laptops often sign in with fingerprint or face. Confirm you know your PIN or password first.
+  actions:
+    - service.startType: { name: WbioSrvc, target: disabled, default: automatic, stopNow: false }
+
+- id: services.touch-keyboard.disable
+  title: Disable Touch Keyboard and Handwriting Panel service
+  category: Services
+  subcategory: Devices
+  tags: [touch keyboard, pen, tabletinputservice]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: reboot
+  affects: [Input, Accessibility]
+  description: >
+    Disables the service behind the touch keyboard, handwriting panel and emoji panel on Windows builds that
+    still ship it as a separate service.
+  implications: >
+    Only sensible on desktops without touch screens or pens.
+  breaks:
+    - feature: Touch keyboard and handwriting
+      detail: The on-screen keyboard for touch and pen input won't appear.
+    - feature: Emoji panel (Win+.)
+      detail: The emoji and symbol picker may stop opening.
+  actions:
+    - service.startType: { name: TabletInputService, target: disabled, default: manual, stopNow: true }

@@ -1,0 +1,218 @@
+# Scheduled Tasks, Network and Windows Update
+
+- id: tasks.scheduled-defrag.disable
+  title: Disable scheduled drive optimization
+  category: Scheduled Tasks
+  subcategory: Storage
+  tags: [defrag, trim, ssd, optimize drives]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Storage, Performance]
+  description: >
+    Disables the weekly "Optimize Drives" task. On SSDs it sends TRIM; on hard drives it defragments.
+  implications: >
+    Stops the weekly optimization run. This is usually a bad idea: SSDs rely on the regular TRIM to keep
+    write speed up, and hard drives slow down as they fragment.
+  breaks:
+    - feature: Regular SSD TRIM
+      detail: SSD write performance can degrade over time without the weekly TRIM pass.
+    - feature: Hard drive defragmentation
+      detail: Hard drives gradually get slower as files fragment.
+  actions:
+    - scheduledTask: { path: '\Microsoft\Windows\Defrag\ScheduledDefrag', enabled: false, default: true }
+
+- id: tasks.family-safety.disable
+  title: Disable Family Safety monitoring tasks
+  category: Scheduled Tasks
+  subcategory: Accounts
+  tags: [family safety, parental controls]
+  tier: advanced
+  evidence: cosmetic
+  reversibility: exact
+  restart: none
+  affects: [Accounts]
+  description: >
+    Disables the scheduled tasks that enforce and refresh Microsoft Family Safety settings.
+  implications: >
+    No effect unless this PC is used by an account in a Microsoft family group.
+  breaks:
+    - feature: Microsoft Family Safety
+      detail: Screen-time limits, activity reports and content filters for child accounts stop being enforced on this PC.
+  actions:
+    - scheduledTask: { path: '\Microsoft\Windows\Shell\FamilySafetyMonitor', enabled: false, default: true }
+    - scheduledTask: { path: '\Microsoft\Windows\Shell\FamilySafetyRefreshTask', enabled: false, default: true }
+
+- id: tasks.feedback-siuf.disable
+  title: Disable feedback data-collection tasks
+  category: Scheduled Tasks
+  subcategory: Diagnostics
+  tags: [siuf, feedback, dmclient]
+  tier: safe
+  evidence: reported
+  reversibility: exact
+  restart: none
+  affects: [Privacy]
+  description: >
+    Disables the Feedback (SIUF) scheduled tasks that download feedback scenarios and collect data for
+    Feedback Hub surveys.
+  implications: >
+    Fewer background feedback jobs. Feedback Hub still works when you open it.
+  actions:
+    - scheduledTask: { path: '\Microsoft\Windows\Feedback\Siuf\DmClient', enabled: false, default: true }
+    - scheduledTask: { path: '\Microsoft\Windows\Feedback\Siuf\DmClientOnScenarioDownload', enabled: false, default: true }
+
+- id: network.delivery-optimization.http-only
+  title: Download updates only from Microsoft (no peer sharing)
+  category: Network
+  subcategory: Updates
+  tags: [delivery optimization, p2p, upload, bandwidth]
+  tier: safe
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Networking, Updates]
+  description: >
+    Sets the Delivery Optimization download mode policy to HTTP only, so Windows and Store updates come
+    straight from Microsoft and are never shared with or downloaded from other PCs.
+  implications: >
+    Stops Windows using your upload bandwidth to send updates to other PCs. Updates may download slightly
+    slower when several PCs in your home update at once.
+  breaks:
+    - feature: Sharing updates between PCs on your network
+      detail: Each PC downloads its own copy from the internet.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\DeliveryOptimization', name: DODownloadMode, type: dword, value: 0, default: absent }
+
+- id: network.throttling-index.disable
+  title: Disable multimedia network throttling
+  category: Network
+  subcategory: Latency
+  tags: [network throttling, mmcss, ping]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: reboot
+  affects: [Networking, Gaming]
+  description: >
+    Sets NetworkThrottlingIndex to off (0xFFFFFFFF). By default Windows limits non-multimedia network
+    processing to about 10 packets per millisecond while media is playing.
+  implications: >
+    Can raise throughput on fast connections while audio or video plays. It does not lower game ping; claims
+    that it does are not supported by measurement.
+  breaks:
+    - feature: Smooth audio during heavy downloads
+      detail: On slower CPUs, network bursts can briefly interrupt audio or video playback.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile', name: NetworkThrottlingIndex, type: dword, value: 0xFFFFFFFF, default: { type: dword, value: 10 } }
+
+- id: network.llmnr.disable
+  title: Turn off LLMNR (multicast name resolution)
+  category: Network
+  subcategory: Security
+  tags: [llmnr, multicast, dns, security]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Networking, Security]
+  description: >
+    Sets the "Turn off multicast name resolution" policy. LLMNR lets PCs find each other by name without DNS,
+    but attackers on the same network can abuse it to capture password hashes.
+  implications: >
+    Closes a common local-network attack. Name lookups on small networks rely on DNS or mDNS instead.
+  breaks:
+    - feature: Finding older devices by name without DNS
+      detail: Some older NAS boxes, printers or PCs may only be reachable by IP address.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows NT\DNSClient', name: EnableMulticast, type: dword, value: 0, default: absent }
+
+- id: update.drivers.exclude
+  title: Don't get driver updates from Windows Update
+  category: Windows Update
+  subcategory: Drivers
+  tags: [drivers, windows update, gpu driver]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Updates, Drivers]
+  description: >
+    Sets the "Do not include drivers with Windows Updates" policy, so Windows Update stops replacing drivers
+    you installed yourself (for example a specific GPU driver).
+  implications: >
+    Your chosen drivers stay put. You become responsible for updating every driver, including security fixes.
+  breaks:
+    - feature: Automatic driver updates
+      detail: New hardware may not get a driver, and driver security fixes no longer arrive automatically.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate', name: ExcludeWUDriversInQualityUpdate, type: dword, value: 1, default: absent }
+
+- id: update.no-auto-restart.signed-in
+  title: Don't auto-restart for updates while someone is signed in
+  category: Windows Update
+  subcategory: Restarts
+  tags: [restart, reboot, active hours]
+  tier: safe
+  evidence: reported
+  reversibility: exact
+  restart: none
+  affects: [Updates]
+  description: >
+    Sets the "No auto-restart with logged on users for scheduled automatic updates" policy.
+  implications: >
+    Windows waits for you to restart instead of restarting while you're signed in. Updates that need a
+    restart take effect later, so remember to restart regularly.
+  breaks:
+    - feature: Timely security fixes
+      detail: Fixes that need a restart stay pending until you restart.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU', name: NoAutoRebootWithLoggedOnUsers, type: dword, value: 1, default: absent }
+
+- id: update.feature-updates.defer
+  title: Delay feature updates by 365 days
+  category: Windows Update
+  subcategory: Feature updates
+  tags: [feature update, defer, version]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Updates]
+  description: >
+    Uses the Windows Update for Business policy to defer feature updates (the yearly new Windows 11 version)
+    for 365 days. Security updates keep arriving normally.
+  implications: >
+    You stay on a known-good Windows version for a year after each new one ships, while still getting
+    security fixes for it.
+  breaks:
+    - feature: New Windows features
+      detail: You get each year's new features about a year later than everyone else.
+  appliesTo:
+    editions: [pro, enterprise, education]
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate', name: DeferFeatureUpdates, type: dword, value: 1, default: absent }
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate', name: DeferFeatureUpdatesPeriodInDays, type: dword, value: 365, default: absent }
+
+- id: update.store-auto-update.disable
+  title: Turn off Microsoft Store automatic app updates
+  category: Windows Update
+  subcategory: Apps
+  tags: [store, app updates, winget]
+  tier: advanced
+  evidence: measured
+  reversibility: exact
+  restart: none
+  affects: [Updates, Apps, Security]
+  description: >
+    Sets the Store "Turn off Automatic Download and Install of updates" policy, so Store apps only update when
+    you open the Store and update them.
+  implications: >
+    Apps won't change under you. Built-in apps that are updated through the Store — Calculator, Photos, Xbox,
+    App Installer (winget) and more — fall behind, including on security fixes.
+  breaks:
+    - feature: Automatic Store app updates
+      detail: Security fixes for Store-delivered apps arrive only when you update manually.
+  actions:
+    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\WindowsStore', name: AutoDownload, type: dword, value: 2, default: absent }
