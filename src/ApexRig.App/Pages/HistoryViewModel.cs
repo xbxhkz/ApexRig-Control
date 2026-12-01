@@ -1,0 +1,95 @@
+using System.Collections.ObjectModel;
+using ApexRig.App.Services;
+using ApexRig.Core.Engine;
+using ApexRig.Core.Journal;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace ApexRig.App.Pages;
+
+/// <param name="Kind">"Applied" for batches that changed things, "Undo" for batches that only reverted.</param>
+public sealed record BatchRow(
+    Guid BatchId, DateTimeOffset At, string Kind, string Titles, string RestorePointText,
+    bool OwnBackup, bool Incomplete, bool CanRevert)
+{
+    public string When => At.ToLocalTime().ToString("g");
+}
+
+/// <summary>
+/// The journal as a list of batches. Reverting stages Revert changes and runs the normal apply flow,
+/// so undoing gets the same review, restore point and confirmations as applying.
+/// </summary>
+public sealed partial class HistoryViewModel : ObservableObject
+{
+    private readonly CatalogState _state;
+    private readonly RevertService _revert;
+    private readonly ChangeSet _set;
+    private readonly Func<Task> _runApply;
+
+    public HistoryViewModel(CatalogState state, RevertService revert, ChangeSet set, Func<Task> runApply)
+    {
+        _state = state;
+        _revert = revert;
+        _set = set;
+        _runApply = runApply;
+        state.Refreshed += (_, _) => Update();
+        Update();
+    }
+
+    public ObservableCollection<BatchRow> Batches { get; } = [];
+
+    [ObservableProperty] public partial bool HasIncomplete { get; private set; }
+    [ObservableProperty] public partial bool CanRevertAll { get; private set; }
+    [ObservableProperty] public partial int CorruptLinesSkipped { get; private set; }
+    [ObservableProperty] public partial string CorruptText { get; private set; } = "";
+
+    [RelayCommand]
+    private async Task RevertBatch(BatchRow? row)
+    {
+        if (row is null) return;
+        _set.ReplaceWith(_revert.RevertBatch(row.BatchId).Items);
+        await _runApply();
+    }
+
+    [RelayCommand]
+    private async Task RevertAll()
+    {
+        _set.ReplaceWith(_revert.RevertAll().Items);
+        await _runApply();
+    }
+
+    private void Update()
+    {
+        var all = _state.Journal.Entries;
+        var incomplete = JournalQueries.IncompleteBatches(all).ToHashSet();
+        var revertibleByTweak = all.Where(e => e.Kind == JournalKind.Before && e.TweakId is not null)
+            .Select(e => e.TweakId!).Distinct()
+            .ToDictionary(id => id, id => JournalQueries.RevertibleBefores(all, id).Select(b => b.BatchId).ToHashSet());
+
+        Batches.Clear();
+        foreach (var (id, at, tweakIds) in JournalQueries.Batches(all))
+        {
+            var entries = all.Where(e => e.BatchId == id).ToList();
+            if (tweakIds.Count == 0) continue; // e.g. a batch blocked before any change
+            var applied = entries.Any(e => e.Kind == JournalKind.Before && e.TweakId is not null);
+            var rp = entries.LastOrDefault(e => e.Kind == JournalKind.RestorePoint)?.Detail ?? "";
+            Batches.Add(new BatchRow(
+                id, at,
+                applied ? "Applied" : "Undo",
+                string.Join(", ", tweakIds.Select(t => _state.Catalog.Find(t)?.Title ?? t)),
+                rp.StartsWith(nameof(Core.Platform.RestorePointOutcome.Created), StringComparison.Ordinal)
+                    ? "Restore point created"
+                    : $"No restore point ({rp})",
+                entries.Any(e => e.Kind == JournalKind.OwnBackupAcknowledged),
+                incomplete.Contains(id),
+                applied && tweakIds.Any(t => revertibleByTweak.TryGetValue(t, out var b) && b.Contains(id))));
+        }
+
+        HasIncomplete = incomplete.Count > 0;
+        CanRevertAll = revertibleByTweak.Values.Any(b => b.Count > 0);
+        CorruptLinesSkipped = _state.Journal.CorruptLinesSkipped;
+        CorruptText = CorruptLinesSkipped == 0 ? ""
+            : $"{CorruptLinesSkipped} damaged line(s) in the change journal were skipped (usually from a power cut). " +
+              "Changes recorded on those lines can't be undone automatically.";
+    }
+}

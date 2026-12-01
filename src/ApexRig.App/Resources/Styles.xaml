@@ -8,6 +8,7 @@
     <res:VisibleWhenConverter x:Key="VisibleWhen" />
     <res:EvidenceTextConverter x:Key="EvidenceText" />
     <res:JoinConverter x:Key="Join" />
+    <res:BoolWhenNonZeroConverter x:Key="BoolWhenNonZero" />
 
     <!-- Tier colours: Safe neutral, Advanced amber, Critical red. -->
     <SolidColorBrush x:Key="TierSafeBrush" Color="#FF6E7681" />

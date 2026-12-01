@@ -1,6 +1,77 @@
 <Page x:Class="ApexRig.App.Pages.HistoryPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      Title="History">
-    <TextBlock Text="History" Style="{StaticResource PageTitle}" Margin="32,24" />
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      x:Name="Root"
+      Title="History &amp; Restore">
+    <Grid Margin="32,24,16,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <Grid>
+            <TextBlock Text="History &amp; Restore" Style="{StaticResource PageTitle}" />
+            <ui:Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,16,0"
+                       Content="Revert all ApexRig changes" Appearance="Caution"
+                       Icon="{ui:SymbolIcon ArrowUndo24}"
+                       Command="{Binding RevertAllCommand}" IsEnabled="{Binding CanRevertAll}" />
+        </Grid>
+
+        <StackPanel Grid.Row="1" Margin="0,0,16,8">
+            <ui:InfoBar Title="A previous apply was interrupted" Severity="Error" IsClosable="False"
+                        Message="Some changes may be half-applied. Use “Revert” on the batch marked Interrupted to put the original values back."
+                        IsOpen="{Binding HasIncomplete}" Margin="0,0,0,8" />
+            <ui:InfoBar Title="Journal damage" Severity="Warning" IsClosable="False"
+                        Message="{Binding CorruptText}" IsOpen="{Binding CorruptLinesSkipped, Converter={StaticResource BoolWhenNonZero}}" />
+            <TextBlock Style="{StaticResource BodyText}" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       Text="Every change ApexRig makes is recorded here with its original value. Reverting goes through the same review, restore point and confirmation as applying." />
+        </StackPanel>
+
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding Batches}">
+            <ItemsControl.Template>
+                <ControlTemplate TargetType="ItemsControl">
+                    <ScrollViewer Padding="0,0,16,24"><ItemsPresenter /></ScrollViewer>
+                </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Margin="0,0,0,8" Padding="16,12" CornerRadius="8"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <WrapPanel>
+                                    <TextBlock Text="{Binding When}" FontWeight="SemiBold" Margin="0,0,10,0" />
+                                    <Border Style="{StaticResource Badge}" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                        <TextBlock Text="{Binding Kind}" FontSize="11" />
+                                    </Border>
+                                    <Border Style="{StaticResource Badge}" Background="{StaticResource TierCriticalBrush}"
+                                            Visibility="{Binding Incomplete, Converter={StaticResource VisibleWhen}}">
+                                        <TextBlock Text="Interrupted" FontSize="11" Foreground="White" />
+                                    </Border>
+                                    <Border Style="{StaticResource Badge}" Background="{StaticResource TierAdvancedBrush}"
+                                            Visibility="{Binding OwnBackup, Converter={StaticResource VisibleWhen}}">
+                                        <TextBlock Text="Own backup acknowledged" FontSize="11" Foreground="Black" />
+                                    </Border>
+                                </WrapPanel>
+                                <TextBlock Text="{Binding Titles}" Style="{StaticResource BodyText}" Margin="0,4,0,0" />
+                                <TextBlock Text="{Binding RestorePointText}" FontSize="12" Margin="0,4,0,0"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                            </StackPanel>
+                            <ui:Button Grid.Column="1" VerticalAlignment="Center" Content="Revert"
+                                       Icon="{ui:SymbolIcon ArrowUndo24}"
+                                       Visibility="{Binding CanRevert, Converter={StaticResource VisibleWhen}}"
+                                       Command="{Binding DataContext.RevertBatchCommand, ElementName=Root}"
+                                       CommandParameter="{Binding}" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
 </Page>

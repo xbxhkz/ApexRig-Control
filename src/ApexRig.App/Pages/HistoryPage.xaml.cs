@@ -4,5 +4,9 @@ namespace ApexRig.App.Pages;
 
 public partial class HistoryPage : Page
 {
-    public HistoryPage() => InitializeComponent();
+    public HistoryPage(HistoryViewModel vm)
+    {
+        DataContext = vm;
+        InitializeComponent();
+    }
 }

@@ -84,3 +84,11 @@ public sealed class OpacityWhen : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>true when the value is a non-zero int (for InfoBar.IsOpen).</summary>
+public sealed class BoolWhenNonZeroConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is int i && i != 0;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
