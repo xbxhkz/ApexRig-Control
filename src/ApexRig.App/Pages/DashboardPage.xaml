@@ -1,0 +1,59 @@
+<Page x:Class="ApexRig.App.Pages.DashboardPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Dashboard">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="32,24,32,32" MaxWidth="1000" HorizontalAlignment="Left">
+            <TextBlock Text="Dashboard" Style="{StaticResource PageTitle}" />
+
+            <ui:InfoBar Title="Incomplete changes detected" Severity="Warning" IsClosable="False"
+                        Margin="0,0,0,16"
+                        Message="A previous apply was interrupted. Open History &amp; Restore to review and revert it."
+                        IsOpen="{Binding HasIncompleteChanges}" />
+
+            <ui:Card Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="THIS PC" Style="{StaticResource SectionLabel}" />
+                    <TextBlock Text="{Binding WindowsText}" Style="{StaticResource BodyText}" FontSize="16" />
+                    <TextBlock Style="{StaticResource BodyText}" Margin="0,6,0,0">
+                        <Run Text="Tweaking: " Foreground="{DynamicResource TextFillColorSecondaryBrush}" /><Run Text="{Binding UserText, Mode=OneWay}" />
+                    </TextBlock>
+                    <TextBlock Style="{StaticResource BodyText}" Margin="0,2,0,0">
+                        <Run Text="Data: " Foreground="{DynamicResource TextFillColorSecondaryBrush}" /><Run Text="{Binding DataText, Mode=OneWay}" />
+                    </TextBlock>
+                </StackPanel>
+            </ui:Card>
+
+            <UniformGrid Columns="4" Margin="-6,0">
+                <ui:Card Margin="6">
+                    <StackPanel>
+                        <TextBlock Text="CATALOG" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Text="{Binding TotalTweaks}" FontSize="32" FontWeight="SemiBold" />
+                        <TextBlock Text="tweaks available" Style="{StaticResource SectionLabel}" />
+                    </StackPanel>
+                </ui:Card>
+                <ui:Card Margin="6">
+                    <StackPanel>
+                        <TextBlock Text="SAFE APPLIED" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Text="{Binding AppliedSafe}" FontSize="32" FontWeight="SemiBold" />
+                    </StackPanel>
+                </ui:Card>
+                <ui:Card Margin="6">
+                    <StackPanel>
+                        <TextBlock Text="ADVANCED APPLIED" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Text="{Binding AppliedAdvanced}" FontSize="32" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TierAdvancedBrush}" />
+                    </StackPanel>
+                </ui:Card>
+                <ui:Card Margin="6">
+                    <StackPanel>
+                        <TextBlock Text="CRITICAL APPLIED" Style="{StaticResource SectionLabel}" />
+                        <TextBlock Text="{Binding AppliedCritical}" FontSize="32" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TierCriticalBrush}" />
+                    </StackPanel>
+                </ui:Card>
+            </UniformGrid>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

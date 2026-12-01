@@ -1,0 +1,63 @@
+using ApexRig.App.Pages;
+using ApexRig.App.Services;
+using ApexRig.App.Shell;
+using ApexRig.Core.Catalog;
+using ApexRig.Core.Engine;
+using ApexRig.Core.Journal;
+using ApexRig.Core.Platform;
+using ApexRig.Core.Storage;
+using ApexRig.Windows;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace ApexRig.App;
+
+public static class Hosting
+{
+    /// <summary>Wires Core + Windows services. The catalog is loaded and validated by the caller first.</summary>
+    public static IHost Build(string exeDir, TweakCatalog catalog)
+    {
+        var paths = DataPaths.Resolve(exeDir, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+        if (paths.IsPortable) Directory.CreateDirectory(paths.Root);
+        else SecureDirectory.EnsureAdminOnly(paths.Root);
+
+        var user = new UserContext(new InteractiveUserResolver().Resolve());
+
+        var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        var s = builder.Services;
+
+        s.AddSingleton(paths);
+        s.AddSingleton(user);
+        s.AddSingleton(catalog);
+        s.AddSingleton(TimeProvider.System);
+        s.AddSingleton(new SettingsStore(paths.SettingsFile));
+
+        s.AddSingleton<IRegistryAccess>(_ => new RegistryAccess(user.User));
+        s.AddSingleton<IServiceAccess, ServiceAccess>();
+        s.AddSingleton<IScheduledTaskAccess, ScheduledTaskAccess>();
+        s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
+        s.AddSingleton<WindowsInfo>();
+        s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());
+        s.AddSingleton<LiveConditions>();
+        s.AddSingleton<ILiveConditions>(sp => sp.GetRequiredService<LiveConditions>());
+        s.AddSingleton<IRestorePoints, RestorePoints>();
+        s.AddSingleton<IJournal>(_ => new FileJournal(paths.JournalFile));
+        s.AddSingleton<IActionHandler, ActionDispatcher>();
+        s.AddSingleton(sp => new BatchExecutor(
+            sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IJournal>(), sp.GetRequiredService<IRestorePoints>(),
+            sp.GetRequiredService<IShellControl>(), user.User, sp.GetRequiredService<TimeProvider>()));
+        s.AddSingleton<RevertService>();
+        s.AddSingleton<ChangeSet>();
+        s.AddSingleton(sp => new CatalogState(catalog, () =>
+        {
+            var conditions = sp.GetRequiredService<LiveConditions>();
+            conditions.Reset();
+            return new StateDetector(sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IWindowsInfo>(), conditions, user.User);
+        }, sp.GetRequiredService<IJournal>()));
+
+        PageRegistrations.Add(s);
+        s.AddSingleton<MainWindowViewModel>();
+        s.AddSingleton<MainWindow>();
+        return builder.Build();
+    }
+}

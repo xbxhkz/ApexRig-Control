@@ -1,0 +1,40 @@
+<Page x:Class="ApexRig.App.Pages.SettingsPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      Title="Settings">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="32,24,32,32" MaxWidth="800" HorizontalAlignment="Left">
+            <TextBlock Text="Settings" Style="{StaticResource PageTitle}" />
+
+            <ui:Card Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="APPEARANCE" Style="{StaticResource SectionLabel}" />
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="Theme" VerticalAlignment="Center" Width="120" />
+                        <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Width="180" />
+                    </StackPanel>
+                </StackPanel>
+            </ui:Card>
+
+            <ui:Card Margin="0,0,0,12">
+                <StackPanel>
+                    <TextBlock Text="DATA" Style="{StaticResource SectionLabel}" />
+                    <TextBlock Text="{Binding DataMode}" Style="{StaticResource BodyText}" />
+                    <TextBox Text="{Binding DataLocation, Mode=OneWay}" IsReadOnly="True" Margin="0,6,0,0" />
+                    <TextBlock Style="{StaticResource BodyText}" Margin="0,8,0,0" FontSize="12"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Text="The change journal in this folder is what History &amp; Restore uses to undo changes. Don't delete it while tweaks are applied." />
+                </StackPanel>
+            </ui:Card>
+
+            <ui:Card>
+                <StackPanel>
+                    <TextBlock Text="ABOUT" Style="{StaticResource SectionLabel}" />
+                    <TextBlock Style="{StaticResource BodyText}"
+                               Text="ApexRig-Control is free and open source (MIT). It sends no telemetry and makes no network connections." />
+                </StackPanel>
+            </ui:Card>
+        </StackPanel>
+    </ScrollViewer>
+</Page>

@@ -14,4 +14,5 @@
     <ProjectReference Include="..\ApexRig.Core\ApexRig.Core.csproj" />
     <ProjectReference Include="..\ApexRig.Windows\ApexRig.Windows.csproj" />
   </ItemGroup>
+  <ItemGroup><Using Include="System.IO" /></ItemGroup>
 </Project>

@@ -17,4 +17,6 @@
   </ItemGroup>
   <ItemGroup><ProjectReference Include="../../src/ApexRig.Core/ApexRig.Core.csproj" /></ItemGroup>
   <ItemGroup><ProjectReference Include="../../src/ApexRig.App/ApexRig.App.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../ApexRig.TestFakes/ApexRig.TestFakes.csproj" /></ItemGroup>
+  <ItemGroup><Using Include="System.IO" /></ItemGroup>
 </Project>
