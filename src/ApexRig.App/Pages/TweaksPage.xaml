@@ -3,6 +3,7 @@
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       xmlns:res="clr-namespace:ApexRig.App.Resources"
+      xmlns:motion="clr-namespace:ApexRig.App.Motion"
       Title="Tweaks">
     <Grid Margin="32,24,16,0">
         <Grid.RowDefinitions>
@@ -31,7 +32,7 @@
                       ScrollViewer.CanContentScroll="True">
             <ItemsControl.Template>
                 <ControlTemplate TargetType="ItemsControl">
-                    <ScrollViewer CanContentScroll="True" Focusable="False" Padding="0,0,16,24">
+                    <ScrollViewer CanContentScroll="True" Focusable="False" Padding="0,0,16,96">
                         <ItemsPresenter />
                     </ScrollViewer>
                 </ControlTemplate>
@@ -43,10 +44,11 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <Border Margin="0,0,0,8" Padding="16,14" CornerRadius="8"
-                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                    <Border Margin="0,0,0,10" Padding="18,16" CornerRadius="16"
+                            Background="{StaticResource GlassFillBrush}"
                             BorderBrush="{Binding Definition.Tier, Converter={StaticResource TierToBrush}}"
                             BorderThickness="3,0,0,0"
+                            motion:Motion.HoverLift="True"
                             Opacity="{Binding IsEnabled, Converter={x:Static res:OpacityWhen.Instance}}">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -57,25 +59,26 @@
                                 <WrapPanel>
                                     <TextBlock Text="{Binding Definition.Title}" FontSize="15" FontWeight="SemiBold"
                                                Margin="0,0,10,0" VerticalAlignment="Center" />
-                                    <Border Style="{StaticResource Badge}"
-                                            Background="{Binding Definition.Tier, Converter={StaticResource TierToBrush}}">
-                                        <TextBlock Text="{Binding Definition.Tier}" FontSize="11" Foreground="White" />
+                                    <Border Style="{StaticResource Pill}"
+                                            Background="{Binding Definition.Tier, Converter={StaticResource TierTint}}">
+                                        <TextBlock Text="{Binding Definition.Tier}" FontSize="11" FontWeight="SemiBold"
+                                                   Foreground="{Binding Definition.Tier, Converter={StaticResource TierText}}" />
                                     </Border>
-                                    <Border Style="{StaticResource Badge}" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                    <Border Style="{StaticResource Pill}">
                                         <TextBlock Text="{Binding Definition.Evidence, Converter={StaticResource EvidenceText}}" FontSize="11" />
                                     </Border>
-                                    <Border Style="{StaticResource Badge}" Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                    <Border Style="{StaticResource Pill}"
                                             Visibility="{Binding RestartText, Converter={StaticResource VisibleWhen}}">
                                         <StackPanel Orientation="Horizontal">
                                             <ui:SymbolIcon Symbol="ArrowClockwise16" FontSize="11" Margin="0,0,4,0" />
                                             <TextBlock Text="{Binding RestartText}" FontSize="11" />
                                         </StackPanel>
                                     </Border>
-                                    <Border Style="{StaticResource Badge}" Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}"
+                                    <Border Style="{StaticResource Pill}" Background="#2E3B82F6"
                                             Visibility="{Binding StateText, Converter={StaticResource VisibleWhen}}">
                                         <TextBlock Text="{Binding StateText}" FontSize="11" />
                                     </Border>
-                                    <Border Style="{StaticResource Badge}" Background="{StaticResource TierAdvancedBrush}"
+                                    <Border Style="{StaticResource Pill}" Background="{StaticResource TierAdvancedBrush}"
                                             Visibility="{Binding IsPending, Converter={StaticResource VisibleWhen}}">
                                         <TextBlock Text="Pending" FontSize="11" Foreground="Black" />
                                     </Border>

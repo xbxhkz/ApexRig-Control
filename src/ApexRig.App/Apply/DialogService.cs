@@ -172,6 +172,7 @@ public sealed class DialogService(CatalogLookup lookup) : IDialogService
     {
         if (Host is null) throw new InvalidOperationException("Dialog host not set");
         d.DialogMaxWidth = 720;
+        DialogStyling.Apply(d);
         return await d.ShowAsync();
     }
 

@@ -92,3 +92,31 @@ public sealed class BoolWhenNonZeroConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+/// <summary>Tier color at 20% for tinted pill backgrounds.</summary>
+public sealed class TierTintConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var c = value switch
+        {
+            Tier.Critical => ApexRig.App.Theme.ThemeTokens.TierCritical,
+            Tier.Advanced => ApexRig.App.Theme.ThemeTokens.TierAdvanced,
+            _ => ApexRig.App.Theme.ThemeTokens.TierSafe,
+        };
+        var b = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(51, c.R, c.G, c.B));
+        b.Freeze();
+        return b;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Readable tier label color: Safe uses secondary text (slate on slate is too faint); others use the tier color.</summary>
+public sealed class TierTextConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        Application.Current.Resources[value is Tier.Safe ? "TextSecondaryBrush" : value is Tier.Critical ? "TierCriticalBrush" : "TierAdvancedBrush"];
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}

@@ -4,7 +4,7 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              Visibility="{Binding IsVisible, Converter={StaticResource VisibleWhen}}">
     <Border Style="{StaticResource GlassPanel}" CornerRadius="16" Padding="20,12" Margin="0,0,0,4"
-            Background="{StaticResource GlassFillHoverBrush}"
+            Background="#F21B1F3B"
             BorderBrush="{Binding HighestTier, Converter={StaticResource TierToBrush}}" BorderThickness="1.5">
         <Grid>
             <Grid.ColumnDefinitions>

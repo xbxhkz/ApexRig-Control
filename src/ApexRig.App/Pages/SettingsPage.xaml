@@ -4,10 +4,10 @@
       xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
       Title="Settings">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="32,24,32,32" MaxWidth="800" HorizontalAlignment="Left">
+        <StackPanel Margin="24,12,24,32" MaxWidth="800" HorizontalAlignment="Left">
             <TextBlock Text="Settings" Style="{StaticResource PageTitle}" />
 
-            <ui:Card Margin="0,0,0,12">
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="APPEARANCE" Style="{StaticResource SectionLabel}" />
                     <StackPanel Orientation="Horizontal">
@@ -16,9 +16,9 @@
                                   DisplayMemberPath="Label" Width="180" />
                     </StackPanel>
                 </StackPanel>
-            </ui:Card>
+            </Border>
 
-            <ui:Card Margin="0,0,0,12">
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="DATA" Style="{StaticResource SectionLabel}" />
                     <TextBlock Text="{Binding DataMode}" Style="{StaticResource BodyText}" />
@@ -27,15 +27,15 @@
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Text="The change journal in this folder is what History &amp; Restore uses to undo changes. Don't delete it while tweaks are applied." />
                 </StackPanel>
-            </ui:Card>
+            </Border>
 
-            <ui:Card>
+            <Border Style="{StaticResource GlassCard}">
                 <StackPanel>
                     <TextBlock Text="ABOUT" Style="{StaticResource SectionLabel}" />
                     <TextBlock Style="{StaticResource BodyText}"
                                Text="ApexRig-Control is free and open source (MIT). It sends no telemetry and makes no network connections." />
                 </StackPanel>
-            </ui:Card>
+            </Border>
         </StackPanel>
     </ScrollViewer>
 </Page>

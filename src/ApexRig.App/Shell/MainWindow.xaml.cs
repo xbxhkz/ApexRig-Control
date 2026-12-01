@@ -90,6 +90,6 @@ public partial class MainWindow : FluentWindow
             },
             CloseButtonText = "Got it",
         };
-        await dialog.ShowAsync();
+        await DialogStyling.Apply(dialog).ShowAsync();
     }
 }

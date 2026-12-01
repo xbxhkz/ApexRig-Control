@@ -8,6 +8,8 @@
     <res:VisibleWhenConverter x:Key="VisibleWhen" />
     <res:EvidenceTextConverter x:Key="EvidenceText" />
     <res:JoinConverter x:Key="Join" />
+    <res:TierTintConverter x:Key="TierTint" />
+    <res:TierTextConverter x:Key="TierText" />
     <res:BoolWhenNonZeroConverter x:Key="BoolWhenNonZero" />
 
     <!-- Tier brushes come from Theme/Tokens.xaml. -->

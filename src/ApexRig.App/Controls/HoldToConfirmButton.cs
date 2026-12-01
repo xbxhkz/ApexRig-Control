@@ -23,7 +23,8 @@ public sealed class HoldToConfirmButton : Border
         HoldTime = TimeSpan.FromSeconds(3);
         Focusable = true;
         Cursor = Cursors.Hand;
-        CornerRadius = new CornerRadius(6);
+        CornerRadius = new CornerRadius(10);
+        Background = (Brush)Application.Current.Resources["GlassFillBrush"];
         BorderThickness = new Thickness(1);
         BorderBrush = (Brush)Application.Current.Resources["TierCriticalBrush"];
         Height = 40;
