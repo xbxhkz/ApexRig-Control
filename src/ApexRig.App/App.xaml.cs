@@ -35,6 +35,8 @@ public partial class App : Application
         }
 
         _host = Hosting.Build(AppContext.BaseDirectory, catalog);
+        var motion = _host.Services.GetRequiredService<ApexRig.App.Motion.MotionPolicy>();
+        Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.Invoke(motion.Refresh);
         var window = _host.Services.GetRequiredService<MainWindow>();
         MainWindow = window;
         window.Show();

@@ -11,8 +11,9 @@
                 <StackPanel>
                     <TextBlock Text="APPEARANCE" Style="{StaticResource SectionLabel}" />
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="Theme" VerticalAlignment="Center" Width="120" />
-                        <ComboBox ItemsSource="{Binding Themes}" SelectedItem="{Binding Theme}" Width="180" />
+                        <TextBlock Text="Animations" VerticalAlignment="Center" Width="120" />
+                        <ComboBox ItemsSource="{Binding AnimationModes}" SelectedItem="{Binding Animation}"
+                                  DisplayMemberPath="Label" Width="180" />
                     </StackPanel>
                 </StackPanel>
             </ui:Card>

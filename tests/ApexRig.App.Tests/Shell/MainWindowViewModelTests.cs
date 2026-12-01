@@ -54,7 +54,7 @@ public sealed class MainWindowViewModelTests : IDisposable
         var s = new SettingsStore(SettingsPath);
         AppSettings? seen = null;
         s.Changed += (_, a) => seen = a;
-        s.Update(a => a with { Theme = "dark" });
-        seen!.Theme.ShouldBe("dark");
+        s.Update(a => a with { Animations = AnimationMode.Off });
+        seen!.Animations.ShouldBe(AnimationMode.Off);
     }
 }

@@ -1,4 +1,5 @@
 using ApexRig.App.Apply;
+using ApexRig.App.Motion;
 using ApexRig.App.Pages;
 using ApexRig.App.Services;
 using ApexRig.App.Shell;
@@ -32,7 +33,9 @@ public static class Hosting
         s.AddSingleton(user);
         s.AddSingleton(catalog);
         s.AddSingleton(TimeProvider.System);
-        s.AddSingleton(new SettingsStore(paths.SettingsFile));
+        var settings = new SettingsStore(paths.SettingsFile);
+        s.AddSingleton(settings);
+        s.AddSingleton(new MotionPolicy(settings, () => System.Windows.SystemParameters.ClientAreaAnimation));
 
         s.AddSingleton<IRegistryAccess>(_ => new RegistryAccess(user.User));
         s.AddSingleton<IServiceAccess, ServiceAccess>();

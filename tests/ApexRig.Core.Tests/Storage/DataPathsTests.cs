@@ -50,14 +50,31 @@ public sealed class DataPathsTests : IDisposable
     {
         var f = Path.Combine(_pd, "settings.json");
         File.WriteAllText(f, "{ not json");
-        AppSettings.Load(f).ShouldBe(new AppSettings(false, false, "system"));
+        AppSettings.Load(f).ShouldBe(new AppSettings(false, false, AnimationMode.FollowWindows));
+    }
+
+    [Fact]
+    public void Old_settings_file_with_Theme_loads_with_animations_default()
+    {
+        var f = Path.Combine(_pd, "settings.json");
+        File.WriteAllText(f, """{"AdvancedMode":true,"AdvancedIntroShown":true,"Theme":"light"}""");
+        AppSettings.Load(f).ShouldBe(new AppSettings(true, true, AnimationMode.FollowWindows));
+    }
+
+    [Fact]
+    public void Animations_roundtrip_as_string()
+    {
+        var f = Path.Combine(_pd, "settings.json");
+        new AppSettings(false, false, AnimationMode.On).Save(f);
+        File.ReadAllText(f).ShouldContain("\"On\"");
+        AppSettings.Load(f).Animations.ShouldBe(AnimationMode.On);
     }
 
     [Fact]
     public void AppSettings_roundtrip()
     {
         var f = Path.Combine(_pd, "sub", "settings.json");
-        var s = new AppSettings(true, true, "dark");
+        var s = new AppSettings(true, true, AnimationMode.Off);
         s.Save(f);
         AppSettings.Load(f).ShouldBe(s);
     }

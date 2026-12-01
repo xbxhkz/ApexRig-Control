@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace ApexRig.App.Pages;
 
+public sealed record AnimationOption(AnimationMode Mode, string Label);
+
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsStore _settings;
@@ -11,20 +13,26 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsViewModel(SettingsStore settings, DataPaths paths)
     {
         _settings = settings;
-        Theme = settings.Current.Theme;
+        Animation = AnimationModes.Single(o => o.Mode == settings.Current.Animations);
         DataLocation = paths.Root;
         DataMode = paths.IsPortable ? "Portable (data stored beside the app)" : "Installed (data stored in ProgramData, admin-only)";
     }
 
-    public IReadOnlyList<string> Themes { get; } = ["system", "dark", "light"];
+    public IReadOnlyList<AnimationOption> AnimationModes { get; } =
+    [
+        new(AnimationMode.FollowWindows, "Follow Windows"),
+        new(AnimationMode.On, "On"),
+        new(AnimationMode.Off, "Off"),
+    ];
+
     public string DataLocation { get; }
     public string DataMode { get; }
 
-    [ObservableProperty] public partial string Theme { get; set; }
+    [ObservableProperty] public partial AnimationOption Animation { get; set; }
 
-    partial void OnThemeChanged(string value)
+    partial void OnAnimationChanged(AnimationOption value)
     {
-        if (_settings is null) return;
-        _settings.Update(s => s with { Theme = value });
+        if (_settings is null) return; // during construction
+        _settings.Update(s => s with { Animations = value.Mode });
     }
 }

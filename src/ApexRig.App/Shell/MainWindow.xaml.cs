@@ -12,14 +12,10 @@ namespace ApexRig.App.Shell;
 
 public partial class MainWindow : FluentWindow
 {
-    private readonly SettingsStore _settings;
-    private readonly IRegistryAccess _registry;
 
     public MainWindow(MainWindowViewModel vm, IServiceProvider services, SettingsStore settings, IRegistryAccess registry,
         PendingBarViewModel pendingBar, TweaksViewModel tweaks, DialogService dialogs)
     {
-        _settings = settings;
-        _registry = registry;
         DataContext = vm;
         InitializeComponent();
 
@@ -27,10 +23,9 @@ public partial class MainWindow : FluentWindow
         dialogs.Host = DialogHost;
         Loaded += (_, _) =>
         {
-            ApplyTheme(settings.Current.Theme);
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, true);
             RootNavigation.Navigate(typeof(DashboardPage));
         };
-        settings.Changed += (_, s) => ApplyTheme(s.Theme);
         vm.AdvancedIntroRequested += (_, _) => ShowAdvancedIntro();
 
         PendingBarHost.Content = new PendingBarView { DataContext = pendingBar };
@@ -42,30 +37,6 @@ public partial class MainWindow : FluentWindow
     }
 
     public Wpf.Ui.Controls.ContentDialogHost Dialogs => DialogHost;
-
-    private void ApplyTheme(string theme)
-    {
-        SystemThemeWatcher.UnWatch(this);
-        var resolved = theme switch
-        {
-            "dark" => ApplicationTheme.Dark,
-            "light" => ApplicationTheme.Light,
-            _ => InteractiveUserPrefersLight() ? ApplicationTheme.Light : ApplicationTheme.Dark,
-        };
-        ApplicationThemeManager.Apply(resolved, WindowBackdropType.Mica, true);
-        if (theme == "system") SystemThemeWatcher.Watch(this, WindowBackdropType.Mica, true);
-    }
-
-    /// <summary>Reads the signed-in user's app theme, not the elevated account's.</summary>
-    private bool InteractiveUserPrefersLight()
-    {
-        try
-        {
-            return _registry.Read(RegHive.User, @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme")
-                is { Data: uint v } && v == 1;
-        }
-        catch (InvalidOperationException) { return false; }
-    }
 
     private async void ShowAdvancedIntro()
     {

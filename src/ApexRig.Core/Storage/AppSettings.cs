@@ -1,24 +1,32 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ApexRig.Core.Storage;
 
-/// <param name="Theme">"system" | "dark" | "light"</param>
-public sealed record AppSettings(bool AdvancedMode, bool AdvancedIntroShown, string Theme)
-{
-    public static AppSettings Defaults { get; } = new(false, false, "system");
+public enum AnimationMode { FollowWindows, On, Off }
 
-    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
+/// <summary>Persisted user preferences. The app is dark-only, so there is no theme setting.</summary>
+public sealed record AppSettings(bool AdvancedMode, bool AdvancedIntroShown, AnimationMode Animations)
+{
+    public static AppSettings Defaults { get; } = new(false, false, AnimationMode.FollowWindows);
+
+    // Unknown properties (e.g. Phase 1's "Theme") are ignored on load and dropped on the next save.
+    private static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = true,
+        Converters = { new JsonStringEnumConverter() },
+    };
 
     /// <summary>Missing or unreadable settings fall back to defaults rather than blocking startup.</summary>
     public static AppSettings Load(string path)
     {
         try
         {
-            return File.Exists(path)
-                ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? Defaults
-                : Defaults;
+            if (!File.Exists(path)) return Defaults;
+            var loaded = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json);
+            return loaded ?? Defaults;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
             return Defaults;
         }
