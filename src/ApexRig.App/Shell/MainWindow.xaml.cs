@@ -1,4 +1,5 @@
 using System.Windows;
+using ApexRig.App.Apply;
 using ApexRig.App.Pages;
 using ApexRig.App.Services;
 using ApexRig.App.Tweaks;
@@ -15,7 +16,7 @@ public partial class MainWindow : FluentWindow
     private readonly IRegistryAccess _registry;
 
     public MainWindow(MainWindowViewModel vm, IServiceProvider services, SettingsStore settings, IRegistryAccess registry,
-        PendingBarViewModel pendingBar, TweaksViewModel tweaks)
+        PendingBarViewModel pendingBar, TweaksViewModel tweaks, DialogService dialogs)
     {
         _settings = settings;
         _registry = registry;
@@ -23,6 +24,7 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
 
         RootNavigation.SetServiceProvider(services);
+        dialogs.Host = DialogHost;
         Loaded += (_, _) =>
         {
             ApplyTheme(settings.Current.Theme);

@@ -1,3 +1,4 @@
+using ApexRig.App.Apply;
 using ApexRig.App.Pages;
 using ApexRig.App.Services;
 using ApexRig.App.Shell;
@@ -56,8 +57,12 @@ public static class Hosting
             return new StateDetector(sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IWindowsInfo>(), conditions, user.User);
         }, sp.GetRequiredService<IJournal>()));
 
+        s.AddSingleton<CatalogLookup>();
+        s.AddSingleton<DialogService>();
+        s.AddSingleton<IDialogService>(sp => sp.GetRequiredService<DialogService>());
+        s.AddSingleton<ApplyFlow>();
         s.AddSingleton(sp => new PendingBarViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<ChangeSet>(),
-            sp.GetRequiredService<SettingsStore>(), () => Task.CompletedTask));
+            sp.GetRequiredService<SettingsStore>(), () => sp.GetRequiredService<ApplyFlow>().RunAsync()));
         PageRegistrations.Add(s);
         s.AddSingleton<MainWindowViewModel>();
         s.AddSingleton<MainWindow>();
