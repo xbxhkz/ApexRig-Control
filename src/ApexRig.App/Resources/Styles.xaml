@@ -1,6 +1,13 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                    xmlns:res="clr-namespace:ApexRig.App.Resources">
+
+    <res:TierToBrushConverter x:Key="TierToBrush" />
+    <res:SeverityToInfoBarConverter x:Key="SeverityToInfoBar" />
+    <res:VisibleWhenConverter x:Key="VisibleWhen" />
+    <res:EvidenceTextConverter x:Key="EvidenceText" />
+    <res:JoinConverter x:Key="Join" />
 
     <!-- Tier colours: Safe neutral, Advanced amber, Critical red. -->
     <SolidColorBrush x:Key="TierSafeBrush" Color="#FF6E7681" />

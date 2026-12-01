@@ -1,6 +1,139 @@
 <Page x:Class="ApexRig.App.Pages.TweaksPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:res="clr-namespace:ApexRig.App.Resources"
       Title="Tweaks">
-    <TextBlock Text="Tweaks" Style="{StaticResource PageTitle}" Margin="32,24" />
+    <Grid Margin="32,24,16,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <TextBlock Text="Tweaks" Style="{StaticResource PageTitle}" />
+
+        <WrapPanel Grid.Row="1" Margin="0,0,16,12">
+            <ui:TextBox Width="300" Margin="0,0,8,8" PlaceholderText="Search tweaks, e.g. wifi, telemetry, explorer"
+                        Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                        Icon="{ui:SymbolIcon Search24}" />
+            <ComboBox Width="200" Margin="0,0,8,8" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" />
+            <ComboBox Width="140" Margin="0,0,8,8" ItemsSource="{Binding TierOptions}" SelectedItem="{Binding SelectedTier}" />
+            <ComboBox Width="150" Margin="0,0,8,8" ItemsSource="{Binding StateOptions}" SelectedItem="{Binding SelectedState}" />
+            <CheckBox Content="Pending only" Margin="4,0,12,8" IsChecked="{Binding PendingOnly}" />
+            <CheckBox Content="Show not applicable" Margin="0,0,0,8" IsChecked="{Binding ShowNotApplicable}" />
+        </WrapPanel>
+
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding VisibleCards}"
+                      VirtualizingPanel.IsVirtualizing="True"
+                      VirtualizingPanel.VirtualizationMode="Recycling"
+                      VirtualizingPanel.ScrollUnit="Pixel"
+                      ScrollViewer.CanContentScroll="True">
+            <ItemsControl.Template>
+                <ControlTemplate TargetType="ItemsControl">
+                    <ScrollViewer CanContentScroll="True" Focusable="False" Padding="0,0,16,24">
+                        <ItemsPresenter />
+                    </ScrollViewer>
+                </ControlTemplate>
+            </ItemsControl.Template>
+            <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel />
+                </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Margin="0,0,0,8" Padding="16,14" CornerRadius="8"
+                            Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
+                            BorderBrush="{Binding Definition.Tier, Converter={StaticResource TierToBrush}}"
+                            BorderThickness="3,0,0,0"
+                            Opacity="{Binding IsEnabled, Converter={x:Static res:OpacityWhen.Instance}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <WrapPanel>
+                                    <TextBlock Text="{Binding Definition.Title}" FontSize="15" FontWeight="SemiBold"
+                                               Margin="0,0,10,0" VerticalAlignment="Center" />
+                                    <Border Style="{StaticResource Badge}"
+                                            Background="{Binding Definition.Tier, Converter={StaticResource TierToBrush}}">
+                                        <TextBlock Text="{Binding Definition.Tier}" FontSize="11" Foreground="White" />
+                                    </Border>
+                                    <Border Style="{StaticResource Badge}" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                        <TextBlock Text="{Binding Definition.Evidence, Converter={StaticResource EvidenceText}}" FontSize="11" />
+                                    </Border>
+                                    <Border Style="{StaticResource Badge}" Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                            Visibility="{Binding RestartText, Converter={StaticResource VisibleWhen}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <ui:SymbolIcon Symbol="ArrowClockwise16" FontSize="11" Margin="0,0,4,0" />
+                                            <TextBlock Text="{Binding RestartText}" FontSize="11" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Style="{StaticResource Badge}" Background="{DynamicResource SystemFillColorAttentionBackgroundBrush}"
+                                            Visibility="{Binding StateText, Converter={StaticResource VisibleWhen}}">
+                                        <TextBlock Text="{Binding StateText}" FontSize="11" />
+                                    </Border>
+                                    <Border Style="{StaticResource Badge}" Background="{StaticResource TierAdvancedBrush}"
+                                            Visibility="{Binding IsPending, Converter={StaticResource VisibleWhen}}">
+                                        <TextBlock Text="Pending" FontSize="11" Foreground="Black" />
+                                    </Border>
+                                </WrapPanel>
+
+                                <TextBlock Text="{Binding Definition.Description}" Style="{StaticResource BodyText}" Margin="0,6,0,0" />
+
+                                <TextBlock Text="{Binding NotApplicableText}" Margin="0,6,0,0" FontStyle="Italic"
+                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                           Visibility="{Binding NotApplicableText, Converter={StaticResource VisibleWhen}}" />
+
+                                <ItemsControl ItemsSource="{Binding ActiveWarnings}" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <ui:InfoBar IsOpen="True" IsClosable="False" Margin="0,0,0,4" Title="Heads up"
+                                                        Message="{Binding Message}"
+                                                        Severity="{Binding Severity, Converter={StaticResource SeverityToInfoBar}}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <TextBlock Margin="0,4,0,0" FontSize="12" Foreground="{StaticResource TierAdvancedBrush}"
+                                           Text="Getting this back means reinstalling from the Microsoft Store / winget / Windows Update (internet required)."
+                                           TextWrapping="Wrap"
+                                           Visibility="{Binding NeedsInternetToUndo, Converter={StaticResource VisibleWhen}}" />
+
+                                <Expander Header="What this affects / What it breaks" Margin="0,8,0,0">
+                                    <StackPanel Margin="4,6,0,4">
+                                        <TextBlock Text="WHAT YOU'LL NOTICE" Style="{StaticResource SectionLabel}" />
+                                        <TextBlock Text="{Binding Definition.Implications}" Style="{StaticResource BodyText}" Margin="0,0,0,8" />
+                                        <TextBlock Text="WHAT IT BREAKS" Style="{StaticResource SectionLabel}"
+                                                   Visibility="{Binding Definition.Breaks, Converter={StaticResource VisibleWhen}}" />
+                                        <ItemsControl ItemsSource="{Binding Definition.Breaks}" Margin="0,0,0,8">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Style="{StaticResource BodyText}" Margin="0,0,0,2">
+                                                        <Run Text="⚠ " Foreground="{StaticResource TierAdvancedBrush}" /><Run Text="{Binding Feature, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" — " /><Run Text="{Binding Detail, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="AFFECTS" Style="{StaticResource SectionLabel}" />
+                                        <TextBlock Text="{Binding Definition.Affects, Converter={StaticResource Join}}" Style="{StaticResource BodyText}" />
+                                        <TextBlock Text="IF SOMETHING GOES WRONG" Style="{StaticResource SectionLabel}" Margin="0,8,0,0"
+                                                   Visibility="{Binding Definition.Recovery, Converter={StaticResource VisibleWhen}}" />
+                                        <TextBlock Text="{Binding Definition.Recovery}" Style="{StaticResource BodyText}"
+                                                   Visibility="{Binding Definition.Recovery, Converter={StaticResource VisibleWhen}}" />
+                                    </StackPanel>
+                                </Expander>
+                            </StackPanel>
+
+                            <ui:ToggleSwitch Grid.Column="1" VerticalAlignment="Top" Margin="16,0,0,0"
+                                             IsChecked="{Binding IsOn, Mode=TwoWay}" IsEnabled="{Binding IsEnabled}"
+                                             AutomationProperties.Name="{Binding Definition.Title}" />
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+    </Grid>
 </Page>

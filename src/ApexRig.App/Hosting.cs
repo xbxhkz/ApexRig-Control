@@ -1,6 +1,7 @@
 using ApexRig.App.Pages;
 using ApexRig.App.Services;
 using ApexRig.App.Shell;
+using ApexRig.App.Tweaks;
 using ApexRig.Core.Catalog;
 using ApexRig.Core.Engine;
 using ApexRig.Core.Journal;
@@ -55,6 +56,8 @@ public static class Hosting
             return new StateDetector(sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IWindowsInfo>(), conditions, user.User);
         }, sp.GetRequiredService<IJournal>()));
 
+        s.AddSingleton(sp => new PendingBarViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<ChangeSet>(),
+            sp.GetRequiredService<SettingsStore>(), () => Task.CompletedTask));
         PageRegistrations.Add(s);
         s.AddSingleton<MainWindowViewModel>();
         s.AddSingleton<MainWindow>();

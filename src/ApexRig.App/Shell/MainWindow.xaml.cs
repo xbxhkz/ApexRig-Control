@@ -1,6 +1,7 @@
 using System.Windows;
 using ApexRig.App.Pages;
 using ApexRig.App.Services;
+using ApexRig.App.Tweaks;
 using ApexRig.Core.Catalog;
 using ApexRig.Core.Platform;
 using Wpf.Ui.Appearance;
@@ -13,7 +14,8 @@ public partial class MainWindow : FluentWindow
     private readonly SettingsStore _settings;
     private readonly IRegistryAccess _registry;
 
-    public MainWindow(MainWindowViewModel vm, IServiceProvider services, SettingsStore settings, IRegistryAccess registry)
+    public MainWindow(MainWindowViewModel vm, IServiceProvider services, SettingsStore settings, IRegistryAccess registry,
+        PendingBarViewModel pendingBar, TweaksViewModel tweaks)
     {
         _settings = settings;
         _registry = registry;
@@ -28,12 +30,13 @@ public partial class MainWindow : FluentWindow
         };
         settings.Changed += (_, s) => ApplyTheme(s.Theme);
         vm.AdvancedIntroRequested += (_, _) => ShowAdvancedIntro();
-    }
 
-    public UIElement? PendingBar
-    {
-        get => PendingBarHost.Content as UIElement;
-        set => PendingBarHost.Content = value;
+        PendingBarHost.Content = new PendingBarView { DataContext = pendingBar };
+        pendingBar.ReviewRequested += (_, _) =>
+        {
+            tweaks.PendingOnly = true;
+            RootNavigation.Navigate(typeof(TweaksPage));
+        };
     }
 
     public Wpf.Ui.Controls.ContentDialogHost Dialogs => DialogHost;

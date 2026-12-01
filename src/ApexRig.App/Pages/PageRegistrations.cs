@@ -1,3 +1,4 @@
+using ApexRig.App.Tweaks;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ApexRig.App.Pages;
@@ -9,6 +10,7 @@ public static class PageRegistrations
     {
         s.AddSingleton<DashboardViewModel>();
         s.AddSingleton<DashboardPage>();
+        s.AddSingleton<TweaksViewModel>();
         s.AddSingleton<TweaksPage>();
         s.AddSingleton<HistoryPage>();
         s.AddSingleton<SettingsViewModel>();
