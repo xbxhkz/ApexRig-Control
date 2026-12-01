@@ -32,6 +32,16 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
     {
         RegistrySetAction r => Equals(registry.Read(r.Hive, r.Path, r.Name), r.Value) ? ActionState.Applied : ActionState.NotApplied,
         RegistryDeleteAction r => registry.Read(r.Hive, r.Path, r.Name) is null ? ActionState.Applied : ActionState.NotApplied,
+        ServiceStartAction s => _services.GetStartType(s.ServiceName) switch
+        {
+            null => ActionState.TargetMissing,
+            var cur => cur == s.Target ? ActionState.Applied : ActionState.NotApplied,
+        },
+        ScheduledTaskAction t => _tasks.IsEnabled(t.TaskPath) switch
+        {
+            null => ActionState.TargetMissing,
+            var cur => cur == t.Enabled ? ActionState.Applied : ActionState.NotApplied,
+        },
         _ => throw Unsupported(a),
     };
 
@@ -39,6 +49,10 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
     {
         RegistrySetAction r => new RegistrySnapshot(r.Hive, r.Path, r.Name, registry.Read(r.Hive, r.Path, r.Name)),
         RegistryDeleteAction r => new RegistrySnapshot(r.Hive, r.Path, r.Name, registry.Read(r.Hive, r.Path, r.Name)),
+        ServiceStartAction s => new ServiceSnapshot(s.ServiceName,
+            _services.GetStartType(s.ServiceName) ?? throw new TargetMissingException(s.ServiceName)),
+        ScheduledTaskAction t => new TaskSnapshot(t.TaskPath,
+            _tasks.IsEnabled(t.TaskPath) ?? throw new TargetMissingException(t.TaskPath)),
         _ => throw Unsupported(a),
     };
 
@@ -48,6 +62,11 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         {
             case RegistrySetAction r: registry.Write(r.Hive, r.Path, r.Name, r.Value); break;
             case RegistryDeleteAction r: registry.Delete(r.Hive, r.Path, r.Name); break;
+            case ServiceStartAction s:
+                _services.SetStartType(s.ServiceName, s.Target);
+                if (s.StopNow) _services.Stop(s.ServiceName);
+                break;
+            case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.Enabled); break;
             default: throw Unsupported(a);
         }
     }
@@ -57,6 +76,8 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         switch (s)
         {
             case RegistrySnapshot r: SetOrDelete(r.Hive, r.Path, r.Name, r.Original); break;
+            case ServiceSnapshot sv: _services.SetStartType(sv.ServiceName, sv.Original); break;
+            case TaskSnapshot t: _tasks.SetEnabled(t.TaskPath, t.OriginalEnabled); break;
             default: throw new NotSupportedException($"unsupported snapshot {s.GetType().Name}");
         }
     }
@@ -67,6 +88,8 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         {
             case RegistrySetAction r: SetOrDelete(r.Hive, r.Path, r.Name, r.WindowsDefault); break;
             case RegistryDeleteAction r: SetOrDelete(r.Hive, r.Path, r.Name, r.WindowsDefault); break;
+            case ServiceStartAction s: _services.SetStartType(s.ServiceName, s.WindowsDefault); break;
+            case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.WindowsDefault); break;
             default: throw Unsupported(a);
         }
     }
