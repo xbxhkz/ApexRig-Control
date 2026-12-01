@@ -24,7 +24,7 @@
             <CheckBox Content="Show not applicable" Margin="0,0,0,8" IsChecked="{Binding ShowNotApplicable}" />
         </WrapPanel>
 
-        <ItemsControl Grid.Row="2" ItemsSource="{Binding VisibleCards}"
+        <ItemsControl x:Name="CardList" Grid.Row="2" ItemsSource="{Binding VisibleCards}"
                       VirtualizingPanel.IsVirtualizing="True"
                       VirtualizingPanel.VirtualizationMode="Recycling"
                       VirtualizingPanel.ScrollUnit="Pixel"

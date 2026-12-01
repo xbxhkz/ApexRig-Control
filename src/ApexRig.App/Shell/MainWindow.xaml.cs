@@ -1,30 +1,39 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Navigation;
 using ApexRig.App.Apply;
 using ApexRig.App.Pages;
-using ApexRig.App.Services;
 using ApexRig.App.Tweaks;
-using ApexRig.Core.Catalog;
-using ApexRig.Core.Platform;
+using Microsoft.Extensions.DependencyInjection;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
+using MotionHelper = ApexRig.App.Motion.Motion;
 
 namespace ApexRig.App.Shell;
 
 public partial class MainWindow : FluentWindow
 {
+    private readonly IServiceProvider _services;
+    private bool _syncingSelection;
 
-    public MainWindow(MainWindowViewModel vm, IServiceProvider services, SettingsStore settings, IRegistryAccess registry,
+    public MainWindow(MainWindowViewModel vm, IServiceProvider services,
         PendingBarViewModel pendingBar, TweaksViewModel tweaks, DialogService dialogs)
     {
+        _services = services;
         DataContext = vm;
         InitializeComponent();
 
-        RootNavigation.SetServiceProvider(services);
         dialogs.Host = DialogHost;
+        MainNav.ItemsSource = ShellNavigation.Main;
+        FooterNav.ItemsSource = ShellNavigation.Footer;
+        MainNav.SelectionChanged += (_, e) => OnNavSelected(MainNav, FooterNav, e);
+        FooterNav.SelectionChanged += (_, e) => OnNavSelected(FooterNav, MainNav, e);
+        PageHost.Navigated += OnNavigated;
+
         Loaded += (_, _) =>
         {
-            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.Mica, true);
-            RootNavigation.Navigate(typeof(DashboardPage));
+            ApplicationThemeManager.Apply(ApplicationTheme.Dark, WindowBackdropType.None, false);
+            Navigate(typeof(DashboardPage));
         };
         vm.AdvancedIntroRequested += (_, _) => ShowAdvancedIntro();
 
@@ -32,11 +41,37 @@ public partial class MainWindow : FluentWindow
         pendingBar.ReviewRequested += (_, _) =>
         {
             tweaks.PendingOnly = true;
-            RootNavigation.Navigate(typeof(TweaksPage));
+            Navigate(typeof(TweaksPage));
         };
     }
 
     public Wpf.Ui.Controls.ContentDialogHost Dialogs => DialogHost;
+
+    public void Navigate(Type pageType)
+    {
+        var item = ShellNavigation.Main.Concat(ShellNavigation.Footer).FirstOrDefault(n => n.PageType == pageType);
+        _syncingSelection = true;
+        MainNav.SelectedItem = ShellNavigation.Main.Contains(item!) ? item : null;
+        FooterNav.SelectedItem = ShellNavigation.Footer.Contains(item!) ? item : null;
+        _syncingSelection = false;
+        PageHost.Navigate(_services.GetRequiredService(pageType));
+    }
+
+    private void OnNavSelected(ListBox source, ListBox other, SelectionChangedEventArgs e)
+    {
+        if (_syncingSelection || source.SelectedItem is not NavItem item) return;
+        _syncingSelection = true;
+        other.SelectedItem = null;
+        _syncingSelection = false;
+        PageHost.Navigate(_services.GetRequiredService(item.PageType));
+    }
+
+    private void OnNavigated(object sender, NavigationEventArgs e)
+    {
+        // Keep only the current page; pages are singletons, so the journal is just memory.
+        while (PageHost.CanGoBack) PageHost.RemoveBackEntry();
+        if (e.Content is FrameworkElement page) MotionHelper.FadeSlideIn(page);
+    }
 
     private async void ShowAdvancedIntro()
     {

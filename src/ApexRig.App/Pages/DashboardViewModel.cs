@@ -17,11 +17,23 @@ public sealed partial class DashboardViewModel : ObservableObject
         _state = state;
         WindowsText = $"Windows 11 {windows.DisplayVersion} (build {windows.Build}) · {windows.Edition}";
         UserText = user.User?.AccountName ?? "No signed-in user found — per-user tweaks are disabled";
+        Greeting = GreetingFor(user.User?.AccountName);
         DataText = paths.IsPortable ? $"Portable — {paths.Root}" : $"Installed — {paths.Root}";
         state.Refreshed += (_, _) => Update();
         Update();
     }
 
+    /// <summary>"Hello, alex" from "PClex" or "alex@contoso.com"; "Hello" when unknown.</summary>
+    public static string GreetingFor(string? account)
+    {
+        if (string.IsNullOrWhiteSpace(account)) return "Hello";
+        var name = account[(account.LastIndexOf('\\') + 1)..];
+        var at = name.IndexOf('@');
+        if (at > 0) name = name[..at];
+        return $"Hello, {name}";
+    }
+
+    public string Greeting { get; }
     public string WindowsText { get; }
     public string UserText { get; }
     public string DataText { get; }

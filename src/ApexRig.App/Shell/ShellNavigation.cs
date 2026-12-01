@@ -1,0 +1,24 @@
+using ApexRig.App.Pages;
+using Wpf.Ui.Controls;
+
+namespace ApexRig.App.Shell;
+
+public sealed record NavItem(string Label, Type PageType, SymbolRegular Icon);
+
+/// <summary>The sidebar's pages, in order (Phase 2 spec §6.3).</summary>
+public static class ShellNavigation
+{
+    public static IReadOnlyList<NavItem> Main { get; } =
+    [
+        new("Dashboard", typeof(DashboardPage), SymbolRegular.Home24),
+        new("Tweaks", typeof(TweaksPage), SymbolRegular.Options24),
+        new("Presets", typeof(PresetsPage), SymbolRegular.Sparkle24),
+        new("Impact", typeof(ImpactPage), SymbolRegular.DataTrending24),
+        new("History & Restore", typeof(HistoryPage), SymbolRegular.History24),
+    ];
+
+    public static IReadOnlyList<NavItem> Footer { get; } =
+    [
+        new("Settings", typeof(SettingsPage), SymbolRegular.Settings24),
+    ];
+}
