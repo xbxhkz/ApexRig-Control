@@ -96,7 +96,9 @@ public class SecureDirectoryTakeoverTests
         {
             Directory.CreateDirectory(dir);
             var ds = new DirectoryInfo(dir).GetAccessControl();
-            ds.SetOwner(new SecurityIdentifier(WellKnownSidType.BuiltinUsersSid, null));
+            // An admin may only assign itself or an owner-eligible group as owner; the current user's SID
+            // (not Administrators) stands in for "a folder some other account created".
+            ds.SetOwner(WindowsIdentity.GetCurrent().User!);
             new DirectoryInfo(dir).SetAccessControl(ds);
             File.WriteAllText(Path.Combine(dir, "journal.jsonl"), "planted");
 

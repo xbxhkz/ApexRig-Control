@@ -15,6 +15,8 @@ internal static partial class Advapi32
     public const uint SERVICE_CONFIG_DELAYED_AUTO_START_INFO = 3;
     public const int ERROR_SERVICE_DOES_NOT_EXIST = 1060;
     public const int ERROR_SERVICE_NOT_ACTIVE = 1062;
+    public const int ERROR_DEPENDENT_SERVICES_RUNNING = 1051;
+    public const int ERROR_SERVICE_CANNOT_ACCEPT_CTRL = 1061;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct SERVICE_STATUS

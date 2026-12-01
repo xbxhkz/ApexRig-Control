@@ -83,6 +83,26 @@ public class CatalogContentTests
         offending.ShouldBeEmpty();
     }
 
+    /// <summary>
+    /// Values guarded by Windows' User Choice Protection Driver (UCPD): writes are denied even for elevated
+    /// administrators, so a tweak using them can never apply (found by the VM catalog round-trip).
+    /// </summary>
+    private static readonly (string Path, string Name)[] UcpdProtected =
+    [
+        (@"SOFTWARE\Policies\Microsoft\Dsh", "AllowNewsAndInterests"),
+        (@"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced", "TaskbarDa"),
+    ];
+
+    [Fact]
+    public void No_tweak_writes_values_protected_by_UCPD()
+    {
+        var offending = Catalog.Tweaks.SelectMany(t => t.Actions.OfType<RegistrySetAction>().Select(a => (t.Id, a)))
+            .Where(x => UcpdProtected.Any(p => p.Path.Equals(x.a.Path, StringComparison.OrdinalIgnoreCase)
+                                               && p.Name.Equals(x.a.Name, StringComparison.OrdinalIgnoreCase)))
+            .Select(x => x.Id).ToList();
+        offending.ShouldBeEmpty();
+    }
+
     private static readonly Dictionary<string, string> CategoryPrefixes = new()
     {
         ["Privacy & Telemetry"] = "privacy",

@@ -124,27 +124,6 @@
   actions:
     - registry.set: { hive: user, path: 'Software\Microsoft\Windows\CurrentVersion\Explorer\HideDesktopIcons\NewStartPanel', name: '{20D04FE0-3AEA-1069-A2D8-08002B30309D}', type: dword, value: 0, default: absent }
 
-- id: taskbar.widgets.disable
-  title: Turn off Widgets
-  category: Taskbar & Start
-  subcategory: Taskbar
-  tags: [widgets, news, weather]
-  tier: safe
-  evidence: measured
-  reversibility: exact
-  restart: explorer
-  affects: [Taskbar, Privacy]
-  description: >
-    Sets the "Allow widgets" policy to off, removing the Widgets board and its taskbar button for every user.
-  implications: >
-    The weather/news button disappears and the widgets background process no longer runs. Settings shows
-    Widgets as managed by your organization.
-  breaks:
-    - feature: Widgets board (Win+W)
-      detail: News, weather and other widgets can't be opened.
-  actions:
-    - registry.set: { hive: machine, path: 'SOFTWARE\Policies\Microsoft\Dsh', name: AllowNewsAndInterests, type: dword, value: 0, default: absent }
-
 - id: taskbar.task-view.hide
   title: Hide the Task View button
   category: Taskbar & Start

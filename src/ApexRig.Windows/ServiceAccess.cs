@@ -56,11 +56,18 @@ public sealed class ServiceAccess : IServiceAccess
         });
     }
 
+    /// <summary>
+    /// Best-effort stop. A service that other running services depend on, or that is busy starting/stopping,
+    /// can't be stopped now; its new start type still takes effect at the next restart (tweaks that stop
+    /// services declare restart: reboot), so that is not treated as a failure of the change.
+    /// </summary>
     public void Stop(string name) => WithService(name, Advapi32.SERVICE_STOP | Advapi32.SERVICE_QUERY_STATUS, h =>
     {
-        if (!Advapi32.ControlService(h, Advapi32.SERVICE_CONTROL_STOP, out _)
-            && Marshal.GetLastPInvokeError() != Advapi32.ERROR_SERVICE_NOT_ACTIVE)
-            throw Error(name, "stop");
+        if (Advapi32.ControlService(h, Advapi32.SERVICE_CONTROL_STOP, out _)) return;
+        var err = Marshal.GetLastPInvokeError();
+        if (err is Advapi32.ERROR_SERVICE_NOT_ACTIVE or Advapi32.ERROR_DEPENDENT_SERVICES_RUNNING or Advapi32.ERROR_SERVICE_CANNOT_ACCEPT_CTRL)
+            return;
+        throw Error(name, "stop");
     });
 
     public void Start(string name) => WithService(name, Advapi32.SERVICE_START, h =>

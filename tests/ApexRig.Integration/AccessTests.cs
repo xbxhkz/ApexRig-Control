@@ -99,18 +99,36 @@ public class ServiceAccessTests
         new ServiceAccess().GetStartType("ApexRigDoesNotExist").ShouldBeNull();
     }
 
+    /// <summary>Uses a harmless, normally idle service that exists on this PC (Fax is optional and often absent).</summary>
     [Fact]
     public void Service_set_and_restore_start_type()
     {
         Gate.VmAdmin();
         var s = new ServiceAccess();
-        var original = s.GetStartType("Fax") ?? ServiceStart.Manual;
-        s.SetStartType("Fax", ServiceStart.Disabled);
-        s.GetStartType("Fax").ShouldBe(ServiceStart.Disabled);
-        s.SetStartType("Fax", ServiceStart.AutomaticDelayed);
-        s.GetStartType("Fax").ShouldBe(ServiceStart.AutomaticDelayed);
-        s.SetStartType("Fax", original);
-        s.GetStartType("Fax").ShouldBe(original);
+        var name = new[] { "RetailDemo", "MapsBroker", "Fax" }.FirstOrDefault(n => s.GetStartType(n) is not null);
+        Assert.SkipWhen(name is null, "None of the candidate test services exist on this PC.");
+        var original = s.GetStartType(name!)!.Value;
+        try
+        {
+            s.SetStartType(name!, ServiceStart.Disabled);
+            s.GetStartType(name!).ShouldBe(ServiceStart.Disabled);
+            s.SetStartType(name!, ServiceStart.AutomaticDelayed);
+            s.GetStartType(name!).ShouldBe(ServiceStart.AutomaticDelayed);
+        }
+        finally { s.SetStartType(name!, original); }
+        s.GetStartType(name!).ShouldBe(original);
+    }
+
+    /// <summary>bthserv has running dependents on most PCs; the VM round-trip showed Stop threw ERROR_DEPENDENT_SERVICES_RUNNING.</summary>
+    [Fact]
+    public void Stop_of_service_with_running_dependents_does_not_throw()
+    {
+        Gate.VmAdmin();
+        var s = new ServiceAccess();
+        Assert.SkipWhen(s.GetStartType("bthserv") is null, "No Bluetooth Support Service on this PC.");
+        s.Start("bthserv"); // make sure it's running (its audio/LE dependents usually are too)
+        Should.NotThrow(() => s.Stop("bthserv"));
+        s.Start("bthserv");
     }
 }
 
@@ -166,6 +184,7 @@ internal static class TestTasks
     {
         dynamic svc = Activator.CreateInstance(Type.GetTypeFromProgID("Schedule.Service")!)!;
         svc.Connect();
-        try { svc.GetFolder(@"\").DeleteTask(name, 0); } catch (System.Runtime.InteropServices.COMException) { }
+        // The dynamic COM binder surfaces "not found" as FileNotFoundException, not COMException.
+        try { svc.GetFolder(@"\").DeleteTask(name, 0); } catch (Exception ex) when (ex.HResult == unchecked((int)0x80070002)) { }
     }
 }
