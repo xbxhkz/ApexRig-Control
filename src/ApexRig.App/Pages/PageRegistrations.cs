@@ -1,6 +1,7 @@
 using ApexRig.App.Apply;
 using ApexRig.App.Impact;
 using ApexRig.App.Power;
+using ApexRig.App.Interrupts;
 using ApexRig.Core.Dynamic;
 using ApexRig.Core.Platform;
 using ApexRig.App.Presets;
@@ -45,6 +46,10 @@ public static class PageRegistrations
             sp.GetRequiredService<PowerTweakSource>(), sp.GetRequiredService<ChangeSet>(), sp.GetRequiredService<IFileDialogs>(),
             sp.GetRequiredService<ILiveConditions>()));
         s.AddSingleton<PowerPage>();
+        s.AddSingleton(sp => new InterruptsViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<IDeviceInventory>(),
+            sp.GetRequiredService<IRegistryAccess>(), sp.GetRequiredService<MsiTweakSource>(), sp.GetRequiredService<ChangeSet>(),
+            sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<MsiTweakSource>().Reference));
+        s.AddSingleton<InterruptsPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();
     }

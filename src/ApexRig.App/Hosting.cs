@@ -44,6 +44,10 @@ public static class Hosting
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.PowerTweakSource(sp.GetRequiredService<IPowerAccess>(),
             ApexRig.Core.Dynamic.PowerSettingsReference.LoadEmbedded()));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.PowerTweakSource>());
+        s.AddSingleton<IDeviceInventory, DeviceInventory>();
+        s.AddSingleton(sp => new ApexRig.Core.Dynamic.MsiTweakSource(sp.GetRequiredService<IDeviceInventory>(),
+            ApexRig.Core.Dynamic.MsiReference.LoadEmbedded()));
+        s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.MsiTweakSource>());
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());

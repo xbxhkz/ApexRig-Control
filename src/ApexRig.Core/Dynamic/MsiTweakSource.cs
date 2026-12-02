@@ -37,6 +37,15 @@ public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyLi
     public static string DeviceKey(string instanceId) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(instanceId.ToUpperInvariant())))[..10];
 
+    /// <summary>HKLM-relative key holding MSISupported for a (validated) instance id.</summary>
+    public static string MsiPath(string instanceId) => EnumRoot + instanceId + MsiKey;
+
+    /// <summary>HKLM-relative key holding DevicePriority for a (validated) instance id.</summary>
+    public static string AffinityPath(string instanceId) => EnumRoot + instanceId + AffinityKey;
+
+    public const string MsiValueName = "MSISupported";
+    public const string PriorityValueName = "DevicePriority";
+
     public static string ModeId(string instanceId) => $"msi.{DeviceKey(instanceId)}.mode";
     public static string PriorityId(string instanceId) => $"msi.{DeviceKey(instanceId)}.priority";
 
@@ -87,7 +96,7 @@ public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyLi
         return Build(ModeId(d.InstanceId), $"{d.Name}: MSI {(mode == MsiMode.On ? "on" : "off")}", d, cls,
             $"Switches {d.Name} to {(mode == MsiMode.On ? "message-signaled interrupts (MSI)" : "line-based interrupts")}. {cls.Notes}",
             breaks,
-            new RegistrySetAction(RegHive.Machine, EnumRoot + d.InstanceId + MsiKey, "MSISupported",
+            new RegistrySetAction(RegHive.Machine, MsiPath(d.InstanceId), MsiValueName,
                 new RegistryValue(RegKind.DWord, mode == MsiMode.On ? 1u : 0u), null));
     }
 
@@ -96,7 +105,7 @@ public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyLi
             $"Sets the interrupt priority Windows gives {d.Name} to {p}. Higher priority can reduce latency for this device " +
             "at the expense of others; the effect is often small and depends on the platform.",
             [new("Device may stop working until reverted", $"Some drivers misbehave with a non-default priority; revert if {d.Name} acts up.")],
-            new RegistrySetAction(RegHive.Machine, EnumRoot + d.InstanceId + AffinityKey, "DevicePriority",
+            new RegistrySetAction(RegHive.Machine, AffinityPath(d.InstanceId), PriorityValueName,
                 new RegistryValue(RegKind.DWord, (uint)p), null));
 
     private static TweakDefinition Build(string id, string title, PciDevice d, MsiClassRef cls, string description,
