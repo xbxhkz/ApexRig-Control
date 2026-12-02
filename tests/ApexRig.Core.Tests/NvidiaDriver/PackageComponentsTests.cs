@@ -49,6 +49,29 @@ public sealed class PackageComponentsTests : IDisposable
     }
 
     [Fact]
+    public void Templated_names_are_resolved_from_the_nvi_strings()
+    {
+        // Real NvContainer .nvi files use name="${{PackageId}}" and requires="${{RequiredPackage}}".
+        File.WriteAllText(Path.Combine(_root, "NvContainer", "NvPluginWatchdog.nvi"), """
+            <?xml version="1.0" encoding="utf-8"?>
+            <nvi name="${{PackageId}}" hidden="true">
+              <strings>
+                <string name="PackageId" value="NvPlugin.Watchdog"/>
+                <string name="RequiredPackage" value="${{Base}}.LocalSystem"/>
+                <string name="Base" value="NvContainer"/>
+                <string name="nviName" value="NvPluginWatchdog.nvi"/>
+              </strings>
+              <dependencies><package type="requires" package="${{RequiredPackage}}"/></dependencies>
+              <manifest><file name="${{nviName}}"/><file name="${{NvidiaProgramFiles}}\x.dll"/></manifest>
+            </nvi>
+            """);
+        var wd = Read().Single(c => c.Name == "NvPlugin.Watchdog");
+        wd.Folder.ShouldBe("NvContainer");
+        wd.Requires.ShouldBe(["NvContainer.LocalSystem"]);
+        wd.ManifestFiles.ShouldBe(["NvPluginWatchdog.nvi"]);   // globals like ${{NvidiaProgramFiles}} aren't checkable
+    }
+
+    [Fact]
     public void Malformed_nvi_is_reported_not_crashing()
     {
         File.WriteAllText(Path.Combine(_root, "PhysX", "PhysX.nvi"), "<nvi name=");

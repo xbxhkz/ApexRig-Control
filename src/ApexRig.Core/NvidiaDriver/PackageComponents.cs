@@ -28,16 +28,21 @@ public static class PackageComponents
                 var doc = Load(file);
                 var nvi = doc.Root;
                 if (nvi is null || nvi.Name.LocalName != "nvi") { problems.Add($"{rel}: not an .nvi file"); continue; }
-                var name = (string?)nvi.Attribute("name") ?? "";
-                if (name.Length == 0 || name.Contains("${{", StringComparison.Ordinal)) continue;   // templates
+                var strings = nvi.Elements("strings").Elements("string")
+                    .Where(e => (string?)e.Attribute("name") is { Length: > 0 })
+                    .GroupBy(e => (string)e.Attribute("name")!).ToDictionary(g => g.Key, g => (string?)g.First().Attribute("value") ?? "");
+                string R(string? v) => Resolve(v ?? "", strings);
+
+                var name = R((string?)nvi.Attribute("name"));
+                if (name.Length == 0 || name.Contains("${{", StringComparison.Ordinal)) continue;   // unresolvable template
 
                 var requires = nvi.Element("dependencies")?.Elements("package")
                     .Where(p => (string?)p.Attribute("type") == "requires")
-                    .Select(p => (string?)p.Attribute("package") ?? "")
+                    .Select(p => R((string?)p.Attribute("package")))
                     .Where(p => p.Length > 0 && !p.Contains("${{", StringComparison.Ordinal))
                     .Distinct().ToList() ?? [];
                 var manifest = nvi.Element("manifest")?.Descendants("file")
-                    .Select(f => (string?)f.Attribute("name") ?? "")
+                    .Select(f => R((string?)f.Attribute("name")))
                     .Where(f => f.Length > 0 && !f.Contains("${{", StringComparison.Ordinal) && !f.Contains('*'))
                     .Distinct(StringComparer.OrdinalIgnoreCase).ToList() ?? [];
                 var folder = rel.Split(Path.DirectorySeparatorChar)[0];
@@ -62,6 +67,19 @@ public static class PackageComponents
             if (byName.TryGetValue(name, out var c)) foreach (var r in c.Requires) stack.Push(r);
         }
         return keep;
+    }
+
+    /// <summary>Replaces ${{key}} with the .nvi's own string values (a few levels deep); unknown keys stay as they are.</summary>
+    internal static string Resolve(string value, IReadOnlyDictionary<string, string> strings)
+    {
+        for (var depth = 0; depth < 8 && value.Contains("${{", StringComparison.Ordinal); depth++)
+        {
+            var next = System.Text.RegularExpressions.Regex.Replace(value, @"\$\{\{(\w+)\}\}",
+                m => strings.TryGetValue(m.Groups[1].Value, out var v) ? v : m.Value);
+            if (next == value) break;
+            value = next;
+        }
+        return value;
     }
 
     /// <summary>Strict XML load: no DTDs, no external entities.</summary>
