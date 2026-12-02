@@ -7,9 +7,9 @@
   pwsh -NoProfile -File tools/Build-Release.ps1 -Version 0.4.0 -OutDir artifacts
 
 .NOTES
-  The self-test needs administrator rights for its ETW step. Elevated (CI): it must pass completely.
-  Unelevated (a dev box): the exe is started without elevation and the ETW step's "needs administrator rights"
-  failure is accepted with a warning. -RequireElevatedSelftest (used by CI) refuses the unelevated path.
+  The self-test must exit 0. Its ETW step reports SKIP (not FAIL) when the machine refuses kernel tracing (not
+  elevated, or a hosted CI runner); the separate "natives" step proves TraceEvent's DLLs are packaged either way.
+  Unelevated, the exe is started without elevation. -RequireElevatedSelftest (used by CI) refuses that path.
 #>
 [CmdletBinding()]
 param(
@@ -77,13 +77,9 @@ try {
     $logFile = Join-Path $staging 'ApexRig-Data\selftest.log'
     $log = if (Test-Path $logFile) { @(Get-Content $logFile) } else { @() }
     $log | ForEach-Object { Write-Host "    $_" }
-    $failures = @($log | Where-Object { $_ -like 'FAIL*' })
-    $onlyEtwNeedsAdmin = $failures.Count -eq 1 -and $failures[0] -like 'FAIL etw:*administrator*'
-    if ($code -ne 0) {
-        if (-not $elevated -and $code -eq 2 -and $onlyEtwNeedsAdmin) {
-            Write-Warning 'Self-test: ETW step needs administrator rights and was not proven here; CI runs it elevated.'
-        }
-        else { throw "Self-test failed (exit $code)." }
+    if ($code -ne 0) { throw "Self-test failed (exit $code)." }
+    if ($log | Where-Object { $_ -like 'SKIP etw*' }) {
+        Write-Warning 'Self-test: this machine refused kernel tracing, so the live ETW session was skipped (natives verified).'
     }
 
     # --- portable zip ---

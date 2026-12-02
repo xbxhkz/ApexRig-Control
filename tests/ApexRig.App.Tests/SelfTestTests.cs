@@ -25,8 +25,10 @@ public sealed class SelfTestTests : IDisposable
         return s.BuildServiceProvider();
     }
 
-    private int Run(bool portable = true, Type[]? ui = null, string? etwFailure = null) =>
-        SelfTest.Run(Services(), new DataPaths(_dir, portable), ui ?? [typeof(StubPage)], _ => etwFailure, _log.Add);
+    private int Run(bool portable = true, Type[]? ui = null, string? etwFailure = null, bool etwEnvironmental = false,
+        string? nativeFailure = null) =>
+        SelfTest.Run(Services(), new DataPaths(_dir, portable), ui ?? [typeof(StubPage)], () => nativeFailure,
+            _ => new EtwProbeResult(etwFailure, etwEnvironmental), _log.Add);
 
     [Fact]
     public void Selftest_refuses_without_portable_data()
@@ -43,6 +45,23 @@ public sealed class SelfTestTests : IDisposable
         _log.ShouldContain(l => l.StartsWith("PASS etw"));
         _log.ShouldContain(l => l.Contains(nameof(StubPage)));
         _log.ShouldContain(l => l.StartsWith("PASS references"));
+        _log.ShouldContain(l => l.StartsWith("PASS natives"));
+    }
+
+    [Fact]
+    public void Selftest_skips_etw_when_the_machine_blocks_kernel_tracing()
+    {
+        // e.g. GitHub's hosted runners: 0x80071069, or an unelevated dev shell.
+        Run(etwFailure: "Kernel event tracing is in use by another tool or blocked", etwEnvironmental: true).ShouldBe(0);
+        _log.Last().ShouldBe("SKIP etw: Kernel event tracing is in use by another tool or blocked");
+    }
+
+    [Fact]
+    public void Selftest_fails_when_native_dlls_are_missing_from_the_bundle()
+    {
+        Run(nativeFailure: @"amd64\KernelTraceControl.dll not found").ShouldBe(2);
+        _log.Last().ShouldStartWith("FAIL natives");
+        _log.ShouldNotContain(l => l.Contains("etw"));
     }
 
     [Fact]
@@ -57,14 +76,14 @@ public sealed class SelfTestTests : IDisposable
     [Fact]
     public void Selftest_fails_when_etw_probe_reports_reason()
     {
-        Run(etwFailure: "KernelTraceControl.dll not found").ShouldBe(2);
-        _log.Last().ShouldBe("FAIL etw: KernelTraceControl.dll not found");
+        Run(etwFailure: "Unable to load DLL 'KernelTraceControl.dll'").ShouldBe(2);
+        _log.Last().ShouldBe("FAIL etw: Unable to load DLL 'KernelTraceControl.dll'");
     }
 
     [Fact]
     public void Selftest_fails_when_a_step_throws()
     {
-        var code = SelfTest.Run(Services(), new DataPaths(_dir, true), [typeof(StubPage)],
+        var code = SelfTest.Run(Services(), new DataPaths(_dir, true), [typeof(StubPage)], () => null,
             _ => throw new DllNotFoundException("msdia140.dll"), _log.Add);
         code.ShouldBe(2);
         _log.Last().ShouldContain("msdia140.dll");

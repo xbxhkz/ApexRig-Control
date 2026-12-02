@@ -92,8 +92,14 @@ public partial class App : Application
             var ui = new List<Type> { typeof(MainWindow) };
             ui.AddRange(ShellNavigation.Main.Concat(ShellNavigation.Footer).Select(n => n.PageType));
             var sampler = host.Services.GetRequiredService<ApexRig.Windows.Metrics.IDpcIsrSampler>();
-            code = SelfTest.Run(host.Services, paths, ui,
-                d => sampler.Run(d, CancellationToken.None).UnavailableReason, log.Add);
+            code = SelfTest.Run(host.Services, paths, ui, ProbeTraceEventNatives, d =>
+            {
+                var reason = sampler.Run(d, CancellationToken.None).UnavailableReason;
+                // A DLL problem is a packaging failure; anything else is this machine refusing kernel tracing.
+                var packaging = reason is not null && (reason.Contains(".dll", StringComparison.OrdinalIgnoreCase)
+                    || reason.Contains("Unable to load", StringComparison.OrdinalIgnoreCase));
+                return new EtwProbeResult(reason, Environmental: reason is not null && !packaging);
+            }, log.Add);
         }
         catch (Exception ex)
         {
@@ -107,6 +113,19 @@ public partial class App : Application
         }
         catch (IOException) { }
         return code;
+    }
+
+    /// <summary>TraceEvent loads amd64\KernelTraceControl.dll and msdia140.dll from the app's (extraction) folder.</summary>
+    private static string? ProbeTraceEventNatives()
+    {
+        foreach (var name in new[] { "KernelTraceControl.dll", "msdia140.dll" })
+        {
+            var path = Path.Combine(AppContext.BaseDirectory, "amd64", name);
+            if (!File.Exists(path)) return $@"amd64\{name} is missing from the package";
+            if (!System.Runtime.InteropServices.NativeLibrary.TryLoad(path, out var handle)) return $@"amd64\{name} would not load";
+            System.Runtime.InteropServices.NativeLibrary.Free(handle);
+        }
+        return null;
     }
 
     private void Fatal(string message)

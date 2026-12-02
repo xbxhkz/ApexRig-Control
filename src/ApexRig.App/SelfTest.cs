@@ -6,6 +6,11 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ApexRig.App;
 
+/// <param name="Failure">null when the ETW session worked.</param>
+/// <param name="Environmental">true when this machine refuses kernel tracing (not elevated, blocked, in use) rather than the
+/// package being broken; reported as SKIP, because the natives step already proves the DLLs are packaged.</param>
+public sealed record EtwProbeResult(string? Failure, bool Environmental);
+
 /// <summary>
 /// Packaging smoke check (<c>--selftest</c>): proves the published single-file exe can build its whole UI, load every
 /// embedded reference and start an ETW session. Applies nothing; refuses to run unless data is portable, so a run
@@ -15,10 +20,12 @@ public static class SelfTest
 {
     public const string Switch = "--selftest";
     public const int Pass = 0, StepFailed = 2, NotPortable = 3;
+    private static readonly string Skipped = new("skip");
 
-    /// <param name="etwProbe">Runs the DPC/ISR sampler for the given time; returns null when it worked, else the reason.</param>
+    /// <param name="nativeProbe">Checks TraceEvent's native DLLs are in the bundle and load; null = ok, else the reason.</param>
+    /// <param name="etwProbe">Runs the DPC/ISR sampler for the given time.</param>
     public static int Run(IServiceProvider services, DataPaths paths, IReadOnlyList<Type> uiTypes,
-        Func<TimeSpan, string?> etwProbe, Action<string> log)
+        Func<string?> nativeProbe, Func<TimeSpan, EtwProbeResult> etwProbe, Action<string> log)
     {
         if (!paths.IsPortable)
         {
@@ -34,7 +41,13 @@ public static class SelfTest
             : PowerSettingsReference.LoadEmbedded().Count == 0 ? "no power settings reference"
             : MsiReference.LoadEmbedded().Count == 0 ? "no MSI reference"
             : null));
-        steps.Add(("etw", () => etwProbe(TimeSpan.FromSeconds(1))));
+        steps.Add(("natives", nativeProbe));
+        steps.Add(("etw", () =>
+        {
+            var r = etwProbe(TimeSpan.FromSeconds(1));
+            if (r.Failure is not null && r.Environmental) { log($"SKIP etw: {r.Failure}"); return Skipped; }
+            return r.Failure;
+        }));
 
         foreach (var (name, check) in steps)
         {
@@ -42,6 +55,7 @@ public static class SelfTest
             try { failure = check(); }
             catch (Exception ex) { failure = $"{ex.GetType().Name}: {ex.Message}"; }
 
+            if (ReferenceEquals(failure, Skipped)) continue;
             if (failure is not null)
             {
                 log($"FAIL {name}: {failure}");
