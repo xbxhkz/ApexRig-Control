@@ -1,0 +1,83 @@
+using ApexRig.Core.Platform;
+using ApexRig.Windows.Nvidia;
+
+namespace ApexRig.Integration;
+
+public class NvidiaDrsTests
+{
+    private const uint FrlFps = 0x10835002;   // FRL_FPS_ID (Frame Rate Limiter)
+
+    private static NvidiaDrs Drs()
+    {
+        Gate.Vm();
+        var d = new NvidiaDrs();
+        Assert.SkipUnless(d.IsAvailable, $"No NVIDIA driver here: {d.UnavailableReason}");
+        return d;
+    }
+
+    [Fact]
+    public void Available_on_nvidia_pc() => Drs().UnavailableReason.ShouldBeNull();
+
+    [Fact]
+    public void Global_profile_readable_with_name()
+    {
+        var d = Drs();
+        var g = d.GlobalProfileName();
+        g.ShouldNotBeNullOrWhiteSpace();
+        d.Read(g, FrlFps).ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Profiles_count_over_1000()
+    {
+        var profiles = Drs().Profiles();
+        profiles.Count.ShouldBeGreaterThan(1000);
+        profiles.ShouldAllBe(p => !string.IsNullOrEmpty(p.Name));
+    }
+
+    [Fact]
+    public void Available_settings_at_least_100_named()
+    {
+        var all = Drs().AvailableSettings();
+        all.Count.ShouldBeGreaterThanOrEqualTo(100);
+        all.ShouldAllBe(s => !string.IsNullOrWhiteSpace(s.Name));
+        all.Select(s => s.Id).ShouldBeUnique();
+    }
+
+    [Fact]
+    public void Settings_of_global_profile_have_ids_and_types()
+    {
+        var d = Drs();
+        var settings = d.Settings(d.GlobalProfileName());
+        settings.ShouldAllBe(s => s.Id != 0 && s.IsSet);
+        settings.Where(s => s.Type == NvidiaSettingType.Dword).ShouldAllBe(s => s.Value != null);
+    }
+
+    [Fact]
+    public void Missing_profile_reads_null()
+    {
+        var d = Drs();
+        d.Read("ApexRig — no such profile " + Guid.NewGuid(), FrlFps).ShouldBeNull();
+        d.Settings("ApexRig — no such profile " + Guid.NewGuid()).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Write_unset_roundtrip_on_an_obscure_profile()
+    {
+        Gate.VmAdmin();
+        var d = Drs();
+        var target = d.Profiles().First(p => p.IsPredefined && p.AppCount == 0 && p.Name != d.GlobalProfileName()
+            && d.Read(p.Name, FrlFps) is { IsSet: false });
+        try
+        {
+            d.Write(target.Name, FrlFps, 60);
+            d.Read(target.Name, FrlFps).ShouldBe((60u, true));
+            d.Unset(target.Name, FrlFps);
+            d.Read(target.Name, FrlFps)!.Value.IsSet.ShouldBeFalse();
+        }
+        finally
+        {
+            if (d.Read(target.Name, FrlFps) is { IsSet: true }) d.Unset(target.Name, FrlFps);
+        }
+    }
+}
