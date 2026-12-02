@@ -1,0 +1,118 @@
+# Built-in presets (Phase 2 spec §7.2). A preset only ever turns tweaks ON; every id must exist in the catalog.
+
+- id: preset.privacy
+  name: Privacy
+  description: >
+    Cuts Windows diagnostic data to the minimum your edition allows and turns off advertising, tracking,
+    suggestions and the AI features that capture your screen.
+  icon: ShieldLock24
+  tweaks:
+    - privacy.diagnostic-data.required-only
+    - privacy.tailored-experiences.disable
+    - privacy.advertising-id.disable
+    - privacy.activity-history.disable
+    - privacy.app-launch-tracking.disable
+    - privacy.inking-typing.disable
+    - privacy.feedback-prompts.disable
+    - privacy.online-speech.disable
+    - privacy.ceip-tasks.disable
+    - privacy.settings-suggestions.disable
+    - privacy.language-list.hide
+    - privacy.diagtrack.disable
+    - ai.recall-snapshots.disable
+    - ai.click-to-do.disable
+    - ai.start-web-search.disable
+    - tasks.feedback-siuf.disable
+
+- id: preset.balanced-gaming
+  name: Balanced Gaming
+  description: >
+    Gaming-friendly defaults with no trade-offs most people would notice: no background recording, raw mouse
+    movement, no accessibility pop-ups mid-game and faster startup apps.
+  icon: Games24
+  tweaks:
+    - perf.game-dvr.disable
+    - perf.game-bar-controller.disable
+    - input.mouse-acceleration.disable
+    - input.sticky-keys-shortcut.disable
+    - input.filter-keys-shortcut.disable
+    - input.toggle-keys-shortcut.disable
+    - perf.startup-delay.remove
+    - gpu.windowed-optimizations.enable
+
+- id: preset.competitive
+  name: Competitive / Low Latency
+  description: >
+    Balanced Gaming plus the scheduling and power tweaks competitive players use. Several have disputed
+    benefits and each card says so; laptops lose battery life.
+  icon: Flash24
+  tweaks:
+    - perf.game-dvr.disable
+    - perf.game-bar-controller.disable
+    - input.mouse-acceleration.disable
+    - input.sticky-keys-shortcut.disable
+    - input.filter-keys-shortcut.disable
+    - input.toggle-keys-shortcut.disable
+    - perf.startup-delay.remove
+    - gpu.windowed-optimizations.enable
+    - perf.system-responsiveness.games
+    - perf.mmcss-games.high
+    - perf.fullscreen-optimizations.disable
+    - perf.power-throttling.disable
+    - network.throttling-index.disable
+
+- id: preset.debloat-light
+  name: Debloat (Light)
+  description: >
+    Removes promotions, tips, setup nags, web results in Start and Edge shopping pop-ups, without switching off
+    anything you might depend on.
+  icon: Broom24
+  tweaks:
+    - privacy.settings-suggestions.disable
+    - notify.tips.disable
+    - notify.welcome-experience.disable
+    - notify.finish-setup.disable
+    - taskbar.start-recommendations.disable
+    - taskbar.account-notifications.disable
+    - ai.start-web-search.disable
+    - ai.search-highlights.disable
+    - edge.shopping.disable
+    - edge.startup-boost.disable
+
+- id: preset.debloat-aggressive
+  name: Debloat (Aggressive)
+  description: >
+    Debloat Light plus stopping Store apps in the background, Xbox services, error reporting, Store auto-updates
+    and Edge's background mode. Read what each one breaks before applying.
+  icon: Delete24
+  tweaks:
+    - privacy.settings-suggestions.disable
+    - notify.tips.disable
+    - notify.welcome-experience.disable
+    - notify.finish-setup.disable
+    - taskbar.start-recommendations.disable
+    - taskbar.account-notifications.disable
+    - ai.start-web-search.disable
+    - ai.search-highlights.disable
+    - edge.shopping.disable
+    - edge.startup-boost.disable
+    - perf.background-apps.deny
+    - services.xbox.disable
+    - privacy.error-reporting.disable
+    - update.store-auto-update.disable
+    - edge.background-mode.disable
+    - edge.sidebar.disable
+    - ai.notepad-ai.disable
+
+- id: preset.laptop-battery
+  name: Laptop Battery
+  description: >
+    Stretches battery life by stopping background apps and Edge from running when closed, dropping
+    transparency effects and turning off background game recording.
+  icon: Battery024
+  tweaks:
+    - perf.background-apps.deny
+    - edge.background-mode.disable
+    - edge.startup-boost.disable
+    - visual.transparency.disable
+    - perf.game-dvr.disable
