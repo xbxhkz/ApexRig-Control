@@ -1,0 +1,43 @@
+name: CI
+
+# Build and unit-test every push and pull request. Integration tests are not run here: they need an elevated VM.
+on:
+  push:
+    branches: ['**']
+    tags-ignore: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Build
+        run: dotnet build ApexRig.sln -c Release
+
+      - name: Test (Core, Catalog, App)
+        shell: pwsh
+        run: |
+          foreach ($p in 'tests/ApexRig.Core.Tests', 'tests/ApexRig.Catalog.Tests', 'tests/ApexRig.App.Tests') {
+            dotnet test --project $p -c Release --no-build
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

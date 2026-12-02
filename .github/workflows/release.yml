@@ -1,0 +1,58 @@
+name: Release
+
+# Pushing a tag vX.Y.Z (or vX.Y.Z-suffix) builds, tests, self-tests and packages ApexRig-Control,
+# then creates a DRAFT GitHub Release with the portable zip, the installer and SHA256SUMS.txt.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate tag
+        id: tag
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          # Same pattern as ApexRig.Core.Updates.ReleaseVersion; \z rejects a trailing newline.
+          if ($tag -notmatch '^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?\z') {
+            throw "Tag '$tag' is not vMAJOR.MINOR.PATCH[-suffix]"
+          }
+          $ver = $tag.Substring(1)
+          "version=$ver" >> $env:GITHUB_OUTPUT
+          "prerelease=$(if ($ver.Contains('-')) { 'true' } else { 'false' })" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - name: Install Inno Setup
+        run: choco install innosetup --version 6.7.1 -y --no-progress
+
+      - name: Build release
+        shell: pwsh
+        run: ./tools/Build-Release.ps1 -Version ${{ steps.tag.outputs.version }} -OutDir artifacts -RequireElevatedSelftest
+
+      - name: Create draft release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = @(Get-ChildItem artifacts -File | ForEach-Object FullName)
+          $opts = @('--draft', '--generate-notes', '--title', "ApexRig-Control ${{ steps.tag.outputs.version }}")
+          if ('${{ steps.tag.outputs.prerelease }}' -eq 'true') { $opts += '--prerelease' }
+          gh release create $env:GITHUB_REF_NAME @files @opts
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
