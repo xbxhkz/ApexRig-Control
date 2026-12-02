@@ -100,8 +100,22 @@ public static class CatalogLoader
                 c.Enum<ServiceStart>(a, c.Str(a, "default")), c.OptBool(a, "stopNow") ?? false),
             "scheduledTask" => new ScheduledTaskAction(
                 c.Str(a, "path"), c.Bool(a, "enabled"), c.Bool(a, "default")),
+            "powercfg.setting" => ParsePower(c, a),
             _ => throw c.Error(keyNode.Start, $"unknown action '{key}'"),
         };
+    }
+
+    private static PowerSettingAction ParsePower(Ctx c, YamlMappingNode a)
+    {
+        Guid G(YamlMappingNode m, string key) => Guid.TryParse(c.Str(m, key), out var g) ? g
+            : throw c.Error(m.Start, $"'{key}' must be a GUID");
+        uint U(YamlMappingNode m, string key) => uint.TryParse(c.Str(m, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var u) ? u
+            : throw c.Error(m.Start, $"'{key}' must be a whole number");
+        var scheme = c.Str(a, "scheme");
+        Guid? schemeId = scheme == "active" ? null
+            : Guid.TryParse(scheme, out var sg) ? sg : throw c.Error(a.Start, "'scheme' must be 'active' or a GUID");
+        var d = c.Map(c.Req(a, "default"));
+        return new PowerSettingAction(schemeId, G(a, "subgroup"), G(a, "setting"), U(a, "ac"), U(a, "dc"), U(d, "ac"), U(d, "dc"));
     }
 
     private static RegistryValue? ParseDefault(Ctx c, YamlMappingNode a)

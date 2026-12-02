@@ -11,11 +11,14 @@ public enum ActionState { Applied, NotApplied, TargetMissing }
 [JsonDerivedType(typeof(RegistrySnapshot), "reg")]
 [JsonDerivedType(typeof(ServiceSnapshot), "svc")]
 [JsonDerivedType(typeof(TaskSnapshot), "task")]
+[JsonDerivedType(typeof(PowerSnapshot), "power")]
 public abstract record ActionSnapshot;
 
 public sealed record RegistrySnapshot(RegHive Hive, string Path, string Name, RegistryValue? Original) : ActionSnapshot;
 public sealed record ServiceSnapshot(string ServiceName, ServiceStart Original) : ActionSnapshot;
 public sealed record TaskSnapshot(string TaskPath, bool OriginalEnabled) : ActionSnapshot;
+/// <summary>Records the concrete plan, so a revert hits the plan that was changed even if another plan is active later.</summary>
+public sealed record PowerSnapshot(Guid Scheme, Guid Subgroup, Guid Setting, uint Ac, uint Dc) : ActionSnapshot;
 
 public static class SnapshotJson
 {

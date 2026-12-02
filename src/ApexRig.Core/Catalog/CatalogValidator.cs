@@ -62,6 +62,7 @@ public static partial class CatalogValidator
                     RegistrySetAction r => r.WindowsDefault is not null && r.Value.Equals(r.WindowsDefault),
                     ServiceStartAction s => s.Target == s.WindowsDefault,
                     ScheduledTaskAction k => k.Enabled == k.WindowsDefault,
+                    PowerSettingAction p => p.Ac == p.DefaultAc && p.Dc == p.DefaultDc,
                     _ => false,
                 };
                 if (noop) Err("default-differs", $"action {a} matches the Windows default, so it does nothing");

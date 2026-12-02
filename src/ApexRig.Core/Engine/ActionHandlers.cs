@@ -26,10 +26,16 @@ public interface IActionHandler
 }
 
 /// <summary>Routes each typed action to the matching Windows access interface.</summary>
-public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks) : IActionHandler
+public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power) : IActionHandler
 {
     private readonly IServiceAccess _services = services;
     private readonly IScheduledTaskAccess _tasks = tasks;
+    private readonly IPowerAccess _power = power;
+
+    public ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks)
+        : this(registry, services, tasks, NoPowerAccess.Instance) { }
+
+    private Guid Scheme(PowerSettingAction p) => p.Scheme ?? _power.ActiveScheme();
 
     public ActionState Detect(TweakAction a) => a switch
     {
@@ -45,6 +51,11 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             null => ActionState.TargetMissing,
             var cur => cur == t.Enabled ? ActionState.Applied : ActionState.NotApplied,
         },
+        PowerSettingAction p => _power.Read(Scheme(p), p.Subgroup, p.Setting) switch
+        {
+            null => ActionState.TargetMissing,
+            var (ac, dc) => ac == p.Ac && dc == p.Dc ? ActionState.Applied : ActionState.NotApplied,
+        },
         _ => throw Unsupported(a),
     };
 
@@ -56,6 +67,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             _services.GetStartType(s.ServiceName) ?? throw new TargetMissingException(s.ServiceName)),
         ScheduledTaskAction t => new TaskSnapshot(t.TaskPath,
             _tasks.IsEnabled(t.TaskPath) ?? throw new TargetMissingException(t.TaskPath)),
+        PowerSettingAction p => CapturePower(p),
         _ => throw Unsupported(a),
     };
 
@@ -70,6 +82,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
                 if (s.StopNow) _services.Stop(s.ServiceName);
                 break;
             case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.Enabled); break;
+            case PowerSettingAction p: _power.Write(Scheme(p), p.Subgroup, p.Setting, p.Ac, p.Dc); break;
             default: throw Unsupported(a);
         }
     }
@@ -81,6 +94,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case RegistrySnapshot r: SetOrDelete(r.Hive, r.Path, r.Name, r.Original); break;
             case ServiceSnapshot sv: SetAndStartIfAutomatic(sv.ServiceName, sv.Original); break;
             case TaskSnapshot t: _tasks.SetEnabled(t.TaskPath, t.OriginalEnabled); break;
+            case PowerSnapshot p: _power.Write(p.Scheme, p.Subgroup, p.Setting, p.Ac, p.Dc); break;
             default: throw new NotSupportedException($"unsupported snapshot {s.GetType().Name}");
         }
     }
@@ -93,6 +107,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case RegistryDeleteAction r: SetOrDelete(r.Hive, r.Path, r.Name, r.WindowsDefault); break;
             case ServiceStartAction s: SetAndStartIfAutomatic(s.ServiceName, s.WindowsDefault); break;
             case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.WindowsDefault); break;
+            case PowerSettingAction p: _power.Write(Scheme(p), p.Subgroup, p.Setting, p.DefaultAc, p.DefaultDc); break;
             default: throw Unsupported(a);
         }
     }
@@ -103,8 +118,16 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         RegistryDeleteAction r => Equals(registry.Read(r.Hive, r.Path, r.Name), r.WindowsDefault),
         ServiceStartAction s => _services.GetStartType(s.ServiceName) is { } cur ? cur == s.WindowsDefault : null,
         ScheduledTaskAction t => _tasks.IsEnabled(t.TaskPath) is { } en ? en == t.WindowsDefault : null,
+        PowerSettingAction p => _power.Read(Scheme(p), p.Subgroup, p.Setting) is { } v ? v.Ac == p.DefaultAc && v.Dc == p.DefaultDc : null,
         _ => throw Unsupported(a),
     };
+
+    private PowerSnapshot CapturePower(PowerSettingAction p)
+    {
+        var scheme = Scheme(p);
+        var (ac, dc) = _power.Read(scheme, p.Subgroup, p.Setting) ?? throw new TargetMissingException($"power setting {p.Setting}");
+        return new PowerSnapshot(scheme, p.Subgroup, p.Setting, ac, dc);
+    }
 
     /// <summary>
     /// Undoing a "disable and stop" must bring an automatic service back now, not after the next restart,

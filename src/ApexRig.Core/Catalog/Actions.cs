@@ -11,3 +11,6 @@ public sealed record RegistryDeleteAction(RegHive Hive, string Path, string Name
 public sealed record ServiceStartAction(string ServiceName, ServiceStart Target, ServiceStart WindowsDefault, bool StopNow) : TweakAction;
 
 public sealed record ScheduledTaskAction(string TaskPath, bool Enabled, bool WindowsDefault) : TweakAction;
+
+/// <summary>A power plan setting. Scheme null = whichever plan is active when the change is captured/applied.</summary>
+public sealed record PowerSettingAction(Guid? Scheme, Guid Subgroup, Guid Setting, uint Ac, uint Dc, uint DefaultAc, uint DefaultDc) : TweakAction;
