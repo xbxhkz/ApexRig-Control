@@ -22,7 +22,7 @@ public sealed class DialogService(CatalogLookup lookup) : IDialogService
         var body = new StackPanel();
         Add(body, Label("CHANGES"));
         foreach (var c in plan.Changes)
-            Add(body, Text($"{(c.Kind == ChangeKind.Apply ? "Apply" : "Undo")} — {c.Tweak.Title}" +
+            Add(body, Text($"{c.Kind switch { ChangeKind.Apply => "Apply", ChangeKind.ResetToDefault => "Reset to Windows default", _ => "Undo" }} — {c.Tweak.Title}" +
                            $"  [{c.Tweak.Tier}]{(c.AddedAsDependency ? "  (required by another change)" : "")}",
                 bold: false, brush: c.Tweak.Tier == Tier.Safe ? null : TierBrush(c.Tweak.Tier)));
 

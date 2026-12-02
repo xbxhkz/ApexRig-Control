@@ -47,7 +47,12 @@ public sealed class BatchExecutor(
 
         var items = new List<ItemResult>();
         foreach (var change in plan.Changes)
-            items.Add(change.Kind == ChangeKind.Apply ? Apply(change.Tweak, Log) : Revert(change.Tweak, batch, Log));
+            items.Add(change.Kind switch
+            {
+                ChangeKind.Apply => Apply(change.Tweak, Log),
+                ChangeKind.ResetToDefault => ResetToDefault(change.Tweak, Log),
+                _ => Revert(change.Tweak, batch, Log),
+            });
 
         var succeeded = items.Any(i => i.Outcome is ItemOutcome.Applied or ItemOutcome.Reverted);
         if (plan.Restart == RestartKind.Explorer && succeeded)
@@ -126,6 +131,33 @@ public sealed class BatchExecutor(
         log(JournalKind.Applied, t.Id);
         return new ItemResult(t.Id, ItemOutcome.Applied, null);
     }
+
+    /// <summary>
+    /// Writes each action's Windows default. A Before is journaled like any change, so a reset can itself be
+    /// reverted back to what was there.
+    /// </summary>
+    private ItemResult ResetToDefault(TweakDefinition t, LogFn log)
+    {
+        try
+        {
+            for (var i = 0; i < t.Actions.Count; i++)
+            {
+                var a = t.Actions[i];
+                if (handler.IsAtDefault(a) is not false) continue; // missing target, or already default
+                log(JournalKind.Before, t.Id, TargetOf(a), i, handler.Capture(a));
+                handler.ApplyDefault(a);
+            }
+            log(JournalKind.Applied, t.Id, detail: ResetDetail);
+            return new ItemResult(t.Id, ItemOutcome.Reverted, null);
+        }
+        catch (Exception ex)
+        {
+            log(JournalKind.Failed, t.Id, detail: ex.Message);
+            return new ItemResult(t.Id, ItemOutcome.Failed, ex.Message);
+        }
+    }
+
+    public const string ResetDetail = "reset-to-default";
 
     private ItemResult Revert(TweakDefinition t, Guid batch, LogFn log)
     {

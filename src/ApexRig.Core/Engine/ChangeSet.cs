@@ -1,6 +1,10 @@
 namespace ApexRig.Core.Engine;
 
-public enum ChangeKind { Apply, Revert }
+/// <summary>
+/// Apply turns a tweak on; Revert restores what ApexRig recorded before changing it; ResetToDefault writes the
+/// Windows default regardless of history (the "Windows Defaults" action).
+/// </summary>
+public enum ChangeKind { Apply, Revert, ResetToDefault }
 
 /// <summary>The staged (pending) changes. Nothing touches the system until a batch built from it is executed.</summary>
 public sealed class ChangeSet

@@ -20,6 +20,9 @@ public interface IActionHandler
 
     /// <summary>Writes the action's WindowsDefault (a null registry default deletes the value).</summary>
     void ApplyDefault(TweakAction a);
+
+    /// <returns>Whether the target currently holds the action's WindowsDefault; null when the target is missing.</returns>
+    bool? IsAtDefault(TweakAction a);
 }
 
 /// <summary>Routes each typed action to the matching Windows access interface.</summary>
@@ -93,6 +96,15 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             default: throw Unsupported(a);
         }
     }
+
+    public bool? IsAtDefault(TweakAction a) => a switch
+    {
+        RegistrySetAction r => Equals(registry.Read(r.Hive, r.Path, r.Name), r.WindowsDefault),
+        RegistryDeleteAction r => Equals(registry.Read(r.Hive, r.Path, r.Name), r.WindowsDefault),
+        ServiceStartAction s => _services.GetStartType(s.ServiceName) is { } cur ? cur == s.WindowsDefault : null,
+        ScheduledTaskAction t => _tasks.IsEnabled(t.TaskPath) is { } en ? en == t.WindowsDefault : null,
+        _ => throw Unsupported(a),
+    };
 
     /// <summary>
     /// Undoing a "disable and stop" must bring an automatic service back now, not after the next restart,

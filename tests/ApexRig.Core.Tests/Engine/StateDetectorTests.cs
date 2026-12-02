@@ -122,5 +122,6 @@ public class StateDetectorTests
         public void Apply(TweakAction a) => inner.Apply(a);
         public void Restore(ActionSnapshot s) => inner.Restore(s);
         public void ApplyDefault(TweakAction a) => inner.ApplyDefault(a);
+        public bool? IsAtDefault(TweakAction a) => inner.IsAtDefault(a);
     }
 }

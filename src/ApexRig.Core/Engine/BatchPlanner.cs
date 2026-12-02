@@ -31,12 +31,12 @@ public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<strin
         foreach (var (id, kind) in set.Items)
         {
             if (catalog.Find(id) is { } t) known.Add((t, kind));
-            else if (kind == ChangeKind.Revert)
+            else if (kind != ChangeKind.Apply)
                 skipped.Add(new(id, $"'{id}' is no longer in this version's catalog, so it can't be undone automatically"));
             else blocking.Add(new(id, $"'{id}' is not in the catalog"));
         }
 
-        var reverting = known.Where(x => x.k == ChangeKind.Revert).Select(x => x.t.Id).ToHashSet();
+        var reverting = known.Where(x => x.k != ChangeKind.Apply).Select(x => x.t.Id).ToHashSet();
         var staged = known.Where(x => x.k == ChangeKind.Apply).Select(x => x.t.Id).ToHashSet();
 
         bool IsApplied(string id) =>
@@ -72,7 +72,17 @@ public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<strin
             .Select(t => new PlannedChange(t, ChangeKind.Revert, false))
             .ToList();
 
-        var changes = reverts.Concat(applies).ToList();
+        // Resets to the Windows default (Phase 2 spec §7.3): ordered with reverts; a reset of a tweak that
+        // doesn't apply to this PC is skipped rather than blocking the whole reset.
+        var resets = new List<PlannedChange>();
+        foreach (var (t, _) in known.Where(x => x.k == ChangeKind.ResetToDefault))
+        {
+            if (status.TryGetValue(t.Id, out var st) && st.State == TweakState.NotApplicable)
+                skipped.Add(new(t.Id, $"{t.Title} does not apply to this PC, so it was left as it is"));
+            else resets.Add(new(t, ChangeKind.ResetToDefault, false));
+        }
+
+        var changes = reverts.Concat(resets).Concat(applies).ToList();
 
         // Only applies are gated on applicability: undoing a recorded change must always be possible,
         // even if the hardware or account that made the tweak applicable has since gone away.
