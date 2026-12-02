@@ -41,8 +41,12 @@ NVIDIA phases, so test builds can be shared with testers.
 ## 5. Constraints
 
 - The app always runs elevated (`requireAdministrator`); the installer is per-machine and elevated too.
-- WPF can't be trimmed. Single-file publish needs native libraries bundled (`IncludeNativeLibrariesForSelfExtract`),
-  which matters for the ETW library (TraceEvent) used by the Impact page.
+- WPF can't be trimmed. Single-file publish needs native libraries bundled (`IncludeNativeLibrariesForSelfExtract`).
+  **TraceEvent (Impact page ETW) is a special case:** its native DLLs (`amd64\KernelTraceControl.dll`,
+  `amd64\msdia140.dll`) arrive as content items, not runtime natives, so the flag above doesn't bundle them.
+  *Designer's call:* bundle them too (`IncludeAllContentForSelfExtract`) and prove the ETW path works from the
+  single exe in the selftest (§7.2). If TraceEvent can't find them when bundled, fall back to shipping an `amd64\`
+  folder beside the exe in both the zip and the installer, and drop the "one exe" wording.
 - The private repo is on the GitHub Free plan: Actions minutes on Windows runners count double, so CI does
   only what's needed (no integration tests — they need an elevated VM).
 - The repo is private, so the in-app update check can't read its releases anonymously. **The update check stays
@@ -81,10 +85,17 @@ Owner picked **B**.
 4. **Installer** `ApexRig-Control-<ver>-setup-x64.exe` via `iscc installer/ApexRig-Control.iss /DAppVersion=<ver>`.
 5. `SHA256SUMS.txt` covering both files, in `sha256sum` format.
 
-A smoke check after publish: start the published exe with a hidden `--selftest` switch that loads the catalog,
-references and DI container, then exits 0 (no window, no system changes). This catches single-file packaging
-breakage (missing native DLL, missing embedded resource) that unit tests can't. The switch needs no elevation
-change: CI runners are admin.
+A smoke check after publish: the script copies the published exe into a temporary **staging folder that contains
+`portable.flag`**, so every data write lands in that temp folder and never in the real `%ProgramData%` data, then
+runs it with a hidden `--selftest` switch. *Designer's call* on scope (close to a real launch, no window shown):
+- build the host exactly as a normal start does, then resolve every registered service, including `MainWindow` and
+  every page and view model, on an STA thread with a WPF `Application` (catches missing XAML, resources, DI wiring);
+- load the catalog, presets, power and MSI references;
+- start the DPC/ISR ETW sampler for about one second and stop it (catches missing TraceEvent natives);
+- read-only system queries (WMI, devices, power plans) are allowed; **no tweak is applied, nothing is written
+  outside the staging folder**;
+- exit code 0 = pass, non-zero = fail, with the failure text written to `selftest.log` in the staging folder.
+CI runners are admin, so the elevated ETW session works there.
 
 ### 7.3 Installer (Inno Setup)
 
@@ -108,7 +119,9 @@ change: CI runners are admin.
   Integration tests are not run (gated anyway).
 - `.github/workflows/release.yml`: on push of tag `v*` — validate tag, install Inno Setup (Chocolatey
   `innosetup`, pinned version), run `tools/Build-Release.ps1`, then `gh release create <tag> --draft` with the
-  three files and generated notes. Draft so the owner reviews before publishing.
+  three files and generated notes. Draft so the owner reviews before publishing. *Designer's call:* a tag with a
+  suffix (`v0.5.0-beta.1`) also gets `--prerelease`, so the update check (which reads `releases/latest`) never
+  offers it to users.
 - Actions pinned to major versions (`actions/checkout@v4`, `actions/setup-dotnet@v4`); `permissions:` least
   privilege (`contents: read` for CI, `contents: write` only for the release job).
 - NuGet package cache to save minutes.
@@ -125,7 +138,7 @@ change: CI runners are admin.
 - **Gated off while the repo is private:** a build property `UpdateCheckEnabled` (default false) hides the first-run
   question and the Settings toggle. Flip it to true in the release that makes the repo public. The code, tests
   and UI exist now.
-- When enabled: on first run (after the Advanced intro, if shown) a one-time InfoBar on the Dashboard asks
+- When enabled: the first time the Dashboard is shown while the setting is `Unasked`, a one-time InfoBar asks
   "Check GitHub for new versions when ApexRig starts?" with Turn on / No thanks. Settings has the same toggle.
   When on, the check runs once per start in the background; a newer version shows a non-blocking InfoBar with
   "View release" (opens the browser) and "Dismiss".
@@ -134,7 +147,10 @@ change: CI runners are admin.
 
 - Create **private** repo `ApexRig-Control` under the owner's GitHub account with `gh repo create`, push `main`,
   and push no tags until the first release is cut.
-- Add `.gitignore` entries for `artifacts/`, `TestResults/` (currently committed — remove it), `.superpowers/`.
+- `.gitignore`: `artifacts/` and `TestResults/` are already ignored; add `.superpowers/` (plan scratch).
+- Settings → About currently says the app "makes no network connections" and is "open source". Reword: no
+  network connections unless the update check is turned on, and "source available on GitHub" until the repo is
+  public.
 - `THIRD-PARTY-NOTICES.txt` lists NuGet dependencies and their licenses (WPF-UI MIT, CommunityToolkit MIT,
   YamlDotNet MIT, TraceEvent MIT, Microsoft.Extensions MIT).
 
@@ -156,7 +172,10 @@ change: CI runners are admin.
 
 ## 9. Calls made by the designer (open to change)
 
-- Version `0.4.0` for this phase; tags `vX.Y.Z`.
+- Version `0.4.0` for this phase; tags `vX.Y.Z`; suffix tags become pre-releases.
+- `--selftest` runs from a temp staging folder with `portable.flag`, resolves the whole UI, briefly runs ETW.
+- TraceEvent natives bundled into the exe, with an `amd64\` folder beside it as the fallback.
+- First-run update prompt = first Dashboard visit while `Unasked`.
 - Releases are created as **drafts**.
 - CI runs unit suites only.
 - Portable zip ships `portable.flag`.
