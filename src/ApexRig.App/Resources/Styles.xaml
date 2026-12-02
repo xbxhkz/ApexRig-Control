@@ -10,6 +10,9 @@
     <res:JoinConverter x:Key="Join" />
     <res:TierTintConverter x:Key="TierTint" />
     <res:TierTextConverter x:Key="TierText" />
+    <res:FractionWidthConverter x:Key="FractionWidth" />
+    <res:NotNullBoolConverter x:Key="NotNullBool" />
+    <res:AppliedDotConverter x:Key="AppliedDot" />
     <res:BoolWhenNonZeroConverter x:Key="BoolWhenNonZero" />
 
     <!-- Tier brushes come from Theme/Tokens.xaml. -->

@@ -1,6 +1,138 @@
 <Page x:Class="ApexRig.App.Pages.PresetsPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:motion="clr-namespace:ApexRig.App.Motion"
+      x:Name="Root"
       Title="Presets">
-    <TextBlock Text="Presets" Style="{StaticResource PageTitle}" Margin="32,24" />
+    <Page.Resources>
+        <DataTemplate x:Key="PresetCard">
+            <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Width="340" Margin="0,0,14,14" Padding="18,16"
+                    motion:Motion.HoverLift="True" motion:Motion.EnterOnLoad="True">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Style="{StaticResource IconTile}" Margin="0,0,12,0">
+                            <ui:SymbolIcon Symbol="{Binding Preset.Icon}" Foreground="White" FontSize="20" />
+                        </Border>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Preset.Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,8,0"
+                                       Foreground="{StaticResource TextPrimaryBrush}" />
+                            <TextBlock Text="{Binding CountText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Top">
+                            <ui:SymbolIcon Symbol="ArrowClockwise16" FontSize="13" Margin="0,4,6,0" ToolTip="Needs a restart or sign-out"
+                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                           Visibility="{Binding NeedsRestart, Converter={StaticResource VisibleWhen}}" />
+                            <Border Style="{StaticResource Pill}" Margin="0" Background="{Binding Tier, Converter={StaticResource TierTint}}">
+                                <TextBlock Text="{Binding TierText}" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{Binding Tier, Converter={StaticResource TierText}}" />
+                            </Border>
+                        </StackPanel>
+                    </Grid>
+
+                    <TextBlock Text="{Binding Preset.Description}" TextWrapping="Wrap" Margin="0,12,0,0" MinHeight="54"
+                               Foreground="{StaticResource TextSecondaryBrush}" />
+
+                    <Grid Margin="0,12,0,4">
+                        <Border Style="{StaticResource ProgressSegmentTrack}" />
+                        <Border Style="{StaticResource ProgressSegmentFill}">
+                            <Border.Width>
+                                <MultiBinding Converter="{StaticResource FractionWidth}">
+                                    <Binding Path="ProgressFraction" />
+                                    <Binding Path="ActualWidth" RelativeSource="{RelativeSource AncestorType=Grid}" />
+                                </MultiBinding>
+                            </Border.Width>
+                        </Border>
+                    </Grid>
+                    <TextBlock Text="{Binding ProgressText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <ui:Button Content="Preview" Margin="0,0,8,0" Click="TogglePreview" />
+                        <ui:Button Content="Apply" Appearance="Primary" Command="{Binding ApplyCommand}" MinWidth="88" Margin="0,0,8,0" />
+                        <ui:Button Content="Export" Command="{Binding ExportCommand}" Margin="0,0,8,0"
+                                   Visibility="{Binding IsUser, Converter={StaticResource VisibleWhen}}" />
+                        <ui:Button Content="Delete" Command="{Binding DeleteCommand}"
+                                   Visibility="{Binding IsUser, Converter={StaticResource VisibleWhen}}" />
+                    </StackPanel>
+
+                    <ItemsControl ItemsSource="{Binding Contents}" Margin="0,12,0,0"
+                                  Visibility="{Binding IsExpanded, Converter={StaticResource VisibleWhen}}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,2">
+                                    <Ellipse Width="7" Height="7" Margin="0,0,8,0" VerticalAlignment="Center"
+                                             Fill="{StaticResource AccentGradientBrush}"
+                                             Opacity="{Binding IsApplied, Converter={StaticResource AppliedDot}}" />
+                                    <TextBlock Text="{Binding StateText}" DockPanel.Dock="Right" FontSize="11"
+                                               Foreground="{StaticResource TextSecondaryBrush}" />
+                                    <TextBlock Text="{Binding Title}" FontSize="12" TextTrimming="CharacterEllipsis"
+                                               Foreground="{StaticResource TextPrimaryBrush}" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </Page.Resources>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,12,16,96">
+            <Grid Margin="0,0,16,16">
+                <StackPanel>
+                    <TextBlock Text="Presets" Style="{StaticResource PageTitle}" Margin="0,0,0,2" />
+                    <TextBlock Text="One click turns on a whole set of tweaks. Presets never turn anything off."
+                               Foreground="{StaticResource TextSecondaryBrush}" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <ui:Button Content="Import…" Command="{Binding ImportCommand}" Margin="0,0,8,0" Icon="{ui:SymbolIcon ArrowImport24}" />
+                    <ui:Button Content="Save current setup as preset" Appearance="Primary" Command="{Binding SaveCurrentCommand}"
+                               Icon="{ui:SymbolIcon Save24}" />
+                </StackPanel>
+            </Grid>
+
+            <ui:InfoBar Title="Heads up" Severity="Warning" IsClosable="False" Margin="0,0,16,12"
+                        Message="{Binding Warning}" IsOpen="{Binding Warning, Converter={StaticResource NotNullBool}}" />
+
+            <TextBlock Text="BUILT-IN" Style="{StaticResource SectionLabel}" Margin="0,4,0,8" />
+            <ItemsControl ItemsSource="{Binding BuiltIn}" ItemTemplate="{StaticResource PresetCard}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <TextBlock Text="MY PRESETS" Style="{StaticResource SectionLabel}" Margin="0,16,0,8" />
+            <TextBlock Text="Save what you have applied now, or import a preset someone shared with you."
+                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"
+                       Visibility="{Binding Mine.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+            <ItemsControl ItemsSource="{Binding Mine}" ItemTemplate="{StaticResource PresetCard}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+            </ItemsControl>
+
+            <Border Style="{StaticResource GlassCard}" Margin="0,24,16,0" BorderBrush="{StaticResource TierCriticalBrush}"
+                    Visibility="{Binding ShowResetToDefaults, Converter={StaticResource VisibleWhen}}">
+                <Grid>
+                    <StackPanel Margin="0,0,200,0">
+                        <TextBlock Text="Reset every ApexRig tweak to the Windows default" FontWeight="SemiBold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,0"
+                                   Text="Writes Windows' own default for every setting ApexRig knows about, including ones changed by other tools. You'll review the full list first, and each change can still be undone from History &amp; Restore." />
+                    </StackPanel>
+                    <ui:Button Content="Reset to Windows defaults" Appearance="Danger" HorizontalAlignment="Right"
+                               VerticalAlignment="Center" Command="{Binding ResetToDefaultsCommand}" />
+                </Grid>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
 </Page>
