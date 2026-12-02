@@ -12,6 +12,18 @@ confirmation and a restore point.
 
 Requires Windows 11 24H2 or later (x64). Runs as administrator.
 
+## What it does
+
+- **Tweaks** — about 95 Windows settings (privacy, AI features, performance, services, Explorer, …), each with what it
+  changes, what it can break, and how sure we are it helps.
+- **Presets** — one click for a whole set (Privacy, Balanced Gaming, Competitive, Debloat, Laptop battery).
+- **Impact** — before/after measurements: startup time, DPC/ISR latency, memory, background processes.
+- **Power** — manage power plans and tune the settings that matter for responsiveness.
+- **Interrupts (MSI)** — see and switch message-signaled interrupts per device.
+- **NVIDIA** — explore every driver profile setting (like NVIDIA Profile Inspector), tune common ones with
+  explanations, and edit game profiles.
+- **History & Restore** — every change is recorded and can be undone; risky changes get a restore point first.
+
 ## Download
 
 Get the latest version from the [Releases page](https://github.com/xbxhkz/ApexRig-Control/releases). Each release has:
