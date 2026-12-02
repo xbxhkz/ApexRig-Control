@@ -50,6 +50,11 @@ public static class PageRegistrations
             sp.GetRequiredService<IRegistryAccess>(), sp.GetRequiredService<MsiTweakSource>(), sp.GetRequiredService<ChangeSet>(),
             sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<MsiTweakSource>().Reference));
         s.AddSingleton<InterruptsPage>();
+        s.AddSingleton(sp => new ApexRig.App.Nvidia.NvidiaViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<INvidiaDrs>(),
+            sp.GetRequiredService<NvidiaTweakSource>(), sp.GetRequiredService<ChangeSet>(), sp.GetRequiredService<SettingsStore>(),
+            ApexRig.Core.Nvidia.NvidiaCurated.LoadEmbedded(), ApexRig.Core.Nvidia.NvidiaSettingNames.LoadEmbedded(),
+            sp.GetRequiredService<IFileDialogs>()));
+        s.AddSingleton<NvidiaPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();
     }

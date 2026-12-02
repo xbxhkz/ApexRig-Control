@@ -56,15 +56,21 @@ public sealed unsafe class NvidiaDrs : INvidiaDrs
         var buf = (DrsSetting*)NativeMemory.AllocZeroed(total, (nuint)sizeof(DrsSetting));
         try
         {
+            // The profile's numOfSettings can exceed what EnumSettings returns (it counts predefined entries the
+            // enumeration skips); asking again for "the rest" returns repeats. A short read is the end of the list.
+            var seen = new HashSet<uint>();
             uint start = 0;
             while (start < total)
             {
-                var count = total - start;
+                var requested = total - start;
+                var count = requested;
                 for (var i = 0; i < count; i++) buf[i].version = DrsSetting.Version;
                 var rc = api.EnumSettings(s, h, start, &count, buf);
                 if (rc == NvApi.EndEnumeration || count == 0) break;
                 Check(rc, "EnumSettings");
-                for (var i = 0; i < count; i++) result.Add(ToSetting(buf + i));
+                for (var i = 0; i < count; i++)
+                    if (seen.Add(buf[i].settingId)) result.Add(ToSetting(buf + i));
+                if (count < requested) break;
                 start += count;
             }
         }

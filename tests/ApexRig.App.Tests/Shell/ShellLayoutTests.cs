@@ -8,8 +8,16 @@ public class ShellLayoutTests
     [Fact]
     public void Nav_order_matches_spec()
     {
-        ShellNavigation.Main.Select(n => n.Label).ShouldBe(["Dashboard", "Tweaks", "Presets", "Impact", "Power", "Interrupts", "History & Restore"]);
+        ShellNavigation.Main.Select(n => n.Label).ShouldBe(["Dashboard", "Tweaks", "Presets", "Impact", "Power", "Interrupts", "NVIDIA", "History & Restore"]);
         ShellNavigation.Footer.Select(n => n.Label).ShouldBe(["Settings"]);
+    }
+
+    [Fact]
+    public void Nvidia_hidden_when_unavailable()
+    {
+        ShellNavigation.MainFor(nvidiaAvailable: false).Select(n => n.Label)
+            .ShouldBe(["Dashboard", "Tweaks", "Presets", "Impact", "Power", "Interrupts", "History & Restore"]);
+        ShellNavigation.MainFor(nvidiaAvailable: true).Single(n => n.Label == "NVIDIA").PageType.ShouldBe(typeof(NvidiaPage));
     }
 
     [Fact]

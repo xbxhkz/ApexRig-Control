@@ -14,6 +14,7 @@ namespace ApexRig.App.Shell;
 public partial class MainWindow : FluentWindow
 {
     private readonly IServiceProvider _services;
+    private readonly IReadOnlyList<NavItem> _main;
     private bool _syncingSelection;
 
     public MainWindow(MainWindowViewModel vm, IServiceProvider services,
@@ -24,7 +25,8 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
 
         dialogs.Host = DialogHost;
-        MainNav.ItemsSource = ShellNavigation.Main;
+        _main = ShellNavigation.MainFor(services.GetRequiredService<ApexRig.Core.Platform.INvidiaDrs>().IsAvailable);
+        MainNav.ItemsSource = _main;
         FooterNav.ItemsSource = ShellNavigation.Footer;
         MainNav.SelectionChanged += (_, e) => OnNavSelected(MainNav, FooterNav, e);
         FooterNav.SelectionChanged += (_, e) => OnNavSelected(FooterNav, MainNav, e);
@@ -49,9 +51,9 @@ public partial class MainWindow : FluentWindow
 
     public void Navigate(Type pageType)
     {
-        var item = ShellNavigation.Main.Concat(ShellNavigation.Footer).FirstOrDefault(n => n.PageType == pageType);
+        var item = _main.Concat(ShellNavigation.Footer).FirstOrDefault(n => n.PageType == pageType);
         _syncingSelection = true;
-        MainNav.SelectedItem = ShellNavigation.Main.Contains(item!) ? item : null;
+        MainNav.SelectedItem = _main.Contains(item!) ? item : null;
         FooterNav.SelectedItem = ShellNavigation.Footer.Contains(item!) ? item : null;
         _syncingSelection = false;
         Show(pageType);

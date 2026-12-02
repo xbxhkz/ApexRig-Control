@@ -16,8 +16,13 @@ public static class ShellNavigation
         new("Impact", typeof(ImpactPage), SymbolRegular.DataTrending24),
         new("Power", typeof(PowerPage), SymbolRegular.Battery1024),
         new("Interrupts", typeof(InterruptsPage), SymbolRegular.DeveloperBoard24),
+        new("NVIDIA", typeof(NvidiaPage), SymbolRegular.Games24),
         new("History & Restore", typeof(HistoryPage), SymbolRegular.History24),
     ];
+
+    /// <summary>The main items for this PC: the NVIDIA page only appears when an NVIDIA driver is available.</summary>
+    public static IReadOnlyList<NavItem> MainFor(bool nvidiaAvailable) =>
+        nvidiaAvailable ? Main : Main.Where(n => n.PageType != typeof(NvidiaPage)).ToList();
 
     public static IReadOnlyList<NavItem> Footer { get; } =
     [

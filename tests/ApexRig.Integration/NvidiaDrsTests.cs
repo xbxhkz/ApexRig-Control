@@ -54,6 +54,15 @@ public class NvidiaDrsTests
     }
 
     [Fact]
+    public void Settings_have_unique_ids()
+    {
+        var d = Drs();
+        d.Settings(d.GlobalProfileName()).Select(s => s.Id).ShouldBeUnique();
+        foreach (var p in d.Profiles().Where(p => p.SettingCount > 0).Take(200))
+            d.Settings(p.Name).Select(s => s.Id).ShouldBeUnique(p.Name);
+    }
+
+    [Fact]
     public void Missing_profile_reads_null()
     {
         var d = Drs();
