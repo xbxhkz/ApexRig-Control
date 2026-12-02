@@ -62,6 +62,26 @@ public sealed class DataPathsTests : IDisposable
     }
 
     [Fact]
+    public void Settings_without_update_check_load_as_unasked()
+    {
+        var f = Path.Combine(_pd, "settings.json");
+        File.WriteAllText(f, """{"AdvancedMode":true,"AdvancedIntroShown":true,"Animations":"On"}""");
+        var s = AppSettings.Load(f);
+        s.UpdateCheck.ShouldBe(UpdateCheckChoice.Unasked);
+        s.AdvancedMode.ShouldBeTrue();
+        s.Animations.ShouldBe(AnimationMode.On);
+    }
+
+    [Fact]
+    public void Update_check_choice_roundtrips()
+    {
+        var f = Path.Combine(_pd, "settings.json");
+        (AppSettings.Defaults with { UpdateCheck = UpdateCheckChoice.On }).Save(f);
+        File.ReadAllText(f).ShouldContain("\"UpdateCheck\": \"On\"");
+        AppSettings.Load(f).UpdateCheck.ShouldBe(UpdateCheckChoice.On);
+    }
+
+    [Fact]
     public void Animations_roundtrip_as_string()
     {
         var f = Path.Combine(_pd, "settings.json");

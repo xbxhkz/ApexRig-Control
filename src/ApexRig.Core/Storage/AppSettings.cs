@@ -6,7 +6,11 @@ namespace ApexRig.Core.Storage;
 public enum AnimationMode { FollowWindows, On, Off }
 
 /// <summary>Persisted user preferences. The app is dark-only, so there is no theme setting.</summary>
-public sealed record AppSettings(bool AdvancedMode, bool AdvancedIntroShown, AnimationMode Animations)
+/// <summary>Whether the user agreed to the opt-in GitHub update check. Missing in older settings files → Unasked.</summary>
+public enum UpdateCheckChoice { Unasked, On, Off }
+
+public sealed record AppSettings(bool AdvancedMode, bool AdvancedIntroShown, AnimationMode Animations,
+    UpdateCheckChoice UpdateCheck = UpdateCheckChoice.Unasked)
 {
     public static AppSettings Defaults { get; } = new(false, false, AnimationMode.FollowWindows);
 

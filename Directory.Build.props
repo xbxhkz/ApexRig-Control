@@ -8,5 +8,10 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <Platforms>x64</Platforms>
     <PlatformTarget>x64</PlatformTarget>
+    <!-- Shows the opt-in update check. Off while the GitHub repo is private (anonymous API calls can't see it). -->
+    <UpdateCheckEnabled Condition="'$(UpdateCheckEnabled)' == ''">false</UpdateCheckEnabled>
   </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="ApexRig.UpdateCheckEnabled" Value="$(UpdateCheckEnabled)" />
+  </ItemGroup>
 </Project>
