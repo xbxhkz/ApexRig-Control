@@ -70,6 +70,108 @@ public sealed partial class NvidiaViewModel : ObservableObject
     [ObservableProperty] public partial IReadOnlyList<NvidiaSettingRow> ExploreRows { get; private set; } = [];
     [ObservableProperty] public partial IReadOnlyList<NvidiaSettingRow> CuratedRows { get; private set; } = [];
 
+    // ---- Games ----
+    public const int MaxGameResults = 200;
+    private IReadOnlyList<NvidiaProfile>? _profiles;
+
+    [ObservableProperty] public partial string GameSearch { get; set; } = "";
+    [ObservableProperty] public partial IReadOnlyList<NvidiaProfile> GameResults { get; private set; } = [];
+    [ObservableProperty] public partial IReadOnlyList<string> ChangedGames { get; private set; } = [];
+    [ObservableProperty] public partial bool ChangedGamesLoading { get; private set; }
+
+    partial void OnGameSearchChanged(string value)
+    {
+        if (!IsAvailable || string.IsNullOrWhiteSpace(value)) { GameResults = []; return; }
+        try { _profiles ??= _drs.Profiles(); }
+        catch (InvalidOperationException ex) { Warning = $"Couldn't list NVIDIA profiles: {ex.Message}"; return; }
+        var q = value.Trim();
+        GameResults = _profiles.Where(p => p.Name.Contains(q, StringComparison.CurrentCultureIgnoreCase))
+            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).Take(MaxGameResults).ToList();
+    }
+
+    /// <summary>Finds profiles with at least one setting that differs from the driver default (background; 8000+ profiles).</summary>
+    [RelayCommand]
+    private async Task LoadChangedGames()
+    {
+        if (!IsAvailable || ChangedGamesLoading) return;
+        ChangedGamesLoading = true;
+        try
+        {
+            ChangedGames = await Task.Run(() => (IReadOnlyList<string>)_drs.Profiles()
+                .Where(p => p.SettingCount > 0)
+                .Where(p => _drs.Settings(p.Name).Any(s => s.IsSet && (s.DefaultValue is null || s.Value != s.DefaultValue)))
+                .Select(p => p.Name).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList());
+        }
+        catch (InvalidOperationException ex) { Warning = $"Couldn't scan NVIDIA profiles: {ex.Message}"; }
+        finally { ChangedGamesLoading = false; }
+    }
+
+    [RelayCommand]
+    private void OpenGame(string? profile)
+    {
+        if (!string.IsNullOrEmpty(profile)) SelectedProfile = profile;
+    }
+
+    // ---- Export / import ----
+    [RelayCommand]
+    private async Task Export()
+    {
+        Warning = null;
+        if (!IsAvailable) return;
+        try
+        {
+            var changed = _drs.Settings(SelectedProfile).Where(s => s.IsSet && (s.DefaultValue is null || s.Value != s.DefaultValue));
+            await _dialogs.SaveJson($"{SelectedProfile}.apexrig-nvidia.json", NvidiaProfileExport.Export(SelectedProfile, changed));
+        }
+        catch (InvalidOperationException ex) { Warning = $"Couldn't read the profile: {ex.Message}"; }
+    }
+
+    /// <summary>Stages an exported profile's settings into Pending. Nothing is written to the driver directly.</summary>
+    [RelayCommand]
+    private async Task Import()
+    {
+        Warning = null;
+        if (!CanEdit) { Warning = "Importing NVIDIA settings needs Advanced mode."; return; }
+        var path = await _dialogs.OpenJson();
+        if (path is null) return;
+        string json;
+        try
+        {
+            if (new FileInfo(path).Length > NvidiaProfileExport.MaxBytes) { Warning = "The file is larger than 1 MB, which is far too big for a profile."; return; }
+            json = await File.ReadAllTextAsync(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Warning = $"Couldn't read the file: {ex.Message}"; return; }
+
+        var known = new HashSet<uint>(_curated.Keys.Concat(_names.Keys).Concat(_driverNames.Keys));
+        var result = NvidiaProfileExport.Import(json, known.Contains);
+        if (result.Error is not null) { Warning = result.Error; return; }
+        var profile = result.Profile!;
+        bool exists;
+        try { exists = _drs.Read(profile, 0) is not null; }
+        catch (InvalidOperationException ex) { Warning = $"Couldn't read NVIDIA profiles: {ex.Message}"; return; }
+        if (!exists) { Warning = $"There's no NVIDIA profile named '{profile}' on this PC."; return; }
+
+        var requested = new List<uint>();
+        var refused = 0;
+        foreach (var (id, value) in result.Settings)
+        {
+            try { _source.Request(profile, id, value); requested.Add(id); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { refused++; }
+        }
+        _state.Refresh();
+        var staged = 0;
+        foreach (var id in requested)
+        {
+            var tweakId = NvidiaTweakSource.IdFor(profile, id);
+            if (_state.Catalog.Find(tweakId) is null || _state.Status.TryGetValue(tweakId, out var st) && st.State == TweakState.Applied) continue;
+            _pending.Set(tweakId, ChangeKind.Apply);
+            staged++;
+        }
+        var skipped = result.Skipped + refused;
+        Warning = $"Staged {staged} setting{(staged == 1 ? "" : "s")} for {profile} in Pending."
+                  + (skipped > 0 ? $" {skipped} unknown or unsupported setting{(skipped == 1 ? " was" : "s were")} left out." : "");
+    }
+
     partial void OnSelectedProfileChanged(string value) => Reload();
     partial void OnSearchChanged(string value) => ApplyFilter();
     partial void OnChangedOnlyChanged(bool value) => ApplyFilter();

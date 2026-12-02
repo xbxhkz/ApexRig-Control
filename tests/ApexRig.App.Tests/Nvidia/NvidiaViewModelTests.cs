@@ -190,5 +190,85 @@ public sealed class NvidiaViewModelTests : IDisposable
         vm.ExploreRows.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Game_search_filters_and_caps_at_200()
+    {
+        for (var i = 0; i < 300; i++) _nv.Values[$"Game {i:D3}"] = [];
+        var vm = Vm();
+        vm.GameSearch = "game 1";
+        vm.GameResults.Count.ShouldBe(100);
+        vm.GameResults.ShouldAllBe(p => p.Name.StartsWith("Game 1"));
+        vm.GameSearch = "game";
+        vm.GameResults.Count.ShouldBe(200);
+        vm.GameSearch = "cyberpunk";
+        vm.GameResults.ShouldHaveSingleItem().Name.ShouldBe("Cyberpunk 2077");
+    }
+
+    [Fact]
+    public async Task Changed_games_scan_runs_in_background()
+    {
+        _nv.Values["Cyberpunk 2077"][Hidden] = 1;     // differs from default 0
+        _nv.Values["Quiet Game"] = new() { [Hidden] = 0 };   // set, but to the default
+        var vm = Vm();
+        vm.ChangedGames.ShouldBeEmpty();
+        var scan = vm.LoadChangedGamesCommand.ExecuteAsync(null);
+        await scan;
+        vm.ChangedGamesLoading.ShouldBeFalse();
+        vm.ChangedGames.ShouldBe(["Base Profile", "Cyberpunk 2077"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void Open_game_switches_explore_profile()
+    {
+        _nv.Values["Cyberpunk 2077"][Pstate] = 1;
+        var vm = Vm();
+        vm.OpenGameCommand.Execute("Cyberpunk 2077");
+        vm.SelectedProfile.ShouldBe("Cyberpunk 2077");
+        Row(vm, Pstate).CurrentText.ShouldBe("Prefer maximum performance");
+    }
+
+    [Fact]
+    public async Task Export_saves_changed_settings_of_selected_profile()
+    {
+        var vm = Vm();
+        await vm.ExportCommand.ExecuteAsync(null);
+        _files.Saved.ShouldNotBeNull();
+        _files.Saved!.Value.Name.ShouldBe("Base Profile.apexrig-nvidia.json");
+        var r = NvidiaProfileExport.Import(_files.Saved.Value.Content, _ => true);
+        r.Settings.ShouldBe([(Hidden, 1u)]);
+    }
+
+    [Fact]
+    public async Task Import_stages_into_pending_not_direct()
+    {
+        Advanced();
+        var file = Path.Combine(Path.GetTempPath(), $"apexrig-nv-import-{Guid.NewGuid():N}.json");
+        File.WriteAllText(file, """
+            {"format":"apexrig-nvidia-profile","version":1,"profile":"Cyberpunk 2077",
+             "settings":[{"id":"0x1057EB71","value":1},{"id":"0x7EADBEEF","value":3}]}
+            """);
+        try
+        {
+            _files.OpenResult = file;
+            var vm = Vm();
+            await vm.ImportCommand.ExecuteAsync(null);
+            _w.Set.Items.Keys.ShouldBe([NvidiaTweakSource.IdFor("Cyberpunk 2077", Pstate)]);
+            _nv.Calls.ShouldBeEmpty();
+            vm.Warning.ShouldNotBeNull();
+            vm.Warning.ShouldContain("1");     // one entry skipped
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
+    public async Task Import_requires_advanced_mode()
+    {
+        _files.OpenResult = "C:\nope.json";
+        var vm = Vm();
+        await vm.ImportCommand.ExecuteAsync(null);
+        _w.Set.Items.ShouldBeEmpty();
+        vm.Warning.ShouldNotBeNull();
+    }
+
     public void Dispose() => _w.Dispose();
 }
