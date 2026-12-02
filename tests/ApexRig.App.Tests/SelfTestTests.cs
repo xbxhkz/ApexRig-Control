@@ -90,3 +90,16 @@ public class AppInfoTests
     [Fact]
     public void Running_assembly_reports_project_version() => AppInfo.Version.ShouldBe("0.4.0");
 }
+
+public class ExeDirectoryTests
+{
+    [Fact]
+    public void Exe_directory_is_beside_the_process_not_the_extraction_folder()
+    {
+        // Single-file apps with IncludeAllContentForSelfExtract run from a temp extraction folder, so
+        // AppContext.BaseDirectory is NOT where the exe (and portable.flag) lives.
+        AppInfo.ExeDirectoryOf(@"C:\Tools\ApexRig\ApexRig-Control.exe", @"C:\Users\u\AppData\Local\Temp\.net\ApexRig-Control\abc\")
+            .ShouldBe(@"C:\Tools\ApexRig");
+        AppInfo.ExeDirectoryOf(null, @"C:\fallback\").ShouldBe(@"C:\fallback\");
+    }
+}

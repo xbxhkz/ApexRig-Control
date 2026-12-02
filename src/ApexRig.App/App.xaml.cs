@@ -54,7 +54,7 @@ public partial class App : Application
             return;
         }
 
-        _host = Hosting.Build(AppContext.BaseDirectory, catalog);
+        _host = Hosting.Build(AppInfo.ExeDirectory, catalog);
         _errors = new ErrorReporter(
             Path.Combine(_host.Services.GetRequiredService<ApexRig.Core.Storage.DataPaths>().Root, "error.log"),
             message => MessageBox.Show(message, "ApexRig-Control", MessageBoxButton.OK, MessageBoxImage.Warning),
@@ -79,7 +79,7 @@ public partial class App : Application
     private static int RunSelfTest(TweakCatalog catalog)
     {
         // Check portability BEFORE building the host: building it for an installed layout secures %ProgramData%.
-        var paths = ApexRig.Core.Storage.DataPaths.Resolve(AppContext.BaseDirectory,
+        var paths = ApexRig.Core.Storage.DataPaths.Resolve(AppInfo.ExeDirectory,
             Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
         if (!paths.IsPortable) return SelfTest.NotPortable;
 
@@ -87,7 +87,7 @@ public partial class App : Application
         int code;
         try
         {
-            using var host = Hosting.Build(AppContext.BaseDirectory, catalog);
+            using var host = Hosting.Build(AppInfo.ExeDirectory, catalog);
             var ui = new List<Type> { typeof(MainWindow) };
             ui.AddRange(ShellNavigation.Main.Concat(ShellNavigation.Footer).Select(n => n.PageType));
             var sampler = host.Services.GetRequiredService<ApexRig.Windows.Metrics.IDpcIsrSampler>();
