@@ -123,9 +123,9 @@ public sealed class DriverViewModelTests : IDisposable
         vm.SelectedRelease!.Version.ShouldBe("621.47");
         _catalog.Queries.ShouldBe([("NVIDIA GeForce RTX 5080 Laptop GPU", DriverBranch.GameReady)]);
 
-        vm.IsStudio = true;
-        await vm.LoadReleasesCommand.ExecuteAsync(null);
+        vm.IsStudio = true;                           // switching branch loads that branch's list
         _catalog.Queries[^1].Branch.ShouldBe(DriverBranch.Studio);
+        vm.Releases.ShouldNotBeEmpty();
     }
 
     [Fact]

@@ -194,6 +194,141 @@
                     </DockPanel>
                 </Grid>
             </TabItem>
+
+            <!-- DRIVER: download, slim and install an NVIDIA driver (DataContext = DriverViewModel, set in code) -->
+            <TabItem x:Name="DriverTab" Header="Driver">
+                <ScrollViewer Margin="0,12,0,0" Padding="0,0,12,0" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <!-- GPU and release -->
+                        <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Padding="18,14" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="{Binding GpuName}" FontSize="16" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Margin="0,2,0,10" Foreground="{StaticResource TextSecondaryBrush}">
+                                    <Run Text="Installed driver:" /> <Run Text="{Binding CurrentVersion, Mode=OneWay}" />
+                                </TextBlock>
+                                <WrapPanel IsEnabled="{Binding IsAvailable}">
+                                    <ui:ToggleSwitch Content="Studio driver" IsChecked="{Binding IsStudio}" Margin="0,0,16,6" VerticalAlignment="Center"
+                                                     ToolTip="Studio drivers are tested for creative apps; Game Ready drivers arrive sooner with game fixes." />
+                                    <ui:Button Content="Find drivers" Icon="{ui:SymbolIcon ArrowDownload24}" Command="{Binding LoadReleasesCommand}"
+                                               Margin="0,0,10,6" />
+                                    <ComboBox ItemsSource="{Binding Releases}" SelectedItem="{Binding SelectedRelease}" DisplayMemberPath="Label"
+                                              MinWidth="300" Margin="0,0,10,6"
+                                              Visibility="{Binding Releases, Converter={StaticResource VisibleWhen}}" />
+                                    <ui:ProgressRing IsIndeterminate="True" Width="18" Height="18" VerticalAlignment="Center"
+                                                     Visibility="{Binding IsLoading, Converter={StaticResource VisibleWhen}}" />
+                                </WrapPanel>
+                                <TextBlock Text="{Binding ReleaseStatus}" TextWrapping="Wrap" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}"
+                                           Visibility="{Binding ReleaseStatus, Converter={StaticResource VisibleWhen}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Components -->
+                        <TextBlock Text="COMPONENTS" Style="{StaticResource SectionLabel}" Margin="0,0,0,8" />
+                        <ui:InfoBar Severity="Informational" IsClosable="False" Margin="0,0,0,8" Title="Also changed"
+                                    Message="{Binding ComponentNotice}" IsOpen="{Binding ComponentNotice, Converter={StaticResource NotNullBool}}" />
+                        <ItemsControl ItemsSource="{Binding Components}" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type nv:ComponentRow}">
+                                    <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Margin="0,0,0,8" Padding="16,10">
+                                        <DockPanel>
+                                            <CheckBox DockPanel.Dock="Left" VerticalAlignment="Top" Margin="0,2,12,0"
+                                                      IsChecked="{Binding IsOn}" IsEnabled="{Binding CanToggle}" />
+                                            <StackPanel>
+                                                <WrapPanel>
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,8,0" />
+                                                    <Border Style="{StaticResource Pill}" Background="#22FFFFFF" Margin="0,0,6,0"
+                                                            Visibility="{Binding IsRequired, Converter={StaticResource VisibleWhen}}">
+                                                        <TextBlock Text="Required" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    </Border>
+                                                    <Border Style="{StaticResource Pill}" Background="#334F8CFF"
+                                                            Visibility="{Binding PulledInBy, Converter={StaticResource VisibleWhen}}">
+                                                        <TextBlock Text="{Binding PulledInBy}" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    </Border>
+                                                </WrapPanel>
+                                                <TextBlock Text="{Binding Description}" Style="{StaticResource BodyText}" Margin="0,2,0,0" />
+                                                <TextBlock Text="{Binding WithoutIt}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0"
+                                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Working folder -->
+                        <TextBlock Text="WORKING FOLDER" Style="{StaticResource SectionLabel}" Margin="0,8,0,8" />
+                        <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Padding="16,10" Margin="0,0,0,12">
+                            <DockPanel>
+                                <ui:Button DockPanel.Dock="Right" Content="Change…" Icon="{ui:SymbolIcon Folder24}" VerticalAlignment="Center"
+                                           Command="{Binding BrowseFolderCommand}" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" />
+                                <StackPanel>
+                                    <TextBlock Text="{Binding WorkFolder}" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding FreeSpaceText}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+
+                        <!-- Build -->
+                        <ui:InfoBar Title="Critical" Severity="Error" IsClosable="False" IsOpen="True" Margin="0,0,0,8"
+                                    Message="Replaces your graphics driver. A restore point is made first. If something goes wrong: Device Manager → Display adapters → roll back, or restore the point." />
+                        <ui:InfoBar Title="Advanced mode needed" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
+                                    Message="Installing a driver needs Advanced mode (the switch at the top right)."
+                                    IsOpen="{Binding IsAdvanced, Converter={StaticResource Not}}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <ui:Button Content="Download and install" Appearance="Caution" Icon="{ui:SymbolIcon ArrowDownload24}"
+                                       Command="{Binding BuildCommand}" IsEnabled="{Binding CanBuild}" Margin="0,0,8,0" />
+                            <ui:Button Content="Cancel" Command="{Binding CancelCommand}"
+                                       Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                        </StackPanel>
+
+                        <ui:InfoBar Title="Done" Severity="Success" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding ResultText}" IsOpen="{Binding ResultIsSuccess}" />
+                        <ui:InfoBar Title="Stopped" Severity="Error" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding ResultText}" IsOpen="{Binding ResultIsError}" />
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                            <ui:Button Content="Install the full package, then remove the extras" Appearance="Caution" Margin="0,0,8,0"
+                                       Command="{Binding FallbackCommand}" Visibility="{Binding CanFallback, Converter={StaticResource VisibleWhen}}" />
+                            <ui:Button Content="Delete the downloaded files" Icon="{ui:SymbolIcon Delete24}"
+                                       Command="{Binding DeleteWorkFolderCommand}"
+                                       Visibility="{Binding CanDeleteWorkFolder, Converter={StaticResource VisibleWhen}}" />
+                        </StackPanel>
+
+                        <!-- Progress -->
+                        <ItemsControl ItemsSource="{Binding Steps}" Margin="0,0,0,8">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type nv:DriverStepRow}">
+                                    <DockPanel Margin="0,2">
+                                        <TextBlock x:Name="Glyph" Width="22" Text="○" FontWeight="Bold" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBlock Text="{Binding Detail}" DockPanel.Dock="Right" FontSize="12" Margin="12,0,0,0" MaxWidth="420"
+                                                   TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextSecondaryBrush}" />
+                                        <TextBlock Text="{Binding Title}" Foreground="{StaticResource TextPrimaryBrush}" />
+                                    </DockPanel>
+                                    <DataTemplate.Triggers>
+                                        <DataTrigger Binding="{Binding State}" Value="{x:Static nv:StepState.Running}">
+                                            <Setter TargetName="Glyph" Property="Text" Value="▶" />
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource AccentSolidBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="{x:Static nv:StepState.Done}">
+                                            <Setter TargetName="Glyph" Property="Text" Value="✓" />
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource PositiveBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="{x:Static nv:StepState.Failed}">
+                                            <Setter TargetName="Glyph" Property="Text" Value="✕" />
+                                            <Setter TargetName="Glyph" Property="Foreground" Value="{StaticResource TierCriticalBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding State}" Value="{x:Static nv:StepState.Cancelled}">
+                                            <Setter TargetName="Glyph" Property="Text" Value="–" />
+                                        </DataTrigger>
+                                    </DataTemplate.Triggers>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Height="160"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="OnLogChanged"
+                                 Visibility="{Binding Log, Converter={StaticResource VisibleWhen}}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
     </Grid>
 </Page>

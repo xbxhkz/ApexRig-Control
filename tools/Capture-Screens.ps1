@@ -7,11 +7,15 @@
   so nothing on the PC changes. The real elevated app is not driven by this tool.
 .EXAMPLE
   pwsh tools/Capture-Screens.ps1 -Pages Dashboard,Tweaks -OutDir $env:TEMP\apexrig-shots -Toggle "Turn off Click to Do"
+.EXAMPLE
+  pwsh tools/Capture-Screens.ps1 -Pages NVIDIA -Tab Driver -OutDir $env:TEMP\apexrig-shots
 #>
 param(
     [string[]] $Pages = @('Dashboard', 'Tweaks', 'Presets', 'Impact', 'History & Restore', 'Settings'),
     [Parameter(Mandatory)] [string] $OutDir,
     [string] $Toggle = '',
+    # A tab to open on each captured page (e.g. "Driver" on NVIDIA); saved as <page>-<tab>.png.
+    [string] $Tab = '',
     [double] $Scale = 0.6,
     [int] $SettleMs = 1500
 )
@@ -96,7 +100,12 @@ try {
             $t = Find-ByName $root $Toggle -Toggleable
             if ($t) { Invoke-Element $t $hwnd; Start-Sleep -Milliseconds 900 } else { Write-Warning "Toggle '$Toggle' not found" }
         }
-        $file = Join-Path $OutDir (($page -replace '[^A-Za-z0-9]+', '-') + '.png')
+        $name = $page
+        if ($Tab) {
+            $t = Find-ByName $root $Tab
+            if ($t) { Invoke-Element $t $hwnd; Start-Sleep -Milliseconds $SettleMs; $name = "$page-$Tab" } else { Write-Warning "Tab '$Tab' not found on '$page'" }
+        }
+        $file = Join-Path $OutDir (($name -replace '[^A-Za-z0-9]+', '-') + '.png')
         Save-Window $hwnd $file
         Write-Output "saved $file"
     }

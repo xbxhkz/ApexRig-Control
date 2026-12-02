@@ -54,7 +54,6 @@ public sealed partial class DriverViewModel : ObservableObject
     private readonly Dictionary<string, ComponentInfo> _reference;
     private readonly HashSet<string> _wanted = new(StringComparer.Ordinal);
     private readonly StringBuilder _log = new();
-    private bool _advanced;
     private CancellationTokenSource? _cts;
     private DriverPlan? _lastPlan;
     private SynchronizationContext? _ui;
@@ -85,8 +84,8 @@ public sealed partial class DriverViewModel : ObservableObject
         Recompute();
 
         WorkFolder = DefaultWorkFolder();
-        _advanced = settings.Current.AdvancedMode;
-        settings.Changed += (_, s) => { _advanced = s.AdvancedMode; UpdateCanBuild(); };
+        IsAdvanced = settings.Current.AdvancedMode;
+        settings.Changed += (_, s) => IsAdvanced = s.AdvancedMode;
         pipeline.Progress += OnProgress;
         UpdateCanBuild();
     }
@@ -103,7 +102,12 @@ public sealed partial class DriverViewModel : ObservableObject
     [ObservableProperty] public partial string ReleaseStatus { get; private set; } = "";
 
     partial void OnSelectedReleaseChanged(ReleaseRow? value) => UpdateCanBuild();
-    partial void OnIsStudioChanged(bool value) { Releases = []; SelectedRelease = null; }
+    partial void OnIsStudioChanged(bool value)
+    {
+        Releases = [];
+        SelectedRelease = null;
+        if (_gpu is not null && !IsLoading) LoadReleasesCommand.Execute(null);   // the other branch's list
+    }
 
     [RelayCommand]
     private async Task LoadReleases()
@@ -241,7 +245,12 @@ public sealed partial class DriverViewModel : ObservableObject
     [ObservableProperty] public partial string ResultText { get; private set; } = "";
     [ObservableProperty] public partial bool ResultIsError { get; private set; }
 
-    private void UpdateCanBuild() => CanBuild = _advanced && IsAvailable && SelectedRelease is not null && HasEnoughSpace && !IsRunning;
+    [ObservableProperty] public partial bool IsAdvanced { get; private set; }
+    [ObservableProperty] public partial bool ResultIsSuccess { get; private set; }
+
+    partial void OnIsAdvancedChanged(bool value) => UpdateCanBuild();
+
+    private void UpdateCanBuild() => CanBuild = IsAdvanced && IsAvailable && SelectedRelease is not null && HasEnoughSpace && !IsRunning;
 
     partial void OnIsRunningChanged(bool value) => UpdateCanBuild();
 
@@ -290,6 +299,7 @@ public sealed partial class DriverViewModel : ObservableObject
         IsRunning = true;
         ResultText = "";
         ResultIsError = false;
+        ResultIsSuccess = false;
         CanDeleteWorkFolder = false;
         try
         {
@@ -325,6 +335,7 @@ public sealed partial class DriverViewModel : ObservableObject
     {
         ResultText = result.Message;
         ResultIsError = !result.Success;
+        ResultIsSuccess = result.Success;
     }
 
     private void ResetSteps(bool fallback)
