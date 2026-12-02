@@ -1,0 +1,273 @@
+# Curated NVIDIA driver settings (Phase 5). Ids are from NVIDIA's NVAPI SDK header or, for hidden settings, from
+# NVIDIA Profile Inspector's name list (both MIT). When 'values' is omitted, labels come from nvidia-setting-names.yaml.
+# Evidence: measured = consistently measurable; reported = widely reported, varies by game; disputed = mixed results;
+# cosmetic = changes looks, not speed.
+
+- key: low-latency-mode
+  id: 0x0005F543
+  title: Low Latency Mode
+  evidence: measured
+  tier: safe
+  description: >
+    How many frames the CPU may queue ahead of the GPU. "On" limits the queue to one frame; "Ultra" submits frames
+    just in time. This is the setting NVIDIA Control Panel shows as Low Latency Mode.
+  implications: >
+    Lowers input lag when the GPU is the bottleneck (high GPU usage). It does nothing when the CPU is the bottleneck,
+    and games with NVIDIA Reflex ignore it (Reflex does the same job better). Ultra can cost a little average FPS.
+  recommended: 0x00000001
+
+- key: max-prerendered-frames
+  id: 0x007BA09E
+  title: Maximum pre-rendered frames
+  evidence: reported
+  tier: advanced
+  description: >
+    The older form of Low Latency Mode: the maximum number of frames the CPU prepares in advance. Most people should
+    use Low Latency Mode instead; this is here for older games and tools that expect it.
+  implications: >
+    1 lowers input lag in GPU-bound games but can make frame pacing less smooth when the CPU is busy.
+
+- key: power-management-mode
+  id: 0x1057EB71
+  title: Power management mode
+  evidence: reported
+  tier: safe
+  description: >
+    How readily the GPU drops to lower clocks. "Prefer maximum performance" keeps clocks high while a 3D application
+    runs; "Normal/Optimal" lets them fall when load is light.
+  implications: >
+    Maximum performance can smooth out frame-time spikes in games with uneven load, at the cost of higher idle power
+    and heat while the game is open. On a laptop it shortens battery life. Little effect when the GPU is fully loaded.
+
+- key: max-frame-rate
+  id: 0x10835002
+  title: Max Frame Rate
+  evidence: measured
+  tier: safe
+  description: >
+    Caps the frame rate the driver lets a game render. A cap a few FPS below your monitor's refresh rate keeps G-SYNC
+    engaged and avoids V-Sync input lag.
+  implications: >
+    Lowers power, heat and fan noise when the game could run faster. A cap below what your PC can sustain removes
+    frames you would otherwise see. In-game limiters or Reflex are often slightly better for latency.
+
+- key: background-max-frame-rate
+  id: 0x10835005
+  title: Background Application Max Frame Rate
+  evidence: measured
+  tier: safe
+  description: >
+    Caps the frame rate of games that aren't the active window, e.g. while you alt-tab to a browser.
+  implications: >
+    Saves power and keeps the desktop responsive while a game sits in the background. No effect while you play.
+  recommended: 0x0000001E
+
+- key: idle-max-frame-rate
+  id: 0x10835016
+  title: Idle Application Max Frame Rate
+  evidence: reported
+  tier: advanced
+  description: >
+    Caps the frame rate after a period with no input (menus left open, paused games).
+  implications: >
+    Saves power while idle. Some games mistake idle for paused and stutter briefly when you resume.
+  values:
+    - { value: 0x00000000, label: 'Off' }
+    - { value: 0x0000001E, label: '30 FPS' }
+    - { value: 0x0000003C, label: '60 FPS' }
+
+- key: vertical-sync
+  id: 0x00A879CF
+  title: Vertical Sync
+  evidence: measured
+  tier: safe
+  description: >
+    Forces V-Sync on or off for games, or uses Fast Sync. With G-SYNC, "On" plus a frame cap below the refresh rate
+    is the usual tear-free, low-lag combination.
+  implications: >
+    Off can tear; On adds input lag when the frame rate reaches the refresh rate; Fast Sync only helps when the game
+    runs far above the refresh rate.
+
+- key: gsync-mode
+  id: 0x1194F158
+  title: G-SYNC / variable refresh (global)
+  evidence: measured
+  tier: advanced
+  description: >
+    Whether G-SYNC (variable refresh rate) is used for fullscreen games only or for windowed games too.
+  implications: >
+    "Fullscreen and Windowed" lets borderless games use G-SYNC but can make some desktop apps flicker or run their
+    refresh rate up and down. Only matters with a G-SYNC or G-SYNC Compatible display.
+
+- key: gsync-app
+  id: 0x10A879CF
+  title: G-SYNC (per application)
+  evidence: measured
+  tier: advanced
+  description: >
+    Allows or blocks variable refresh for an application, or forces a fixed refresh rate.
+  implications: >
+    Useful to turn G-SYNC off for a game or app that flickers with it. Affects only G-SYNC-capable displays.
+
+- key: shader-cache-size
+  id: 0x00AC8497
+  title: Shader cache size
+  evidence: measured
+  tier: safe
+  description: >
+    How much disk space the driver may use to keep compiled shaders between game sessions.
+  implications: >
+    A larger cache (or Unlimited) reduces shader-compile stutter after updates and in big games, using more disk space.
+    Off makes stutter worse in many modern games.
+
+- key: texture-filtering-quality
+  id: 0x00CE2691
+  title: Texture filtering - Quality
+  evidence: disputed
+  tier: safe
+  description: >
+    Trades texture filtering accuracy for speed. "High quality" disables the driver's filtering shortcuts.
+  implications: >
+    On any modern GPU the speed difference is usually within measurement noise; High quality can look slightly sharper.
+
+- key: aniso-sample-optimization
+  id: 0x00E73211
+  title: Texture filtering - Anisotropic sample optimization
+  evidence: disputed
+  tier: safe
+  description: >
+    Lets the driver take fewer samples when anisotropic filtering is forced.
+  implications: >
+    A negligible speed gain on current GPUs; can cause shimmering on some textures.
+
+- key: trilinear-optimization
+  id: 0x0084CD70
+  title: Texture filtering - Anisotropic filter optimization
+  evidence: disputed
+  tier: safe
+  description: >
+    Uses cheaper bilinear filtering on some texture stages when anisotropic filtering is on.
+  implications: >
+    Negligible gain on current GPUs; Off can reduce visible banding.
+
+- key: negative-lod-bias
+  id: 0x0019BB68
+  title: Texture filtering - Negative LOD bias
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Whether games may sharpen textures with a negative level-of-detail bias, or the driver clamps it.
+  implications: >
+    Clamp reduces shimmering in older games; it can make textures blurrier in games that rely on the bias.
+
+- key: threaded-optimization
+  id: 0x20C1221E
+  title: Threaded optimization
+  evidence: disputed
+  tier: safe
+  description: >
+    Lets the driver spread OpenGL work across CPU cores.
+  implications: >
+    Helps some OpenGL games and hurts a few older ones. Auto is right for most. No effect on DirectX or Vulkan games.
+
+- key: triple-buffering
+  id: 0x20FDD1F9
+  title: Triple buffering (OpenGL)
+  evidence: reported
+  tier: safe
+  description: >
+    Adds a third frame buffer for OpenGL games with V-Sync on.
+  implications: >
+    Smoother frame rate under V-Sync, at the cost of extra input lag and video memory. OpenGL only.
+
+- key: ambient-occlusion
+  id: 0x00667329
+  title: Ambient Occlusion (driver)
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Forces the driver's ambient occlusion shading on supported older games.
+  implications: >
+    Adds depth to shadows in supported titles and costs noticeable FPS. Modern games have their own, better option.
+
+- key: fxaa
+  id: 0x1074C972
+  title: FXAA (driver)
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Forces fast approximate anti-aliasing on top of the game's image.
+  implications: >
+    Smooths jagged edges cheaply but blurs text and fine detail; most modern games already use better anti-aliasing.
+
+- key: mfaa
+  id: 0x0098C1AC
+  title: Multi-frame sampled AA (MFAA)
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Varies MSAA sample positions between frames to get higher-quality anti-aliasing at lower cost.
+  implications: >
+    Only works in games that use MSAA. Can cause flicker in motion in some titles.
+
+- key: preferred-refresh-rate
+  id: 0x0064B541
+  title: Preferred refresh rate
+  evidence: measured
+  tier: safe
+  description: >
+    Makes fullscreen games use your display's highest refresh rate instead of the rate the game asks for.
+  implications: >
+    Fixes games that start at 60 Hz on a high-refresh display. Has no effect on borderless windowed games.
+
+- key: vulkan-opengl-present
+  id: 0x20D690F8
+  title: Vulkan/OpenGL present method
+  evidence: reported
+  tier: advanced
+  description: >
+    Whether OpenGL and Vulkan games present frames natively or through a DXGI swapchain (like DirectX).
+  implications: >
+    The DXGI path enables Auto HDR, G-SYNC in windowed mode and lower latency in many cases; a few games stutter or
+    show a black screen with it.
+
+- key: cuda-sysmem-fallback
+  id: 0x10ECECC9
+  title: CUDA - Sysmem fallback policy
+  evidence: measured
+  tier: advanced
+  description: >
+    Whether CUDA apps (AI tools such as Stable Diffusion or local LLMs) may spill into system RAM when video memory
+    runs out.
+  implications: >
+    "Prefer no sysmem fallback" makes such apps fail with out-of-memory instead of slowing down massively; "Prefer
+    sysmem fallback" keeps them running but much slower. Doesn't affect games.
+
+- key: rbar-enable
+  id: 0x000F00BA
+  title: Resizable BAR (force for this profile)
+  evidence: disputed
+  tier: critical
+  description: >
+    Forces Resizable BAR on for a game that NVIDIA hasn't whitelisted. Resizable BAR lets the CPU access all video
+    memory at once instead of 256 MB windows.
+  implications: >
+    Some games gain a few percent; others lose performance, stutter or crash. NVIDIA enables it only for tested games.
+    Requires Resizable BAR enabled in the BIOS. Change it per game, never globally.
+  recovery: >
+    Revert the change in ApexRig → History & Restore, or use "Reset to driver default" on the setting. If a game won't
+    start, revert first and then restart the game.
+
+- key: rbar-enable-v2
+  id: 0x000BFA21
+  title: Resizable BAR v2 (force for this profile)
+  evidence: disputed
+  tier: critical
+  description: >
+    The newer Resizable BAR switch used by recent drivers. Same idea as the older one: force it for a game NVIDIA
+    hasn't enabled it for.
+  implications: >
+    Same risks: possible gains, losses, stutter or crashes depending on the game. Change it per game, never globally.
+  recovery: >
+    Revert the change in ApexRig → History & Restore, or use "Reset to driver default" on the setting. If a game won't
+    start, revert first and then restart the game.

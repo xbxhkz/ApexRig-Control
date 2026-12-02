@@ -12,5 +12,6 @@
     <EmbeddedResource Include="..\..\catalog\power-settings.yaml" LogicalName="reference/power-settings.yaml" />
     <EmbeddedResource Include="..\..\catalog\msi-reference.yaml" LogicalName="reference/msi-reference.yaml" />
     <EmbeddedResource Include="..\..\catalog\nvidia-setting-names.yaml" LogicalName="reference/nvidia-setting-names.yaml" />
+    <EmbeddedResource Include="..\..\catalog\nvidia-settings.yaml" LogicalName="reference/nvidia-settings.yaml" />
   </ItemGroup>
 </Project>
