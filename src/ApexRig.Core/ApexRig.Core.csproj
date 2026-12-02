@@ -10,5 +10,6 @@
     <EmbeddedResource Include="..\..\catalog\**\*.yaml" Exclude="..\..\catalog\presets.yaml;..\..\catalog\power-settings.yaml;..\..\catalog\msi-reference.yaml" LogicalName="catalog/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\catalog\presets.yaml" LogicalName="presets/presets.yaml" Condition="Exists('..\..\catalog\presets.yaml')" />
     <EmbeddedResource Include="..\..\catalog\power-settings.yaml" LogicalName="reference/power-settings.yaml" />
+    <EmbeddedResource Include="..\..\catalog\msi-reference.yaml" LogicalName="reference/msi-reference.yaml" />
   </ItemGroup>
 </Project>

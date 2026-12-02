@@ -1,0 +1,89 @@
+# MSI (message-signaled interrupts) guidance by PCI device class (Phase 3). Used by the Interrupts page.
+# baseClass/subClass are PCI class code bytes in hex. The most specific match wins; "other" is the fallback.
+
+- key: gpu
+  title: Graphics card
+  baseClass: 0x03
+  benefit: high
+  usualDefault: MSI on with current NVIDIA, AMD and Intel drivers
+  tier: advanced
+  notes: >
+    The most commonly cited MSI change. Modern NVIDIA, AMD and Intel drivers already enable MSI, so check the current
+    state before changing anything. Re-installing or updating the graphics driver can reset it to the driver's default.
+
+- key: nvme
+  title: NVMe SSD controller
+  baseClass: 0x01
+  subClass: 0x08
+  benefit: low
+  usualDefault: MSI-X on
+  tier: critical
+  notes: >
+    Almost always MSI-X by default already, so there is little to gain. Forcing a different interrupt mode on the drive
+    Windows boots from can stop Windows starting.
+  recovery: &bootRecovery >
+    If Windows won't start: start in Safe Mode (Shift + Restart → Troubleshoot → Startup Settings), open ApexRig →
+    History & Restore and revert, or use the restore point created before the change.
+
+- key: ahci
+  title: SATA (AHCI) controller
+  baseClass: 0x01
+  subClass: 0x06
+  benefit: low
+  usualDefault: Varies by chipset
+  tier: critical
+  notes: >
+    Some older AHCI controllers fail with MSI enabled and Windows stops with INACCESSIBLE_BOOT_DEVICE. Little latency
+    benefit for disks.
+  recovery: *bootRecovery
+
+- key: storage-other
+  title: Other storage controller
+  baseClass: 0x01
+  benefit: low
+  usualDefault: Varies
+  tier: critical
+  notes: >
+    RAID, SCSI and other storage controllers carry the same boot risk as SATA and NVMe, with little benefit.
+  recovery: *bootRecovery
+
+- key: network
+  title: Network adapter
+  baseClass: 0x02
+  benefit: medium
+  usualDefault: Usually MSI-X on
+  tier: advanced
+  notes: >
+    Usually MSI-X already. On older network cards that still use line-based interrupts, MSI can reduce latency and
+    DPC time. If the adapter stops working, revert the change.
+
+- key: usb-xhci
+  title: USB 3 (xHCI) controller
+  baseClass: 0x0C
+  subClass: 0x03
+  benefit: medium
+  usualDefault: Usually MSI on
+  tier: advanced
+  notes: >
+    Usually MSI by default. Your mouse and keyboard depend on this controller, so if they stop responding after a
+    restart, use a different USB port or controller to revert, or restore from Safe Mode.
+
+- key: audio
+  title: Audio controller
+  baseClass: 0x04
+  subClass: 0x03
+  benefit: medium
+  usualDefault: Varies
+  tier: advanced
+  notes: >
+    Can fix crackling and pops on some systems. Some onboard audio stops working entirely with MSI, in which case
+    revert the change.
+
+- key: other
+  title: Other device
+  benefit: unknown
+  usualDefault: Varies
+  tier: advanced
+  notes: >
+    No specific guidance for this kind of device. Only change it if you know why, and measure before and after on the
+    Impact page.
