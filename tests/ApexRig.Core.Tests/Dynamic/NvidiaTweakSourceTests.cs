@@ -83,7 +83,13 @@ public sealed class NvidiaTweakSourceTests : IDisposable
         set.Set(id, ChangeKind.Revert);
         var plan = new BatchPlanner(new TweakCatalog(s.Generate()), new Dictionary<string, TweakStatus>()).Plan(set);
         plan.Blocking.ShouldBeEmpty();
-        plan.Skipped.ShouldHaveSingleItem().TweakId.ShouldBe(id);
+        var skipped = plan.Skipped.ShouldHaveSingleItem();
+        skipped.TweakId.ShouldBe(id);
+        // Review I5: a plain message, not a raw id blaming the app version.
+        skipped.Message.ShouldContain("NVIDIA profile");
+        skipped.Message.ShouldContain("restore point");
+        skipped.Message.ShouldNotContain("version");
+        skipped.Message.ShouldNotContain("nvidia.");
     }
 
     [Fact]

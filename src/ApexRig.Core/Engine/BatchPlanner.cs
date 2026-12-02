@@ -32,6 +32,10 @@ public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<strin
         if (id.StartsWith("msi.", StringComparison.Ordinal))
             return "The device this changed is no longer present (or Windows isn't reporting it), so ApexRig can't undo it here. " +
                    "Reconnect or re-enable the device and try again, or use the restore point created before the change.";
+        if (id.StartsWith("nvidia.", StringComparison.Ordinal))
+            return "The NVIDIA profile this changed no longer exists (a driver update or the NVIDIA App may have removed or " +
+                   "renamed it), so there is nothing left to undo here. If you need the old setting back, use the restore " +
+                   "point created before the change.";
         var parts = id.Split('.');
         if (parts.Length == 3 && parts[0] == "power" && parts[1].Length == 8 && parts[1].All(Uri.IsHexDigit))
             return "The power plan this changed no longer exists, so there is nothing left to undo. " +
