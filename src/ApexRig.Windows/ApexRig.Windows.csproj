@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="System.Management" />
+    <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" />
+    <PackageReference Include="System.Diagnostics.EventLog" />
     <ProjectReference Include="..\ApexRig.Core\ApexRig.Core.csproj" />
   </ItemGroup>
 </Project>
