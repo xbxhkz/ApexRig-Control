@@ -29,6 +29,7 @@ RestartApplications=no
 LicenseFile=..\LICENSE
 OutputBaseFilename=ApexRig-Control-{#AppVersion}-setup-x64
 UninstallDisplayIcon={app}\ApexRig-Control.exe
+SetupIconFile=..\src\ApexRig.App\Resources\ApexRig.ico
 UninstallDisplayName=ApexRig-Control
 Compression=lzma2/max
 SolidCompression=yes
