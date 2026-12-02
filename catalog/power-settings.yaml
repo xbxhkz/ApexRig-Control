@@ -1,0 +1,167 @@
+# Curated power plan settings (Phase 3). Shown on the Power page and turned into per-plan tweaks by PowerTweakSource.
+# Values are the raw indexes Windows stores: percent 0-100, seconds (0 = never), or a choice index.
+# "recommended" is ApexRig's suggestion for a desktop gaming plan; omit it where there is no single good answer.
+
+- key: cpu-min-state
+  title: Minimum processor state
+  subgroup: 54533251-82be-4824-96c1-47b60b740d00
+  setting: 893dee8e-2bef-41e0-89c6-b55d0929964c
+  kind: percent
+  tier: advanced
+  description: >
+    The lowest speed Windows lets the CPU drop to, as a percentage of its base clock. At 100% the cores never
+    clock down, so they respond instantly when a game or app suddenly needs them.
+  implications: >
+    Higher idle power draw and temperature. On a desktop that is a few watts; on battery it shortens runtime
+    noticeably, which is why the suggested battery value stays low.
+  breaks:
+    - feature: Idle power saving
+      detail: The CPU stays at full clock even when nothing is running.
+  recommended: { ac: 100, dc: 5 }
+
+- key: cpu-max-state
+  title: Maximum processor state
+  subgroup: 54533251-82be-4824-96c1-47b60b740d00
+  setting: bc5038f7-23e0-4960-96da-33abaf5935ec
+  kind: percent
+  tier: advanced
+  description: >
+    The highest speed Windows lets the CPU reach. Setting it below 100% caps the clock and, on most CPUs,
+    also turns off boost entirely.
+  implications: >
+    Lower values reduce heat and fan noise but cost performance. Some plans and laptop tools lower this quietly;
+    100% restores full speed.
+  recommended: { ac: 100, dc: 100 }
+
+- key: cpu-boost-mode
+  title: Processor performance boost mode
+  subgroup: 54533251-82be-4824-96c1-47b60b740d00
+  setting: be337238-0d82-4146-a960-4f3749d470c7
+  kind: choice
+  tier: advanced
+  hidden: true
+  description: >
+    How eagerly the CPU goes above its base clock (Turbo Boost / Precision Boost). Aggressive boosts whenever it can;
+    Efficient modes boost only when the extra speed is worth the power.
+  implications: >
+    Aggressive means more heat and fan noise, and on laptops shorter battery life, in exchange for the highest
+    clocks. Disabled holds the CPU at base clock and can cost a large share of single-thread performance.
+  breaks:
+    - feature: Quiet operation
+      detail: Aggressive boost keeps clocks and temperatures high, so fans spin up more often.
+  choices:
+    - { value: 0, label: Disabled }
+    - { value: 1, label: Enabled }
+    - { value: 2, label: Aggressive }
+    - { value: 3, label: Efficient Enabled }
+    - { value: 4, label: Efficient Aggressive }
+  recommended: { ac: 2, dc: 1 }
+
+- key: core-parking-min
+  title: Processor core parking minimum cores
+  subgroup: 54533251-82be-4824-96c1-47b60b740d00
+  setting: 0cc5b647-c1df-4637-891a-dec35c318583
+  kind: percent
+  tier: advanced
+  hidden: true
+  description: >
+    The share of cores Windows must keep unparked (awake). At 100% no core is ever parked. Whether this helps on
+    modern Windows is disputed: the Windows 11 scheduler, and the hybrid scheduling on Intel P/E-core and AMD X3D
+    chips, already parks cores carefully, and some benchmarks show no gain.
+  implications: >
+    Keeping every core awake raises idle power. On hybrid or dual-CCD CPUs it can interfere with how Windows
+    steers games onto the best cores, so measure before and after with the Impact page.
+  breaks:
+    - feature: Core parking power savings
+      detail: Idle cores stay powered instead of sleeping.
+  recommended: { ac: 100, dc: 10 }
+
+- key: energy-perf-pref
+  title: Energy performance preference
+  subgroup: 54533251-82be-4824-96c1-47b60b740d00
+  setting: 36687f9e-e3a5-4dbf-b1dc-15eb381c6863
+  kind: percent
+  tier: advanced
+  hidden: true
+  description: >
+    A hint to the CPU's own power manager (Intel Speed Shift / AMD CPPC): 0% means favour performance, 100% means
+    favour energy saving. The CPU ramps its clock faster at low values.
+  implications: >
+    0% makes the CPU jump to high clocks sooner, which feels snappier but uses more power and runs warmer.
+    Has no effect on CPUs without hardware-managed P-states.
+  recommended: { ac: 0, dc: 50 }
+
+- key: usb-selective-suspend
+  title: USB selective suspend
+  subgroup: 2a737441-1930-4402-8d77-b2bebba308a3
+  setting: 48e6b7a6-50f5-4782-a5d4-53bb8f07e226
+  kind: choice
+  tier: safe
+  description: >
+    Lets Windows power down individual idle USB devices. Disabling it keeps mice, keyboards, audio interfaces and
+    controllers always awake.
+  implications: >
+    Fixes devices that drop out or take a moment to wake. Costs a little power, mostly relevant on battery.
+  breaks:
+    - feature: USB power saving
+      detail: Idle USB devices keep drawing power instead of sleeping.
+  choices:
+    - { value: 0, label: Disabled }
+    - { value: 1, label: Enabled }
+  recommended: { ac: 0, dc: 1 }
+
+- key: pcie-aspm
+  title: PCI Express link state power management
+  subgroup: 501a4d13-42af-4429-9fd1-a8218c268e20
+  setting: ee12f906-d277-404b-b6da-e5fa1a576df5
+  kind: choice
+  tier: safe
+  description: >
+    Active State Power Management lets PCIe links (graphics card, NVMe drives, network cards) drop into low-power
+    states when idle. Off keeps every link at full power.
+  implications: >
+    Off removes the small wake-up delay on PCIe devices and avoids rare stutter or drop-out bugs with some
+    hardware. It raises idle power, so the battery value keeps a moderate setting.
+  choices:
+    - { value: 0, label: "Off" }
+    - { value: 1, label: Moderate power savings }
+    - { value: 2, label: Maximum power savings }
+  recommended: { ac: 0, dc: 1 }
+
+- key: disk-idle
+  title: Turn off hard disk after
+  subgroup: 0012ee47-9041-4b5d-9b77-535fba8b1442
+  setting: 6738e2c4-e8a5-4a42-b16a-e040e769756e
+  kind: seconds
+  tier: safe
+  description: >
+    How long a disk must sit idle before Windows spins it down. 0 means never. Mostly affects spinning hard drives;
+    SSDs manage their own power.
+  implications: >
+    Never avoids the several-second spin-up pause when a game or app touches a sleeping hard drive. Drives stay
+    spinning, using a few watts and a little more wear.
+  recommended: { ac: 0, dc: 600 }
+
+- key: sleep-after
+  title: Sleep after
+  subgroup: 238c9fa8-0aad-41ed-83f4-97be242c8f20
+  setting: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da
+  kind: seconds
+  tier: safe
+  description: >
+    How long the PC waits with no input before going to sleep. 0 means never.
+  implications: >
+    Never keeps downloads, servers and long renders running, at the cost of power while the PC is unattended.
+    There is no single right value, so ApexRig makes no recommendation.
+
+- key: display-off
+  title: Turn off display after
+  subgroup: 7516b95f-f776-4464-8c53-06167f40cc99
+  setting: 3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e
+  kind: seconds
+  tier: safe
+  description: >
+    How long the PC waits with no input before turning the screen off. 0 means never.
+  implications: >
+    Shorter saves power and reduces burn-in risk on OLED screens. A matter of taste, so ApexRig makes no
+    recommendation.
