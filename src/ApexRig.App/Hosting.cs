@@ -40,6 +40,7 @@ public static class Hosting
         s.AddSingleton<IRegistryAccess>(_ => new RegistryAccess(user.User));
         s.AddSingleton<IServiceAccess, ServiceAccess>();
         s.AddSingleton<IScheduledTaskAccess, ScheduledTaskAccess>();
+        s.AddSingleton<IPowerAccess, PowerAccess>();
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());
@@ -47,7 +48,9 @@ public static class Hosting
         s.AddSingleton<ILiveConditions>(sp => sp.GetRequiredService<LiveConditions>());
         s.AddSingleton<IRestorePoints, RestorePoints>();
         s.AddSingleton<IJournal>(_ => new FileJournal(paths.JournalFile));
-        s.AddSingleton<IActionHandler, ActionDispatcher>();
+        s.AddSingleton<IActionHandler>(sp => new ActionDispatcher(
+            sp.GetRequiredService<IRegistryAccess>(), sp.GetRequiredService<IServiceAccess>(),
+            sp.GetRequiredService<IScheduledTaskAccess>(), sp.GetRequiredService<IPowerAccess>()));
         s.AddSingleton(sp => new BatchExecutor(
             sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IJournal>(), sp.GetRequiredService<IRestorePoints>(),
             sp.GetRequiredService<IShellControl>(), user.User, sp.GetRequiredService<TimeProvider>()));
