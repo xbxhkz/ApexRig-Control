@@ -37,8 +37,21 @@ public sealed class NvidiaTweakSourceTests : IDisposable
     }
 
     [Fact]
-    public void Ids_are_stable_and_case_insensitive_for_profile() =>
-        NvidiaTweakSource.IdFor("cyberpunk 2077", Pstate).ShouldBe(NvidiaTweakSource.IdFor("Cyberpunk 2077", Pstate));
+    public void Ids_are_stable_and_distinguish_profiles_differing_only_in_case() =>
+        NvidiaTweakSource.IdFor("kenshi", Pstate).ShouldNotBe(NvidiaTweakSource.IdFor("Kenshi", Pstate));
+
+    [Fact]
+    public void Case_only_duplicate_profiles_stay_separate()
+    {
+        // Review I1: real drivers ship 'Kenshi' and 'kenshi' as two profiles.
+        _nv.Values["Kenshi"] = [];
+        _nv.Values["kenshi"] = [];
+        var s = Source();
+        s.Request("Kenshi", Pstate, 1);
+        s.Request("kenshi", Pstate, 5);
+        var actions = s.Generate().Select(t => (NvidiaSettingAction)t.Actions[0]).ToList();
+        actions.ShouldBe([new NvidiaSettingAction("Kenshi", Pstate, 1), new NvidiaSettingAction("kenshi", Pstate, 5)], ignoreOrder: true);
+    }
 
     [Fact]
     public void Odd_profile_names_roundtrip_through_persistence()

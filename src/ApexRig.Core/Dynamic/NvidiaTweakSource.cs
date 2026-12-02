@@ -22,7 +22,8 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
     private readonly Dictionary<uint, NvidiaCuratedSetting> _curated;
     private readonly Dictionary<uint, NvidiaSettingName> _names;
     private readonly DynamicRequestFile? _store;
-    private readonly Dictionary<(string Profile, uint Id), uint?> _requests = new(new KeyComparer());
+    // Exact, case-sensitive profile names: the driver has distinct profiles such as 'Kenshi' and 'kenshi'.
+    private readonly Dictionary<(string Profile, uint Id), uint?> _requests = [];
     private readonly Lock _gate = new();
     private Dictionary<uint, string>? _driverNames;
 
@@ -38,7 +39,7 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
     }
 
     public static string IdFor(string profile, uint settingId) =>
-        $"nvidia.{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(profile.ToUpperInvariant())))[..10]}.{settingId:x8}";
+        $"nvidia.{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(profile)))[..10]}.{settingId:x8}";
 
     public static bool IsValidProfileName(string? profile) =>
         !string.IsNullOrEmpty(profile) && profile.Length <= MaxProfileName && !profile.Any(char.IsControl);
@@ -116,11 +117,4 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
         return _driverNames.GetValueOrDefault(id);
     }
 
-    private sealed class KeyComparer : IEqualityComparer<(string Profile, uint Id)>
-    {
-        public bool Equals((string Profile, uint Id) a, (string Profile, uint Id) b) =>
-            a.Id == b.Id && string.Equals(a.Profile, b.Profile, StringComparison.OrdinalIgnoreCase);
-
-        public int GetHashCode((string Profile, uint Id) k) => HashCode.Combine(StringComparer.OrdinalIgnoreCase.GetHashCode(k.Profile), k.Id);
-    }
 }

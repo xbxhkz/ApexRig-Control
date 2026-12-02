@@ -75,6 +75,7 @@ public class NvidiaActionTests
     }
 
     [Theory]
+    [InlineData("base profile", Frl)]
     [InlineData("Other Game", Frl)]
     [InlineData(G, 0x12345678u)]
     public void Executor_rejects_snapshot_for_other_profile_or_setting(string profile, uint id)
@@ -83,6 +84,7 @@ public class NvidiaActionTests
         j.Append(new JournalEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, JournalKind.Before, "nvidia.test", JournalEntry.MachineTarget, 0,
             new NvidiaSnapshot(profile, id, 5), null));
         _nv.Values["Other Game"] = [];
+        _nv.Values["base profile"] = [];
         exec.Execute(Plan(c, ChangeKind.Revert), RestorePointChoice.Default).Items.Single().Outcome.ShouldBe(ItemOutcome.Failed);
         _nv.Calls.ShouldBeEmpty();
     }

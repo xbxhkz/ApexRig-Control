@@ -7,7 +7,8 @@ public sealed class FakeNvidia : INvidiaDrs
 {
     public const string Global = "Base Profile";
 
-    public Dictionary<string, Dictionary<uint, uint>> Values { get; } = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>Case-sensitive, like the driver's FindProfileByName (real drivers ship 'Kenshi' and 'kenshi').</summary>
+    public Dictionary<string, Dictionary<uint, uint>> Values { get; } = new(StringComparer.Ordinal)
     {
         [Global] = [],
         ["Cyberpunk 2077"] = [],

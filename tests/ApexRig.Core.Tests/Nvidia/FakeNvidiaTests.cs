@@ -41,10 +41,10 @@ public class FakeNvidiaTests
     }
 
     [Fact]
-    public void Profile_names_compare_case_insensitively()
+    public void Profile_names_are_case_sensitive_like_the_driver()
     {
-        _nv.Write("base profile", 7, 1);
-        _nv.Read(FakeNvidia.Global, 7).ShouldBe((1u, true));
+        _nv.Read("base profile", 7).ShouldBeNull();
+        Should.Throw<InvalidOperationException>(() => _nv.Write("base profile", 7, 1));
     }
 
     [Fact]
