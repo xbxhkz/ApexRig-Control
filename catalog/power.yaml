@@ -1,0 +1,76 @@
+# Power — settings on whichever power plan is active when the change is applied. Reverting restores that same plan,
+# even if a different plan is active by then. Per-plan editing lives on the Power page.
+
+- id: power.usb-selective-suspend.disable
+  title: Turn off USB selective suspend
+  category: Power
+  subcategory: Power plan
+  tags: [usb, power plan, mouse, audio interface, dropouts]
+  tier: safe
+  evidence: reported
+  reversibility: exact
+  restart: none
+  affects: [Input, Audio, Power]
+  description: >
+    Stops Windows from powering down idle USB devices on the active power plan, both plugged in and on battery.
+    Mice, keyboards, controllers and audio interfaces stay awake.
+  implications: >
+    Fixes devices that drop out, stutter or take a moment to wake. Costs a little power, which mostly matters on a
+    laptop running on battery.
+  breaks:
+    - feature: USB power saving
+      detail: Idle USB devices keep drawing power instead of sleeping.
+  warnings:
+    - when: power.isLaptop
+      severity: info
+      message: You're on a laptop, so this also applies on battery and shortens battery life slightly.
+  actions:
+    - powercfg.setting: { scheme: active, subgroup: 2a737441-1930-4402-8d77-b2bebba308a3, setting: 48e6b7a6-50f5-4782-a5d4-53bb8f07e226, ac: 0, dc: 0, default: { ac: 1, dc: 1 } }
+
+- id: power.pcie-aspm.off
+  title: Turn off PCI Express power saving (ASPM)
+  category: Power
+  subcategory: Power plan
+  tags: [pcie, aspm, link state, gpu, nvme, latency]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: none
+  affects: [Performance, Power]
+  description: >
+    Sets PCI Express link state power management to Off on the active power plan, so links to the graphics card,
+    NVMe drives and network cards never drop into low-power states.
+  implications: >
+    Removes the small wake-up delay on PCIe devices and avoids rare stutter or drop-out bugs on some hardware.
+    Raises idle power draw and temperatures; on a laptop it noticeably shortens battery life.
+  breaks:
+    - feature: PCIe idle power saving
+      detail: Links stay at full power even when the devices are idle.
+  warnings:
+    - when: power.isLaptop
+      severity: medium
+      message: You're on a laptop. This turns off PCIe power saving on battery too, which can cost a lot of battery life.
+  actions:
+    - powercfg.setting: { scheme: active, subgroup: 501a4d13-42af-4429-9fd1-a8218c268e20, setting: ee12f906-d277-404b-b6da-e5fa1a576df5, ac: 0, dc: 0, default: { ac: 1, dc: 2 } }
+
+- id: power.disk-idle.never
+  title: Never turn off hard disks
+  category: Power
+  subcategory: Power plan
+  tags: [hard drive, hdd, spin down, stutter]
+  tier: safe
+  evidence: reported
+  reversibility: exact
+  restart: none
+  affects: [Performance, Power]
+  description: >
+    Stops Windows spinning down idle hard drives on the active power plan. Mostly affects spinning hard drives;
+    SSDs manage their own power.
+  implications: >
+    Avoids the several-second pause when a game or app touches a sleeping hard drive. Drives keep spinning, using a
+    few watts and a little more wear.
+  breaks:
+    - feature: Hard drive spin-down
+      detail: Idle hard drives keep spinning.
+  actions:
+    - powercfg.setting: { scheme: active, subgroup: 0012ee47-9041-4b5d-9b77-535fba8b1442, setting: 6738e2c4-e8a5-4a42-b16a-e040e769756e, ac: 0, dc: 0, default: { ac: 1200, dc: 600 } }

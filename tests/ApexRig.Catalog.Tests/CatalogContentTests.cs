@@ -103,6 +103,33 @@ public class CatalogContentTests
         offending.ShouldBeEmpty();
     }
 
+    [Fact]
+    public void Static_power_ids_never_look_like_dynamic() =>
+        Catalog.Tweaks.Where(t => t.Id.StartsWith("power.", StringComparison.Ordinal))
+            .Where(t => System.Text.RegularExpressions.Regex.IsMatch(t.Id.Split('.')[1], "^[0-9a-f]{8}$"))
+            .Select(t => t.Id).ShouldBeEmpty();
+
+    [Fact]
+    public void Power_category_has_three_active_plan_tweaks()
+    {
+        var power = Catalog.Tweaks.Where(t => t.Category == "Power").ToList();
+        power.Select(t => t.Id).ShouldBe(["power.usb-selective-suspend.disable", "power.pcie-aspm.off", "power.disk-idle.never"], ignoreOrder: true);
+        power.SelectMany(t => t.Actions).ShouldAllBe(a => a is PowerSettingAction && ((PowerSettingAction)a).Scheme == null);
+
+        var aspm = power.Single(t => t.Id == "power.pcie-aspm.off");
+        aspm.Tier.ShouldBe(Tier.Advanced);
+        aspm.Warnings.ShouldContain(w => w.When == KnownConditions.IsLaptop);
+        aspm.Actions.Single().ShouldBe(new PowerSettingAction(null, Guid.Parse("501a4d13-42af-4429-9fd1-a8218c268e20"),
+            Guid.Parse("ee12f906-d277-404b-b6da-e5fa1a576df5"), 0, 0, 1, 2));
+
+        var disk = (PowerSettingAction)power.Single(t => t.Id == "power.disk-idle.never").Actions.Single();
+        (disk.Ac, disk.Dc, disk.DefaultAc, disk.DefaultDc).ShouldBe((0u, 0u, 1200u, 600u));
+        power.Single(t => t.Id == "power.disk-idle.never").Tier.ShouldBe(Tier.Safe);
+
+        var usb = (PowerSettingAction)power.Single(t => t.Id == "power.usb-selective-suspend.disable").Actions.Single();
+        (usb.Ac, usb.Dc, usb.DefaultAc, usb.DefaultDc).ShouldBe((0u, 0u, 1u, 1u));
+    }
+
     private static readonly Dictionary<string, string> CategoryPrefixes = new()
     {
         ["Privacy & Telemetry"] = "privacy",
@@ -120,5 +147,6 @@ public class CatalogContentTests
         
         ["Notifications"] = "notify",
         ["Edge"] = "edge",
+        ["Power"] = "power",
     };
 }
