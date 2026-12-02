@@ -25,6 +25,17 @@ This package carries native helper libraries (KernelTraceControl.dll, msdia140.d
 with TraceEvent; they are included unmodified.
 
 ----------------------------------------------------------------------------------------------------
+NVIDIA NVAPI SDK (NvApiDriverSettings.h: driver setting ids, names and value names) — MIT License
+Copyright (c) 2019-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+Used as data in catalog/nvidia-setting-names.yaml (commit 51e5aae4bc40c3ccd3fb7d4dfd94256e7bfc496e).
+
+----------------------------------------------------------------------------------------------------
+NVIDIA Profile Inspector (CustomSettingNames.xml: names and value labels of hidden settings) — MIT License
+Copyright (c) 2016 Orbmu2k
+Used as data in catalog/nvidia-setting-names.yaml (commit 2994194abe61f6807a3ea2015cdd875f6e1fc67b).
+No Profile Inspector code or binaries are included.
+
+----------------------------------------------------------------------------------------------------
 MIT License text:
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
