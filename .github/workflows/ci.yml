@@ -38,6 +38,6 @@ jobs:
         shell: pwsh
         run: |
           foreach ($p in 'tests/ApexRig.Core.Tests', 'tests/ApexRig.Catalog.Tests', 'tests/ApexRig.App.Tests') {
-            dotnet test --project $p -c Release --no-build
+            dotnet test --project $p -c Release
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
