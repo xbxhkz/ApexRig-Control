@@ -35,6 +35,22 @@ public static class SelfTest
     public static EtwProbeResult ClassifyEtw(string? reason) => new(reason,
         reason is not null && EnvironmentalMarkers.Any(m => reason.Contains(m, StringComparison.OrdinalIgnoreCase)));
 
+    /// <summary>The bundled 7za.exe (driver builder) is in the package and matches its pinned hash.</summary>
+    internal static string? SevenZipProbe(string dataRoot)
+    {
+        var dir = Path.Combine(dataRoot, "selftest-7za");
+        try
+        {
+            var exe = ApexRig.Windows.NvidiaDriver.SevenZip.WriteTo(dir);
+            var hash = ApexRig.Windows.NvidiaDriver.SevenZip.Sha256Of(exe);
+            return hash == ApexRig.Windows.NvidiaDriver.SevenZip.ExpectedSha256 ? null : $"7za.exe hash {hash} doesn't match the pinned one";
+        }
+        finally
+        {
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
     /// <param name="nativeProbe">Checks TraceEvent's native DLLs are in the bundle and load; null = ok, else the reason.</param>
     /// <param name="etwProbe">Runs the DPC/ISR sampler for the given time.</param>
     public static int Run(IServiceProvider services, DataPaths paths, IReadOnlyList<Type> uiTypes,
@@ -54,8 +70,10 @@ public static class SelfTest
             PresetLoader.LoadEmbedded().Count == 0 ? "no built-in presets"
             : PowerSettingsReference.LoadEmbedded().Count == 0 ? "no power settings reference"
             : MsiReference.LoadEmbedded().Count == 0 ? "no MSI reference"
+            : ApexRig.Core.NvidiaDriver.ComponentReference.LoadEmbedded().Count == 0 ? "no NVIDIA driver component reference"
             : null));
         steps.Add(("natives", nativeProbe));
+        steps.Add(("7za", () => SevenZipProbe(paths.Root)));
         steps.Add(("nvidia", () =>
         {
             var r = nvidiaProbe();

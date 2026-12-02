@@ -46,6 +46,19 @@ public sealed class SelfTestTests : IDisposable
         _log.ShouldContain(l => l.Contains(nameof(StubPage)));
         _log.ShouldContain(l => l.StartsWith("PASS references"));
         _log.ShouldContain(l => l.StartsWith("PASS natives"));
+        _log.ShouldContain(l => l.StartsWith("PASS 7za"));
+    }
+
+    [Fact]
+    public void SevenZip_probe_checks_the_embedded_exe_and_cleans_up()
+    {
+        var root = Directory.CreateTempSubdirectory("apexrig-st7z").FullName;
+        try
+        {
+            SelfTest.SevenZipProbe(root).ShouldBeNull();
+            Directory.Exists(Path.Combine(root, "selftest-7za")).ShouldBeFalse();
+        }
+        finally { Directory.Delete(root, true); }
     }
 
     [Fact]
@@ -128,7 +141,7 @@ public class AppInfoTests
     }
 
     [Fact]
-    public void Running_assembly_reports_project_version() => AppInfo.Version.ShouldBe("0.5.0");
+    public void Running_assembly_reports_project_version() => AppInfo.Version.ShouldBe("0.6.0");
 }
 
 public class ExeDirectoryTests

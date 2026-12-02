@@ -21,7 +21,8 @@ Requires Windows 11 24H2 or later (x64). Runs as administrator.
 - **Power** — manage power plans and tune the settings that matter for responsiveness.
 - **Interrupts (MSI)** — see and switch message-signaled interrupts per device.
 - **NVIDIA** — explore every driver profile setting (like NVIDIA Profile Inspector), tune common ones with
-  explanations, and edit game profiles.
+  explanations, and edit game profiles. The **Driver** tab downloads an NVIDIA-signed driver, leaves out the parts
+  you don't want (NVIDIA App, telemetry, ShadowPlay…) and installs it silently, with a restore point first.
 - **History & Restore** — every change is recorded and can be undone; risky changes get a restore point first.
 
 ## Download
