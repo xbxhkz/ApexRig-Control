@@ -12,6 +12,7 @@ public enum ActionState { Applied, NotApplied, TargetMissing }
 [JsonDerivedType(typeof(ServiceSnapshot), "svc")]
 [JsonDerivedType(typeof(TaskSnapshot), "task")]
 [JsonDerivedType(typeof(PowerSnapshot), "power")]
+[JsonDerivedType(typeof(NvidiaSnapshot), "nvidia")]
 public abstract record ActionSnapshot;
 
 public sealed record RegistrySnapshot(RegHive Hive, string Path, string Name, RegistryValue? Original) : ActionSnapshot;
@@ -75,3 +76,6 @@ public sealed class RegistryValueConverter : JsonConverter<RegistryValue>
         writer.WriteEndObject();
     }
 }
+
+/// <summary>OriginalValue null = the profile did not set this value; restoring deletes it so the driver default applies.</summary>
+public sealed record NvidiaSnapshot(string Profile, uint SettingId, uint? OriginalValue) : ActionSnapshot;

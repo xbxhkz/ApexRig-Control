@@ -26,14 +26,19 @@ public interface IActionHandler
 }
 
 /// <summary>Routes each typed action to the matching Windows access interface.</summary>
-public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power) : IActionHandler
+public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power,
+    INvidiaDrs nvidia) : IActionHandler
 {
     private readonly IServiceAccess _services = services;
     private readonly IScheduledTaskAccess _tasks = tasks;
     private readonly IPowerAccess _power = power;
+    private readonly INvidiaDrs _nvidia = nvidia;
 
     public ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks)
-        : this(registry, services, tasks, NoPowerAccess.Instance) { }
+        : this(registry, services, tasks, NoPowerAccess.Instance, NoNvidia.Instance) { }
+
+    public ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power)
+        : this(registry, services, tasks, power, NoNvidia.Instance) { }
 
     private Guid Scheme(PowerSettingAction p) => p.Scheme ?? _power.ActiveScheme();
 
@@ -56,6 +61,11 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             null => ActionState.TargetMissing,
             var (ac, dc) => ac == p.Ac && dc == p.Dc ? ActionState.Applied : ActionState.NotApplied,
         },
+        NvidiaSettingAction n => _nvidia.Read(n.Profile, n.SettingId) switch
+        {
+            null => ActionState.TargetMissing,
+            var (value, isSet) => isSet && value == n.Value ? ActionState.Applied : ActionState.NotApplied,
+        },
         _ => throw Unsupported(a),
     };
 
@@ -68,6 +78,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         ScheduledTaskAction t => new TaskSnapshot(t.TaskPath,
             _tasks.IsEnabled(t.TaskPath) ?? throw new TargetMissingException(t.TaskPath)),
         PowerSettingAction p => CapturePower(p),
+        NvidiaSettingAction n => CaptureNvidia(n.Profile, n.SettingId),
         _ => throw Unsupported(a),
     };
 
@@ -83,6 +94,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
                 break;
             case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.Enabled); break;
             case PowerSettingAction p: _power.Write(Scheme(p), p.Subgroup, p.Setting, p.Ac, p.Dc); break;
+            case NvidiaSettingAction n: _nvidia.Write(n.Profile, n.SettingId, n.Value); break;
             default: throw Unsupported(a);
         }
     }
@@ -99,6 +111,12 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
                 if (_power.Read(p.Scheme, p.Subgroup, p.Setting) is null) throw new TargetMissingException($"power plan {p.Scheme}");
                 _power.Write(p.Scheme, p.Subgroup, p.Setting, p.Ac, p.Dc);
                 break;
+            case NvidiaSnapshot n:
+                // A profile removed by a driver update or the NVIDIA App has nothing left to restore.
+                if (_nvidia.Read(n.Profile, n.SettingId) is null) throw new TargetMissingException($"NVIDIA profile '{n.Profile}'");
+                if (n.OriginalValue is { } v) _nvidia.Write(n.Profile, n.SettingId, v);
+                else _nvidia.Unset(n.Profile, n.SettingId);
+                break;
             default: throw new NotSupportedException($"unsupported snapshot {s.GetType().Name}");
         }
     }
@@ -112,6 +130,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case ServiceStartAction s: SetAndStartIfAutomatic(s.ServiceName, s.WindowsDefault); break;
             case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.WindowsDefault); break;
             case PowerSettingAction p: _power.Write(Scheme(p), p.Subgroup, p.Setting, p.DefaultAc, p.DefaultDc); break;
+            case NvidiaSettingAction n: _nvidia.Unset(n.Profile, n.SettingId); break;
             default: throw Unsupported(a);
         }
     }
@@ -123,8 +142,15 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         ServiceStartAction s => _services.GetStartType(s.ServiceName) is { } cur ? cur == s.WindowsDefault : null,
         ScheduledTaskAction t => _tasks.IsEnabled(t.TaskPath) is { } en ? en == t.WindowsDefault : null,
         PowerSettingAction p => _power.Read(Scheme(p), p.Subgroup, p.Setting) is { } v ? v.Ac == p.DefaultAc && v.Dc == p.DefaultDc : null,
+        NvidiaSettingAction => null,   // never part of Windows Defaults
         _ => throw Unsupported(a),
     };
+
+    private NvidiaSnapshot CaptureNvidia(string profile, uint id)
+    {
+        var (value, isSet) = _nvidia.Read(profile, id) ?? throw new TargetMissingException($"NVIDIA profile '{profile}'");
+        return new NvidiaSnapshot(profile, id, isSet ? value : null);
+    }
 
     private PowerSnapshot CapturePower(PowerSettingAction p)
     {

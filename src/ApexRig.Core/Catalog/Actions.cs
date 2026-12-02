@@ -14,3 +14,6 @@ public sealed record ScheduledTaskAction(string TaskPath, bool Enabled, bool Win
 
 /// <summary>A power plan setting. Scheme null = whichever plan is active when the change is captured/applied.</summary>
 public sealed record PowerSettingAction(Guid? Scheme, Guid Subgroup, Guid Setting, uint Ac, uint Dc, uint DefaultAc, uint DefaultDc) : TweakAction;
+
+/// <summary>An NVIDIA driver profile setting (DWORD). The profile is addressed by name.</summary>
+public sealed record NvidiaSettingAction(string Profile, uint SettingId, uint Value) : TweakAction;

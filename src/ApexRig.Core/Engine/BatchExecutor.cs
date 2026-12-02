@@ -228,6 +228,7 @@ public sealed class BatchExecutor(
             (RegistryDeleteAction a, RegistrySnapshot s) => a.Hive == s.Hive && Same(a.Path, s.Path) && Same(a.Name, s.Name),
             (ServiceStartAction a, ServiceSnapshot s) => Same(a.ServiceName, s.ServiceName),
             (ScheduledTaskAction a, TaskSnapshot s) => Same(a.TaskPath, s.TaskPath),
+            (NvidiaSettingAction a, NvidiaSnapshot s) => Same(a.Profile, s.Profile) && a.SettingId == s.SettingId,
             (PowerSettingAction a, PowerSnapshot s) => a.Subgroup == s.Subgroup && a.Setting == s.Setting && (a.Scheme is null || a.Scheme == s.Scheme),
             _ => false,
         };
