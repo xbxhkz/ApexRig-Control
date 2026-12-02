@@ -30,7 +30,7 @@ public static class PageRegistrations
             sp.GetRequiredService<UserPresetStore>(), sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<IFileDialogs>(),
             PresetLoader.LoadEmbedded(), sp.GetRequiredService<IActionHandler>()));
         s.AddSingleton<PresetsPage>();
-        s.AddSingleton<KernelDpcIsrSampler>();
+        s.AddSingleton<IDpcIsrSampler, KernelDpcIsrSampler>();
         s.AddSingleton<BootDurationReader>();
         s.AddSingleton<IMetricCollector, SystemMetricCollector>();
         s.AddSingleton<SnapshotEngine>();

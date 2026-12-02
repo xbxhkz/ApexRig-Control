@@ -72,7 +72,8 @@ public sealed partial class HistoryViewModel : ObservableObject
             var rp = entries.LastOrDefault(e => e.Kind == JournalKind.RestorePoint)?.Detail ?? "";
             Batches.Add(new BatchRow(
                 id, at,
-                applied ? "Applied" : "Undo",
+                entries.Any(e => e.Kind == JournalKind.Applied && e.Detail == BatchExecutor.ResetDetail) ? "Reset"
+                    : applied ? "Applied" : "Undo",
                 string.Join(", ", tweakIds.Select(t => _state.Catalog.Find(t)?.Title ?? t)),
                 rp.StartsWith(nameof(Core.Platform.RestorePointOutcome.Created), StringComparison.Ordinal)
                     ? "Restore point created"

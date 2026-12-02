@@ -15,4 +15,5 @@
     <ProjectReference Include="..\ApexRig.Windows\ApexRig.Windows.csproj" />
   </ItemGroup>
   <ItemGroup><Using Include="System.IO" /></ItemGroup>
+  <ItemGroup><InternalsVisibleTo Include="ApexRig.App.Tests" /></ItemGroup>
 </Project>

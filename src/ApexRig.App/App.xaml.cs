@@ -11,7 +11,7 @@ namespace ApexRig.App;
 public partial class App : Application
 {
     private IHost? _host;
-    private string? _errorLog;
+    private ErrorReporter? _errors;
 
     /// <summary>
     /// Last line of defence: log the full exception next to the journal and tell the user, instead of a silent
@@ -24,16 +24,7 @@ public partial class App : Application
     }
 
     /// <summary>Logs and shows an unexpected error without closing the app.</summary>
-    public static void Report(Exception ex) => (Current as App)?.ReportCore(ex);
-
-    private void ReportCore(Exception exception)
-    {
-        var nl = Environment.NewLine;
-        try { if (_errorLog is not null) File.AppendAllText(_errorLog, $"[{DateTimeOffset.Now:O}] {exception}{nl}{nl}"); }
-        catch (IOException) { }
-        MessageBox.Show($"Something went wrong: {exception.Message}{nl}{nl}Details were saved to {_errorLog}.",
-            "ApexRig-Control", MessageBoxButton.OK, MessageBoxImage.Warning);
-    }
+    public static void Report(Exception ex) => (Current as App)?._errors?.Report(ex);
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -58,7 +49,10 @@ public partial class App : Application
         }
 
         _host = Hosting.Build(AppContext.BaseDirectory, catalog);
-        _errorLog = Path.Combine(_host.Services.GetRequiredService<ApexRig.Core.Storage.DataPaths>().Root, "error.log");
+        _errors = new ErrorReporter(
+            Path.Combine(_host.Services.GetRequiredService<ApexRig.Core.Storage.DataPaths>().Root, "error.log"),
+            message => MessageBox.Show(message, "ApexRig-Control", MessageBoxButton.OK, MessageBoxImage.Warning),
+            TimeProvider.System);
         DispatcherUnhandledException += OnUnhandled;
         var motion = _host.Services.GetRequiredService<ApexRig.App.Motion.MotionPolicy>();
         ApexRig.App.Motion.Motion.Policy = motion;

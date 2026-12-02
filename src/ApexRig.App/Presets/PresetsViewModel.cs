@@ -13,6 +13,7 @@ public interface IFileDialogs
     Task<string?> OpenJson();
     Task<bool> SaveJson(string suggestedName, string content);
     Task<string?> PromptText(string title, string label);
+    Task<bool> Confirm(string title, string message);
 }
 
 /// <summary>
@@ -74,7 +75,16 @@ public sealed partial class PresetsViewModel : ObservableObject
         var path = await _files.OpenJson();
         if (path is null) return;
         string json;
-        try { json = await File.ReadAllTextAsync(path); }
+        try
+        {
+            // Check the size before reading: the elevated app must never pull a huge file into memory.
+            if (new FileInfo(path).Length > UserPresetStore.MaxImportChars)
+            {
+                Warning = "The file is larger than 1 MB, which is far too big for a preset.";
+                return;
+            }
+            json = await File.ReadAllTextAsync(path);
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Warning = $"Couldn't read the file: {ex.Message}"; return; }
 
         var result = _store.Import(json, _state.Catalog);
@@ -104,17 +114,27 @@ public sealed partial class PresetsViewModel : ObservableObject
     private async Task ExportAsync(PresetCardViewModel card) =>
         await _files.SaveJson(card.Preset.Name + ".apexrig-preset.json", _store.Export(card.Preset));
 
-    private void Delete(PresetCardViewModel card)
+    private async Task DeleteAsync(PresetCardViewModel card)
     {
-        _store.Delete(card.Preset.Id);
-        Mine.Remove(card);
+        Warning = null;
+        if (!await _files.Confirm("Delete preset", $"Delete \"{card.Preset.Name}\"? This can't be undone. Tweaks it applied stay applied."))
+            return;
+        try
+        {
+            _store.Delete(card.Preset.Id);
+            Mine.Remove(card);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Warning = $"Couldn't delete the preset: {ex.Message}";
+        }
     }
 
     private void LoadMine()
     {
         var load = _store.LoadAll();
         Mine.Clear();
-        foreach (var p in load.Presets) Mine.Add(new PresetCardViewModel(p, ApplyAsync, ExportAsync, Delete));
+        foreach (var p in load.Presets) Mine.Add(new PresetCardViewModel(p, ApplyAsync, ExportAsync, DeleteAsync));
         if (load.SkippedFiles.Count > 0)
             Warning = $"Some saved presets couldn't be read and were skipped: {string.Join(", ", load.SkippedFiles)}.";
     }

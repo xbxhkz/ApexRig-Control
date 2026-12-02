@@ -122,4 +122,20 @@ public sealed class ImpactViewModelTests : IDisposable
 
     [Fact]
     public void Disclaimer_text_exact() => ImpactViewModel.Disclaimer.ShouldBe("Idle measurements, not gaming benchmarks.");
+
+    private sealed class ThrowingCollector : IMetricCollector
+    {
+        public Task<IReadOnlyList<MetricValue>> CollectAsync(TimeSpan duration, IProgress<double>? progress, CancellationToken ct) =>
+            throw new InvalidOperationException("WMI exploded");
+    }
+
+    [Fact]
+    public async Task Snapshot_failure_sets_warning_and_saves_nothing()
+    {
+        var vm = Vm(new ThrowingCollector());
+        await vm.TakeSnapshotCommand.ExecuteAsync(null);
+        vm.Warning!.ShouldContain("WMI exploded");
+        vm.Snapshots.ShouldBeEmpty();
+        vm.IsSampling.ShouldBeFalse();
+    }
 }

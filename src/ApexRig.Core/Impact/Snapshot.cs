@@ -13,24 +13,53 @@ public sealed class SnapshotStore(string filePath)
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new JsonStringEnumConverter() } };
 
+    /// <summary>
+    /// Loads entry by entry: a bad entry (null, no metrics, a duplicate or unknown metric) is skipped and the
+    /// load is flagged, so one damaged snapshot can't take the others — or the Impact page — down with it.
+    /// </summary>
     public SnapshotLoad Load()
     {
         if (!File.Exists(filePath)) return new([], false);
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(File.ReadAllText(filePath)); }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return new([], true); }
+
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return new([], true);
+            var good = new List<Snapshot>();
+            var skipped = false;
+            foreach (var el in doc.RootElement.EnumerateArray())
+            {
+                if (TryRead(el) is { } s) good.Add(s);
+                else skipped = true;
+            }
+            return new(good, skipped);
+        }
+    }
+
+    private static Snapshot? TryRead(JsonElement el)
+    {
         try
         {
-            var list = JsonSerializer.Deserialize<List<Snapshot>>(File.ReadAllText(filePath), Json);
-            return list is null ? new([], true) : new(list, false);
+            var s = el.Deserialize<Snapshot>(Json);
+            if (s is null || s.Metrics is null || s.AppliedTweakIds is null || s.Label is null) return null;
+            if (s.Metrics.Any(m => m is null || !Enum.IsDefined(m.Id))) return null;
+            if (s.Metrics.GroupBy(m => m.Id).Any(g => g.Count() > 1)) return null;
+            return s;
         }
-        catch (Exception ex) when (ex is JsonException or NotSupportedException or IOException or ArgumentException)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or ArgumentException or InvalidOperationException)
         {
-            return new([], true);
+            return null;
         }
     }
 
     public void Add(Snapshot s)
     {
         var current = Load();
-        Write([.. current.Snapshots, s]); // a corrupt file is replaced by the good data we have
+        if (current.WasCorrupt && current.Snapshots.Count == 0 && File.Exists(filePath))
+            File.Copy(filePath, filePath + ".bad", overwrite: true); // keep the unreadable file for inspection
+        Write([.. current.Snapshots, s]);
     }
 
     public void Delete(Guid id) => Write(Load().Snapshots.Where(s => s.Id != id).ToList());

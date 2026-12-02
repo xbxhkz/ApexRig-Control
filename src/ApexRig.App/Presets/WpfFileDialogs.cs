@@ -38,4 +38,17 @@ public sealed class WpfFileDialogs(DialogService dialogs) : IFileDialogs
         });
         return await dialog.ShowAsync() == ContentDialogResult.Primary && !string.IsNullOrWhiteSpace(box.Text) ? box.Text.Trim() : null;
     }
+
+    public async Task<bool> Confirm(string title, string message)
+    {
+        var dialog = DialogStyling.Apply(new ContentDialog(dialogs.Host)
+        {
+            Title = title,
+            Content = new System.Windows.Controls.TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 440 },
+            PrimaryButtonText = "Delete",
+            PrimaryButtonAppearance = ControlAppearance.Danger,
+            CloseButtonText = "Cancel",
+        });
+        return await dialog.ShowAsync() == ContentDialogResult.Primary;
+    }
 }

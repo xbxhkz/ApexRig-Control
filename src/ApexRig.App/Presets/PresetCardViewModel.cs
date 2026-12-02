@@ -24,13 +24,13 @@ public sealed partial class PresetCardViewModel : ObservableObject
     private readonly Func<PresetCardViewModel, Task> _apply;
 
     public PresetCardViewModel(PresetDefinition preset, Func<PresetCardViewModel, Task> apply,
-        Func<PresetCardViewModel, Task>? export = null, Action<PresetCardViewModel>? delete = null)
+        Func<PresetCardViewModel, Task>? export = null, Func<PresetCardViewModel, Task>? delete = null)
     {
         Preset = preset;
         _apply = apply;
         ApplyCommand = new AsyncRelayCommand(() => _apply(this), () => !IsFullyApplied && Progress.Total > Progress.NotApplicable);
         ExportCommand = new AsyncRelayCommand(() => export?.Invoke(this) ?? Task.CompletedTask);
-        DeleteCommand = new RelayCommand(() => delete?.Invoke(this));
+        DeleteCommand = new AsyncRelayCommand(() => delete?.Invoke(this) ?? Task.CompletedTask);
         Progress = new PresetProgress(0, 0, 0, Tier.Safe, RestartKind.None);
     }
 
@@ -39,7 +39,7 @@ public sealed partial class PresetCardViewModel : ObservableObject
 
     public IAsyncRelayCommand ApplyCommand { get; }
     public IAsyncRelayCommand ExportCommand { get; }
-    public IRelayCommand DeleteCommand { get; }
+    public IAsyncRelayCommand DeleteCommand { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsFullyApplied), nameof(ProgressText), nameof(ProgressFraction), nameof(TierText),

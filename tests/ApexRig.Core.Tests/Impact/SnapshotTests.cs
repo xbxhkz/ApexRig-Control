@@ -105,6 +105,30 @@ public sealed class SnapshotStoreTests : IDisposable
         again.Snapshots.Single().Label.ShouldBe("Fresh");
     }
 
+    private const string Good = """{"Id":"11111111-1111-1111-1111-111111111111","Label":"Good","At":"2026-12-01T20:00:00+00:00","AppliedTweakIds":[],"Metrics":[{"Id":"ProcessCount","Value":5,"StdDev":0,"UnavailableReason":null}]}""";
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("""{"Id":"22222222-2222-2222-2222-222222222222","Label":"x","At":"2026-12-01T20:00:00+00:00","AppliedTweakIds":[],"Metrics":null}""")]
+    [InlineData("""{"Id":"33333333-3333-3333-3333-333333333333","Label":"x","At":"2026-12-01T20:00:00+00:00","AppliedTweakIds":[],"Metrics":[{"Id":"ProcessCount","Value":1,"StdDev":0},{"Id":"ProcessCount","Value":2,"StdDev":0}]}""")]
+    [InlineData("""{"Id":"44444444-4444-4444-4444-444444444444","Label":"x","At":"2026-12-01T20:00:00+00:00","AppliedTweakIds":[],"Metrics":[{"Id":"NotAMetric","Value":1,"StdDev":0}]}""")]
+    public void Semantically_bad_entry_is_skipped_and_flagged_good_ones_kept(string bad)
+    {
+        File.WriteAllText(File_, $"[{Good},{bad}]");
+        var load = new SnapshotStore(File_).Load();
+        load.WasCorrupt.ShouldBeTrue();
+        load.Snapshots.Select(s => s.Label).ShouldBe(["Good"]);
+    }
+
+    [Fact]
+    public void Unreadable_file_is_kept_aside_as_bad_before_rewriting()
+    {
+        File.WriteAllText(File_, "[{ not json");
+        new SnapshotStore(File_).Add(Snap("Fresh"));
+        File.Exists(File_ + ".bad").ShouldBeTrue();
+        File.ReadAllText(File_ + ".bad").ShouldBe("[{ not json");
+    }
+
     [Fact]
     public void Missing_file_is_empty_not_corrupt() => new SnapshotStore(File_).Load().ShouldBe(new SnapshotLoad([], false), new LoadComparer());
 

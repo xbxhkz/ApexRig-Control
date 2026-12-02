@@ -15,6 +15,12 @@ public sealed class ChangeSet
 
     public IReadOnlyDictionary<string, ChangeKind> Items => _items;
 
+    /// <summary>
+    /// When set, Revert restores only what this batch recorded (History "Revert" on one batch), instead of
+    /// every recorded change for the tweak (Revert all / toggling off).
+    /// </summary>
+    public Guid? RevertBatchId { get; set; }
+
     public void Set(string tweakId, ChangeKind kind)
     {
         _items[tweakId] = kind;

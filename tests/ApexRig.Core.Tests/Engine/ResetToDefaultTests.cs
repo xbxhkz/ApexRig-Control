@@ -105,4 +105,25 @@ public class ResetToDefaultTests
         plan.Restart.ShouldBe(RestartKind.Reboot);
         plan.Breaks.ShouldBeEmpty();
     }
+
+    // Final review #1: undoing a reset batch must restore what the reset replaced, not the pre-ApexRig original.
+    [Fact]
+    public void Reverting_a_reset_batch_restores_the_value_the_reset_replaced()
+    {
+        var original = new RegistryValue(RegKind.DWord, 9u);
+        var c = TweakBuilder.Catalog(Safe("a.a"));                         // applied value DWord 1, default absent
+        _reg.Seed(RegHive.Machine, P, "a.a", original);
+        Exec().Execute(Plan(c, ("a.a", ChangeKind.Apply)), RestorePointChoice.Default);
+        var applied = _reg.Read(RegHive.Machine, P, "a.a");
+        var reset = Exec().Execute(Plan(c, ("a.a", ChangeKind.ResetToDefault)), RestorePointChoice.Default);
+        _reg.Read(RegHive.Machine, P, "a.a").ShouldBeNull();
+
+        var set = new RevertService(_journal).RevertBatch(reset.BatchId);
+        Exec().Execute(new BatchPlanner(c, Status(c)).Plan(set), RestorePointChoice.Default);
+        _reg.Read(RegHive.Machine, P, "a.a").ShouldBe(applied);
+
+        // Revert all still takes it all the way back to the original.
+        Exec().Execute(new BatchPlanner(c, Status(c)).Plan(new RevertService(_journal).RevertAll()), RestorePointChoice.Default);
+        _reg.Read(RegHive.Machine, P, "a.a").ShouldBe(original);
+    }
 }

@@ -7,11 +7,23 @@ using ApexRig.Windows.Native;
 namespace ApexRig.Windows.Metrics;
 
 /// <summary>Collects every Impact metric; each one that can't be read becomes "unavailable" with a reason.</summary>
-public sealed class SystemMetricCollector(KernelDpcIsrSampler dpcIsr, BootDurationReader boot, TimeProvider time) : IMetricCollector
+public sealed class SystemMetricCollector(IDpcIsrSampler dpcIsr, BootDurationReader boot, TimeProvider time) : IMetricCollector
 {
-    public async Task<IReadOnlyList<MetricValue>> CollectAsync(TimeSpan duration, IProgress<double>? progress, CancellationToken ct)
+    /// <summary>
+    /// Runs entirely on the thread pool: WMI, process enumeration and event-log reads can take seconds and must
+    /// never block the window that started the snapshot.
+    /// </summary>
+    public Task<IReadOnlyList<MetricValue>> CollectAsync(TimeSpan duration, IProgress<double>? progress, CancellationToken ct) =>
+        Task.Run(() => CollectCoreAsync(duration, progress, ct), ct);
+
+    private async Task<IReadOnlyList<MetricValue>> CollectCoreAsync(TimeSpan duration, IProgress<double>? progress, CancellationToken ct)
     {
-        var dpcTask = Task.Run(() => dpcIsr.Run(duration, ct), ct);
+        var dpcTask = Task.Run(() =>
+        {
+            try { return dpcIsr.Run(duration, ct); }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex) { return DpcIsrStats.Unavailable($"Driver routine timing failed ({ex.Message})."); }
+        }, ct);
 
         var memory = new List<double>();
         var start = time.GetTimestamp();
@@ -20,11 +32,11 @@ public sealed class SystemMetricCollector(KernelDpcIsrSampler dpcIsr, BootDurati
             ct.ThrowIfCancellationRequested();
             Try(() => memory.Add(CommittedMemoryMb()));
             progress?.Report(Math.Min(1, time.GetElapsedTime(start) / duration));
-            await Task.Delay(TimeSpan.FromSeconds(1), time, ct);
+            await Task.Delay(TimeSpan.FromSeconds(1), time, ct).ConfigureAwait(false);
         }
         progress?.Report(1);
 
-        var stats = await dpcTask;
+        var stats = await dpcTask.ConfigureAwait(false);
         var values = new List<MetricValue>
         {
             memory.Count > 0

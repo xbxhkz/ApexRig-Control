@@ -11,7 +11,9 @@ public sealed class RevertService(IJournal journal)
         var ids = all.Where(e => e.BatchId == batchId && e.Kind == JournalKind.Before && e.TweakId is not null)
             .Select(e => e.TweakId!).Distinct()
             .Where(id => JournalQueries.RevertibleBefores(all, id).Any(b => b.BatchId == batchId));
-        return Build(ids);
+        var set = Build(ids);
+        set.RevertBatchId = batchId;
+        return set;
     }
 
     public ChangeSet RevertAll() => Build(JournalQueries.TweaksWithRevertibleChanges(journal.ReadAll().Entries));

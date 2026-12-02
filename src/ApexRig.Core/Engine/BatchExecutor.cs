@@ -51,7 +51,7 @@ public sealed class BatchExecutor(
             {
                 ChangeKind.Apply => Apply(change.Tweak, Log),
                 ChangeKind.ResetToDefault => ResetToDefault(change.Tweak, Log),
-                _ => Revert(change.Tweak, batch, Log),
+                _ => Revert(change.Tweak, batch, plan.RevertBatchId, Log),
             });
 
         var succeeded = items.Any(i => i.Outcome is ItemOutcome.Applied or ItemOutcome.Reverted);
@@ -159,12 +159,12 @@ public sealed class BatchExecutor(
 
     public const string ResetDetail = "reset-to-default";
 
-    private ItemResult Revert(TweakDefinition t, Guid batch, LogFn log)
+    private ItemResult Revert(TweakDefinition t, Guid batch, Guid? onlyBatch, LogFn log)
     {
         try
         {
             var befores = JournalQueries.RevertibleBefores(journal.ReadAll().Entries, t.Id)
-                .Where(b => b.BatchId != batch).ToList();
+                .Where(b => b.BatchId != batch && (onlyBatch is null || b.BatchId == onlyBatch)).ToList();
 
             // Check every entry before touching anything, so a refused revert leaves the system and journal as they were.
             foreach (var b in befores)

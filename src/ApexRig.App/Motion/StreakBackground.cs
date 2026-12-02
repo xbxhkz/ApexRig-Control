@@ -15,6 +15,9 @@ namespace ApexRig.App.Motion;
 public sealed class StreakBackground : Grid
 {
     public const int Seed = 2026;
+
+    /// <summary>40–60 s drifts look identical at 20 fps; 60 fps would redraw the whole window 3× as often.</summary>
+    public const int DriftFrameRate = 20;
     private const int RibbonCount = 5;
     private const double RefWidth = 1600, RefHeight = 1000;
 
@@ -23,6 +26,11 @@ public sealed class StreakBackground : Grid
 
     private readonly List<(FrameworkElement Host, TranslateTransform Move, RotateTransform Turn)> _layers = [];
     private Storyboard? _drift;
+    private bool _active = true;
+    private Window? _window;
+
+    /// <summary>The running drift storyboard (null when still). Exposed for tests.</summary>
+    internal Storyboard? Drift => _drift;
 
     public StreakBackground()
     {
@@ -34,12 +42,25 @@ public sealed class StreakBackground : Grid
 
         Loaded += (_, _) =>
         {
-            UpdateDrift();
+            _window = Window.GetWindow(this);
+            if (_window is not null)
+            {
+                _window.Activated += OnWindowStateChanged;
+                _window.Deactivated += OnWindowStateChanged;
+                _window.StateChanged += OnWindowStateChanged;
+            }
             if (Motion.Policy is { } p) p.Changed += OnPolicyChanged;
+            UpdateDrift();
         };
         Unloaded += (_, _) =>
         {
             if (Motion.Policy is { } p) p.Changed -= OnPolicyChanged;
+            if (_window is not null)
+            {
+                _window.Activated -= OnWindowStateChanged;
+                _window.Deactivated -= OnWindowStateChanged;
+                _window.StateChanged -= OnWindowStateChanged;
+            }
             _drift?.Stop(this);
         };
     }
@@ -66,6 +87,17 @@ public sealed class StreakBackground : Grid
         return ribbons;
     }
 
+    /// <summary>Drift only while the window is visible and focused; minimized or background windows stay still.</summary>
+    public void SetActive(bool active)
+    {
+        if (_active == active && (_drift is not null) == (active && Motion.Enabled)) return;
+        _active = active;
+        UpdateDrift();
+    }
+
+    private void OnWindowStateChanged(object? sender, EventArgs e) =>
+        SetActive(_window is { IsActive: true, WindowState: not WindowState.Minimized });
+
     private FrameworkElement BuildLayer(IEnumerable<Ribbon> ribbons)
     {
         var group = new DrawingGroup();
@@ -88,18 +120,24 @@ public sealed class StreakBackground : Grid
 
         var move = new TranslateTransform();
         var turn = new RotateTransform(0, 0.5, 0.5);
+        // The blur lives on the child so the cache on the host definitely includes it: the blurred layer is
+        // rendered once and only the host's transform changes while drifting.
         var image = new Image
         {
             Source = new DrawingImage(group),
             Stretch = Stretch.Fill,
-            Margin = new Thickness(-80),
             Effect = new BlurEffect { Radius = 80, RenderingBias = RenderingBias.Performance },
+        };
+        var host = new Border
+        {
+            Child = image,
+            Margin = new Thickness(-80),
             CacheMode = new BitmapCache { RenderAtScale = 0.5 },
             RenderTransformOrigin = new Point(0.5, 0.5),
             RenderTransform = new TransformGroup { Children = [turn, move] },
         };
-        _layers.Add((image, move, turn));
-        return image;
+        _layers.Add((host, move, turn));
+        return host;
     }
 
     private void OnPolicyChanged(object? sender, EventArgs e) => Dispatcher.Invoke(UpdateDrift);
@@ -109,9 +147,10 @@ public sealed class StreakBackground : Grid
         _drift?.Stop(this);
         _drift = null;
         foreach (var (_, move, turn) in _layers) { move.X = 0; turn.Angle = 0; }
-        if (!Motion.Enabled) return;
+        if (!Motion.Enabled || !_active) return;
 
         _drift = new Storyboard();
+        Timeline.SetDesiredFrameRate(_drift, DriftFrameRate);
         var ease = new SineEase { EasingMode = EasingMode.EaseInOut };
         for (var i = 0; i < _layers.Count; i++)
         {

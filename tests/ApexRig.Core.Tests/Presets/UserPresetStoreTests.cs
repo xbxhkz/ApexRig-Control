@@ -113,4 +113,11 @@ public sealed class UserPresetStoreTests : IDisposable
         all.Presets.Count.ShouldBe(1);
         all.SkippedFiles.ShouldBe(["user.bad-000000.json"]);
     }
+
+    [Fact]
+    public void Import_rejects_overlong_name_or_description()
+    {
+        Store().Import("{\"name\":\"" + new string('n', UserPresetStore.MaxNameLength + 1) + "\",\"tweaks\":[\"a.a\"]}", Cat).Error!.ShouldContain("name");
+        Store().Import("{\"name\":\"ok\",\"description\":\"" + new string('d', UserPresetStore.MaxDescriptionLength + 1) + "\",\"tweaks\":[\"a.a\"]}", Cat).Error!.ShouldContain("description");
+    }
 }

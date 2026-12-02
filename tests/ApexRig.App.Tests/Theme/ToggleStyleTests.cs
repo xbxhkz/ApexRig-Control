@@ -5,6 +5,7 @@ using Wpf.Ui.Controls;
 
 namespace ApexRig.App.Tests.Theme;
 
+[Collection(ApexRig.App.Tests.Motion.MotionCollection.Name)]
 public class ToggleStyleTests
 {
     private static ResourceDictionary ThemeResources()

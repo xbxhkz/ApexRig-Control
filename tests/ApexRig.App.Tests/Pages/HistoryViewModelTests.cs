@@ -139,4 +139,17 @@ public sealed class HistoryViewModelTests : IDisposable
         _stagedAtRun!.Keys.ShouldBe(["a.a"]);
         _w.Set.Items.ShouldBe(new Dictionary<string, ChangeKind> { ["p.p"] = ChangeKind.Apply });
     }
+
+    [Fact]
+    public void Reset_batch_is_labelled_Reset()
+    {
+        var vm = Vm(Safe("a.a"));
+        _w.MarkApplied("a.a");
+        _w.State.Refresh();
+        var set = new ChangeSet();
+        set.Set("a.a", ChangeKind.ResetToDefault);
+        _w.Executor().Execute(_w.State.CreatePlanner().Plan(set), RestorePointChoice.Default);
+        _w.State.Refresh();
+        vm.Batches.Single().Kind.ShouldBe("Reset");
+    }
 }

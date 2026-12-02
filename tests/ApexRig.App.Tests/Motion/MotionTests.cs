@@ -54,6 +54,56 @@ public class StreakBackgroundTests
     }
 }
 
+[Collection(MotionCollection.Name)]
+public sealed class StreakDriftTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("apexrig-drift").FullName;
+    public void Dispose() { MotionHelper.Policy = null; Directory.Delete(_dir, true); }
+
+    private void MotionOn()
+    {
+        var s = new SettingsStore(Path.Combine(_dir, "s.json"));
+        s.Update(x => x with { Animations = AnimationMode.On });
+        MotionHelper.Policy = new MotionPolicy(s, () => true);
+    }
+
+    // Final review #7: the background must not redraw the window at 60 fps forever.
+    [Fact]
+    public void Drift_runs_at_reduced_frame_rate() => Sta.Run(() =>
+    {
+        MotionOn();
+        var bg = new StreakBackground();
+        bg.SetActive(true);
+        bg.Drift.ShouldNotBeNull();
+        System.Windows.Media.Animation.Timeline.GetDesiredFrameRate(bg.Drift!).ShouldBe(StreakBackground.DriftFrameRate);
+        StreakBackground.DriftFrameRate.ShouldBeLessThanOrEqualTo(20);
+    });
+
+    [Fact]
+    public void Inactive_window_stops_drift() => Sta.Run(() =>
+    {
+        MotionOn();
+        var bg = new StreakBackground();
+        bg.SetActive(true);
+        bg.SetActive(false);
+        bg.Drift.ShouldBeNull();
+    });
+
+    [Fact]
+    public void Blur_sits_inside_the_cached_element() => Sta.Run(() =>
+    {
+        var bg = new StreakBackground();
+        foreach (var host in bg.Children.OfType<Border>())
+        {
+            host.CacheMode.ShouldBeOfType<BitmapCache>();
+            host.Effect.ShouldBeNull();
+            ((FrameworkElement)host.Child).Effect.ShouldBeOfType<System.Windows.Media.Effects.BlurEffect>();
+        }
+        bg.Children.OfType<Border>().Count().ShouldBe(2);
+    });
+}
+
+[Collection(MotionCollection.Name)]
 public sealed class MotionTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("apexrig-mo").FullName;

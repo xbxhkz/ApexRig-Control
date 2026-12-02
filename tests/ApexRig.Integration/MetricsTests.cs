@@ -71,3 +71,43 @@ public class MetricsTests
         if (!Gate.IsAdmin) values.Single(v => v.Id == MetricId.DpcAvgUs).UnavailableReason.ShouldNotBeNull();
     }
 }
+
+/// <summary>Final review #3/#4: collection runs off the caller's (UI) context and survives sampler failures.</summary>
+public class MetricsRobustnessTests
+{
+    private sealed class CountingContext : SynchronizationContext
+    {
+        public int Posts;
+        public override void Post(SendOrPostCallback d, object? state) { Interlocked.Increment(ref Posts); ThreadPool.QueueUserWorkItem(_ => d(state)); }
+        public override void Send(SendOrPostCallback d, object? state) { Interlocked.Increment(ref Posts); d(state); }
+    }
+
+    private sealed class ThrowingSampler(Exception ex) : IDpcIsrSampler
+    {
+        public DpcIsrStats Run(TimeSpan duration, CancellationToken ct) => throw ex;
+    }
+
+    [Fact]
+    public async Task Collector_never_posts_back_to_the_callers_context()
+    {
+        Gate.Vm();
+        var ctx = new CountingContext();
+        var previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(ctx);
+        Task<IReadOnlyList<MetricValue>> t;
+        try { t = new SystemMetricCollector(new KernelDpcIsrSampler(), new BootDurationReader(), TimeProvider.System).CollectAsync(TimeSpan.FromSeconds(2), null, CancellationToken.None); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+        await t.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        ctx.Posts.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task Unexpected_sampler_exception_becomes_unavailable_rows()
+    {
+        Gate.Vm();
+        var values = await new SystemMetricCollector(new ThrowingSampler(new FileNotFoundException("boom")), new BootDurationReader(), TimeProvider.System)
+            .CollectAsync(TimeSpan.FromSeconds(1), null, TestContext.Current.CancellationToken);
+        values.Single(v => v.Id == MetricId.DpcAvgUs).UnavailableReason!.ShouldContain("boom");
+        values.Single(v => v.Id == MetricId.CommittedMemoryMb).Value.ShouldNotBeNull();
+    }
+}

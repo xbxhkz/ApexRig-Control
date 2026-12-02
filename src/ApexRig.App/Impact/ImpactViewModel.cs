@@ -82,6 +82,7 @@ public sealed partial class ImpactViewModel : ObservableObject
     {
         if (IsSampling) return;
         _cts = new CancellationTokenSource();
+        Warning = null;
         IsSampling = true;
         Progress = 0;
         try
@@ -95,6 +96,10 @@ public sealed partial class ImpactViewModel : ObservableObject
             NewLabel = DefaultLabel();
         }
         catch (OperationCanceledException) { /* cancelled: nothing saved */ }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Warning = $"The snapshot couldn't be completed, so nothing was saved: {ex.Message}";
+        }
         finally
         {
             IsSampling = false;

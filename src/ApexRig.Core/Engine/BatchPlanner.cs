@@ -19,6 +19,9 @@ public sealed record BatchPlan(
 
     /// <summary>Reverts that can't be planned (their tweak is no longer in the catalog). Shown, not blocking.</summary>
     public IReadOnlyList<PlanProblem> Skipped { get; init; } = [];
+
+    /// <summary>Copied from <see cref="ChangeSet.RevertBatchId"/>: reverts restore only this batch's records.</summary>
+    public Guid? RevertBatchId { get; init; }
 }
 
 public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<string, TweakStatus> status)
@@ -114,6 +117,7 @@ public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<strin
             applying.SelectMany(t => (status.TryGetValue(t.Id, out var s) ? s.ActiveWarnings : []).Select(w => (t.Title, w))).ToList())
         {
             Skipped = skipped,
+            RevertBatchId = set.RevertBatchId,
         };
     }
 

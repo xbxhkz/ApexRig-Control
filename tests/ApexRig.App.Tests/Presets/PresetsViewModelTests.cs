@@ -18,6 +18,9 @@ public sealed class FakeFiles : IFileDialogs
     public Task<string?> OpenJson() => Task.FromResult(OpenResult);
     public Task<bool> SaveJson(string suggestedName, string content) { Saved = (suggestedName, content); return Task.FromResult(true); }
     public Task<string?> PromptText(string title, string label) => Task.FromResult(PromptResult);
+    public bool ConfirmResult { get; set; } = true;
+    public int Confirms { get; private set; }
+    public Task<bool> Confirm(string title, string message) { Confirms++; return Task.FromResult(ConfirmResult); }
 }
 
 public sealed class PresetsViewModelTests : IDisposable
@@ -137,7 +140,8 @@ public sealed class PresetsViewModelTests : IDisposable
         _w.State.Refresh();
         var vm = Vm();
         await vm.SaveCurrentCommand.ExecuteAsync(null);
-        vm.Mine.Single().DeleteCommand.Execute(null);
+        await vm.Mine.Single().DeleteCommand.ExecuteAsync(null);
+        _files.Confirms.ShouldBe(1);
         vm.Mine.ShouldBeEmpty();
     }
 
@@ -158,5 +162,36 @@ public sealed class PresetsViewModelTests : IDisposable
         var vm = Vm();
         await Card(vm, "preset.gaming").ApplyCommand.ExecuteAsync(null);
         Card(vm, "preset.gaming").IsFullyApplied.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Import_of_huge_file_is_refused_before_reading()
+    {
+        var path = Path.Combine(_presetDir, "..", Guid.NewGuid() + ".json");
+        var vm = Vm();
+        // Held open exclusively: if the import tried to read the content it would fail with a read error,
+        // so a "1 MB" warning proves the size was checked before reading.
+        using (var f = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
+        {
+            f.SetLength(2 * 1024 * 1024);
+            _files.OpenResult = path;
+            await vm.ImportCommand.ExecuteAsync(null);
+        }
+        vm.Warning!.ShouldContain("1 MB");
+        vm.Mine.ShouldBeEmpty();
+        File.Delete(path);
+    }
+
+    [Fact]
+    public async Task Delete_declined_keeps_the_preset()
+    {
+        _w.MarkApplied("a.a");
+        _w.State.Refresh();
+        var vm = Vm();
+        await vm.SaveCurrentCommand.ExecuteAsync(null);
+        _files.ConfirmResult = false;
+        await vm.Mine.Single().DeleteCommand.ExecuteAsync(null);
+        vm.Mine.Count.ShouldBe(1);
+        new UserPresetStore(_presetDir).LoadAll().Presets.Count.ShouldBe(1);
     }
 }

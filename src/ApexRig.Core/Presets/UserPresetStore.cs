@@ -18,6 +18,8 @@ public sealed record UserPresetLoad(IReadOnlyList<PresetDefinition> Presets, IRe
 public sealed partial class UserPresetStore(string directory)
 {
     public const int MaxImportChars = 1_048_576;
+    public const int MaxNameLength = 80;
+    public const int MaxDescriptionLength = 500;
     private static readonly HashSet<string> Allowed = ["name", "description", "tweaks"];
     private static readonly JsonSerializerOptions Pretty = new() { WriteIndented = true };
 
@@ -94,6 +96,8 @@ public sealed partial class UserPresetStore(string directory)
                 ? d.ValueKind == JsonValueKind.String ? d.GetString()! : null
                 : "";
             if (description is null) return (null, null, null, "The description must be text.");
+            if (n.GetString()!.Trim().Length > MaxNameLength) return (null, null, null, $"The preset name is longer than {MaxNameLength} characters.");
+            if (description.Trim().Length > MaxDescriptionLength) return (null, null, null, $"The description is longer than {MaxDescriptionLength} characters.");
             if (!doc.RootElement.TryGetProperty("tweaks", out var t) || t.ValueKind != JsonValueKind.Array)
                 return (null, null, null, "The preset needs a list of tweak ids.");
             var tweaks = new List<string>();

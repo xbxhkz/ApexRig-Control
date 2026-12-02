@@ -10,12 +10,18 @@ public sealed record DpcIsrStats(
     public static DpcIsrStats Unavailable(string reason) => new([], [], [], [], reason);
 }
 
+public interface IDpcIsrSampler
+{
+    /// <summary>Never throws for measurement problems; returns <see cref="DpcIsrStats.Unavailable"/> with a reason.</summary>
+    DpcIsrStats Run(TimeSpan duration, CancellationToken ct);
+}
+
 /// <summary>
 /// Samples how long DPC and ISR routines run, via a kernel ETW session (TraceEvent). Uses its own private
 /// kernel session name so it can coexist with tools like LatencyMon on Windows 8+; if the session still can't
 /// start, it reports why instead of throwing (Phase 2 spec §8.2, Review Focus 3).
 /// </summary>
-public sealed class KernelDpcIsrSampler
+public sealed class KernelDpcIsrSampler : IDpcIsrSampler
 {
     public const string SessionName = "ApexRig-DpcIsr";
 
@@ -43,11 +49,16 @@ public sealed class KernelDpcIsrSampler
             ct.WaitHandle.WaitOne(duration);
             session.Stop();
             pump.Wait(TimeSpan.FromSeconds(5));
+            if (session.EventsLost > 0)
+                return DpcIsrStats.Unavailable($"Windows dropped {session.EventsLost} trace events, so the timings would be incomplete.");
         }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Runtime.InteropServices.COMException
-                                       or InvalidOperationException or ArgumentException)
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
         {
-            return DpcIsrStats.Unavailable($"Kernel event tracing is in use by another tool or blocked ({ex.Message}).");
+            // Any failure here (session in use, blocked, a faulted event pump) must cost only these rows,
+            // never the whole snapshot (Phase 2 spec §8.2, Review Focus 3).
+            var inner = ex is AggregateException ae ? ae.Flatten().InnerException ?? ex : ex;
+            return DpcIsrStats.Unavailable($"Kernel event tracing is in use by another tool or blocked ({inner.Message}).");
         }
         finally
         {
