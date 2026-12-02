@@ -11,3 +11,34 @@ confirmation and a restore point.
 > with each release.
 
 Requires Windows 11 24H2 or later (x64). Runs as administrator.
+
+## Download
+
+Get the latest version from the [Releases page](https://github.com/xbxhkz/ApexRig-Control/releases). Each release has:
+
+| File | What it is |
+|---|---|
+| `ApexRig-Control-<version>-setup-x64.exe` | Installer. Installs to Program Files with a Start menu entry; your change history lives in `%ProgramData%\ApexRig-Control`. |
+| `ApexRig-Control-<version>-portable-x64.zip` | Portable. Unzip anywhere and run `ApexRig-Control.exe`; everything is stored in an `ApexRig-Data` folder next to it. |
+| `SHA256SUMS.txt` | Checksums for both files. |
+
+Check a download before running it (PowerShell, in the download folder):
+
+```powershell
+(Get-FileHash .\ApexRig-Control-0.4.0-setup-x64.exe -Algorithm SHA256).Hash.ToLower()
+# compare with the matching line in SHA256SUMS.txt
+```
+
+**Uninstalling doesn't undo your tweaks.** Open ApexRig-Control and use History & Restore → Revert all first.
+
+## Building a release
+
+Releases are built by GitHub Actions when a `vX.Y.Z` tag is pushed (`.github/workflows/release.yml`), and published
+as a draft for review. The same script works locally (needs the .NET 10 SDK and Inno Setup 6):
+
+```powershell
+pwsh -NoProfile -File tools/Build-Release.ps1 -Version 0.4.0 -OutDir artifacts
+```
+
+It runs the unit tests, publishes the single-file exe, starts it with `--selftest` from a portable staging folder
+(nothing outside that folder is touched), then builds the portable zip, the installer and `SHA256SUMS.txt`.
