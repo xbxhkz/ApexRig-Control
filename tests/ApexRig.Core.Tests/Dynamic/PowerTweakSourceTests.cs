@@ -49,15 +49,17 @@ public class PowerTweakSourceTests
 
         var a = (PowerSettingAction)_source.Generate().ShouldHaveSingleItem().Actions[0];
         (a.Ac, a.Dc).ShouldBe((50u, 50u));
-        (a.DefaultAc, a.DefaultDc).ShouldBe((1u, 1u), "the baseline from the first request is kept");
+        (a.DefaultAc, a.DefaultDc).ShouldBe((1u, 1u), "the baseline is the plan value when re-requested");
     }
 
     [Fact]
-    public void Request_matching_the_baseline_forgets_the_request()
+    public void Request_back_to_current_value_after_an_earlier_request_keeps_a_tweak()
     {
         _source.Request(B, "cpu-min-state", 100, 5);
         _source.Request(B, "cpu-min-state", 1, 1);
-        _source.Generate().ShouldBeEmpty();
+        // Review I3: once requested, a request is kept (it may already be applied); it now targets the current value.
+        var a = (PowerSettingAction)_source.Generate().ShouldHaveSingleItem().Actions[0];
+        (a.Ac, a.Dc).ShouldBe((1u, 1u));
     }
 
     [Fact]

@@ -10,6 +10,8 @@ public static class WindowsDefaults
     {
         var ids = c.Tweaks
             .Where(t => !(status.TryGetValue(t.Id, out var s) && s.State == TweakState.NotApplicable))
+            // Power plan values have no single Windows default (each plan has its own), so a reset never rewrites them.
+            .Where(t => !t.Actions.Any(a => a is PowerSettingAction))
             .Where(t => t.Actions.Any(a => SafeIsAtDefault(h, a) == false))
             .Select(t => KeyValuePair.Create(t.Id, ChangeKind.ResetToDefault));
         var set = new ChangeSet();

@@ -185,11 +185,15 @@ public sealed class BatchExecutor(
 
             if (befores.Count > 0)
             {
+                var restored = 0;
                 foreach (var b in befores)
                 {
-                    handler.Restore(b.Snapshot!);
+                    try { handler.Restore(b.Snapshot!); }
+                    catch (TargetMissingException) { continue; }   // e.g. the power plan was deleted: nothing to restore
                     log(JournalKind.Reverted, t.Id, b.Target, b.ActionIndex, detail: b.BatchId.ToString());
+                    restored++;
                 }
+                if (restored == 0) return new ItemResult(t.Id, ItemOutcome.SkippedTargetMissing, null);
             }
             else
             {

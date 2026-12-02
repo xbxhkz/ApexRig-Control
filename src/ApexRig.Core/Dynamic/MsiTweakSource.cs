@@ -13,7 +13,7 @@ public enum InterruptPriority : uint { Undefined = 0, Low = 1, Normal = 2, High 
 /// Turns the MSI mode and interrupt priority changes the user asked for on the Interrupts page into ordinary
 /// registry tweaks under the device's Enum key. Only present devices with a validated instance id get tweaks.
 /// </summary>
-public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyList<MsiClassRef> reference) : IDynamicTweakSource
+public sealed partial class MsiTweakSource : IDynamicTweakSource
 {
     public const string Category = "Interrupts (MSI)";
     private const string EnumRoot = @"SYSTEM\CurrentControlSet\Enum\";
@@ -27,8 +27,29 @@ public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyLi
     private readonly Dictionary<string, MsiMode> _modes = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, InterruptPriority> _priorities = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _gate = new();
+    private readonly IDeviceInventory _devices;
+    private readonly IReadOnlyList<MsiClassRef> _reference;
+    private readonly DynamicRequestFile? _store;
 
-    public IReadOnlyList<MsiClassRef> Reference => reference;
+    /// <summary>On-disk form of the requests for one device.</summary>
+    public sealed record PersistedRequest(string InstanceId, MsiMode? Mode, InterruptPriority? Priority);
+
+    /// <param name="store">Where requests persist across restarts; null keeps them in memory only (tests).</param>
+    public MsiTweakSource(IDeviceInventory devices, IReadOnlyList<MsiClassRef> reference, DynamicRequestFile? store = null)
+    {
+        _devices = devices;
+        _reference = reference;
+        _store = store;
+        foreach (var e in store?.Load<PersistedRequest>() ?? [])
+        {
+            // The file is untrusted input to an elevated process: ids must pass the same check as live requests.
+            if (e.InstanceId is null || !IsSafeInstanceId(e.InstanceId)) continue;
+            if (e.Mode is { } m && Enum.IsDefined(m)) _modes[e.InstanceId] = m;
+            if (e.Priority is { } p && Enum.IsDefined(p)) _priorities[e.InstanceId] = p;
+        }
+    }
+
+    public IReadOnlyList<MsiClassRef> Reference => _reference;
 
     /// <summary>Instance ids become registry path segments, so only a conservative character set is accepted.</summary>
     public static bool IsSafeInstanceId(string id) => SafeId().IsMatch(id) && !id.Contains("..", StringComparison.Ordinal);
@@ -53,7 +74,11 @@ public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyLi
     public void RequestMode(string instanceId, MsiMode mode)
     {
         Check(instanceId);
-        lock (_gate) _modes[instanceId] = mode;
+        lock (_gate)
+        {
+            _modes[instanceId] = mode;
+            Persist();
+        }
     }
 
     /// <exception cref="ArgumentException">the instance id is not safe to use in a registry path.</exception>
@@ -61,7 +86,11 @@ public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyLi
     {
         Check(instanceId);
         if (!Enum.IsDefined(priority)) throw new ArgumentOutOfRangeException(nameof(priority));
-        lock (_gate) _priorities[instanceId] = priority;
+        lock (_gate)
+        {
+            _priorities[instanceId] = priority;
+            Persist();
+        }
     }
 
     public IReadOnlyList<TweakDefinition> Generate()
@@ -76,10 +105,10 @@ public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyLi
         }
 
         var result = new List<TweakDefinition>();
-        foreach (var d in devices.PresentPciDevices())
+        foreach (var d in _devices.PresentPciDevices())
         {
             if (!IsSafeInstanceId(d.InstanceId)) continue;
-            var cls = MsiReference.Classify(d, reference);
+            var cls = MsiReference.Classify(d, _reference);
             if (modes.TryGetValue(d.InstanceId, out var mode)) result.Add(BuildMode(d, cls, mode));
             if (priorities.TryGetValue(d.InstanceId, out var prio)) result.Add(BuildPriority(d, cls, prio));
         }
@@ -118,6 +147,11 @@ public sealed partial class MsiTweakSource(IDeviceInventory devices, IReadOnlyLi
         Breaks: breaks, DependsOn: [], ConflictsWith: [], Affects: [d.InstanceId],
         AppliesTo: new AppliesTo(AppliesTo.DefaultMinBuild, null, null, []), Recovery: cls.Recovery,
         Warnings: [], Actions: [action]);
+
+    private void Persist() =>
+        _store?.Save(_modes.Keys.Union(_priorities.Keys, StringComparer.OrdinalIgnoreCase)
+            .Select(id => new PersistedRequest(id, _modes.TryGetValue(id, out var m) ? m : null,
+                _priorities.TryGetValue(id, out var p) ? p : null)));
 
     private static void Check(string instanceId)
     {

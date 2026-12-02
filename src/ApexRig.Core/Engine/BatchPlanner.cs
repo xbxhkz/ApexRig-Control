@@ -26,6 +26,19 @@ public sealed record BatchPlan(
 
 public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<string, TweakStatus> status)
 {
+    /// <summary>Why a revert can't be planned, and what the user can do about it.</summary>
+    public static string SkipMessage(string id)
+    {
+        if (id.StartsWith("msi.", StringComparison.Ordinal))
+            return "The device this changed is no longer present (or Windows isn't reporting it), so ApexRig can't undo it here. " +
+                   "Reconnect or re-enable the device and try again, or use the restore point created before the change.";
+        var parts = id.Split('.');
+        if (parts.Length == 3 && parts[0] == "power" && parts[1].Length == 8 && parts[1].All(Uri.IsHexDigit))
+            return "The power plan this changed no longer exists, so there is nothing left to undo. " +
+                   "If it was deleted by mistake, use the restore point created before the change.";
+        return $"'{id}' is no longer in this version's catalog, so it can't be undone automatically";
+    }
+
     public BatchPlan Plan(ChangeSet set)
     {
         var blocking = new List<PlanProblem>();
@@ -35,7 +48,7 @@ public sealed class BatchPlanner(TweakCatalog catalog, IReadOnlyDictionary<strin
         {
             if (catalog.Find(id) is { } t) known.Add((t, kind));
             else if (kind != ChangeKind.Apply)
-                skipped.Add(new(id, $"'{id}' is no longer in this version's catalog, so it can't be undone automatically"));
+                skipped.Add(new(id, SkipMessage(id)));
             else blocking.Add(new(id, $"'{id}' is not in the catalog"));
         }
 

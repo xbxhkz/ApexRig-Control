@@ -32,6 +32,46 @@ public sealed class CatalogStateTests : IDisposable
     }
 
     [Fact]
+    public async Task Stale_async_load_does_not_overwrite_a_newer_refresh()
+    {
+        // Review I1: a slow startup RefreshAsync must not publish a catalog older than a later sync Refresh.
+        var ids = new List<string>();
+        using var entered = new SemaphoreSlim(0);
+        using var release = new SemaphoreSlim(0);
+        var blockNext = false;
+        var w = World([new FakeSource(() =>
+        {
+            var snapshot = ids.ToList();
+            if (blockNext) { blockNext = false; entered.Release(); release.Wait(); }
+            return snapshot.Select(Dyn).ToList();
+        })], Safe("a.a"));
+
+        blockNext = true;
+        var slow = w.State.RefreshAsync();
+        (await entered.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).ShouldBeTrue();
+
+        ids.Add("power.381b4222.cpu-min-state");
+        w.State.Refresh();
+        w.State.Catalog.Find("power.381b4222.cpu-min-state").ShouldNotBeNull();
+
+        release.Release();
+        await slow;
+        w.State.Catalog.Find("power.381b4222.cpu-min-state").ShouldNotBeNull();
+    }
+
+    [Fact]
+    public void Failing_source_keeps_its_last_good_tweaks()
+    {
+        // Review I6: a transient failure must not make dynamic tweaks (and their Pending entries) vanish.
+        var fail = false;
+        var w = World([new FakeSource(() => fail ? throw new InvalidOperationException("SetupAPI") : [Dyn("msi.abc.mode")])], Safe("a.a"));
+        w.State.Catalog.Find("msi.abc.mode").ShouldNotBeNull();
+        fail = true;
+        w.State.Refresh();
+        w.State.Catalog.Find("msi.abc.mode").ShouldNotBeNull();
+    }
+
+    [Fact]
     public void Catalog_includes_dynamic_tweaks_after_refresh()
     {
         var w = World([new FakeSource(() => [Dyn("msi.abc.mode")])], Safe("a.a"));

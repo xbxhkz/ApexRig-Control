@@ -41,12 +41,15 @@ public static class Hosting
         s.AddSingleton<IServiceAccess, ServiceAccess>();
         s.AddSingleton<IScheduledTaskAccess, ScheduledTaskAccess>();
         s.AddSingleton<IPowerAccess, PowerAccess>();
+        // Requests persist in the data folder so History can still undo them after a restart (review C1).
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.PowerTweakSource(sp.GetRequiredService<IPowerAccess>(),
-            ApexRig.Core.Dynamic.PowerSettingsReference.LoadEmbedded()));
+            ApexRig.Core.Dynamic.PowerSettingsReference.LoadEmbedded(),
+            new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "power-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.PowerTweakSource>());
         s.AddSingleton<IDeviceInventory, DeviceInventory>();
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.MsiTweakSource(sp.GetRequiredService<IDeviceInventory>(),
-            ApexRig.Core.Dynamic.MsiReference.LoadEmbedded()));
+            ApexRig.Core.Dynamic.MsiReference.LoadEmbedded(),
+            new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "msi-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.MsiTweakSource>());
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();

@@ -205,7 +205,12 @@ public sealed partial class PowerViewModel : ObservableObject
     private void Stage(string id)
     {
         if (_state.Catalog.Find(id) is null) { _pending.Remove(id); return; }  // request matched the plan's value: nothing to do
-        if (_state.Status.TryGetValue(id, out var s) && s.State == TweakState.Applied) { _pending.Remove(id); return; }
+        if (_state.Status.TryGetValue(id, out var s) && s.State == TweakState.Applied)
+        {
+            Warning = "The plan already has that value, so nothing was staged.";
+            _pending.Remove(id);
+            return;
+        }
         _pending.Set(id, ChangeKind.Apply);
     }
 

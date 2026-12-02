@@ -7,18 +7,40 @@ namespace ApexRig.Core.Dynamic;
 /// Turns the power settings the user asked to change on the Power page into ordinary tweaks, so they go through
 /// the same preview, restore point, journal and revert path as everything else.
 /// </summary>
-public sealed class PowerTweakSource(IPowerAccess power, IReadOnlyList<PowerSettingRef> reference) : IDynamicTweakSource
+public sealed class PowerTweakSource : IDynamicTweakSource
 {
     public const string Category = "Power plan settings";
     public const string LaptopWarning = "You're on a laptop: this changes battery behaviour.";
 
     private sealed record Target(uint Ac, uint Dc, uint BaselineAc, uint BaselineDc);
 
-    private readonly Dictionary<string, PowerSettingRef> _refs = reference.ToDictionary(r => r.Key, StringComparer.Ordinal);
+    /// <summary>On-disk form of one request.</summary>
+    public sealed record PersistedRequest(Guid Scheme, string Key, uint Ac, uint Dc, uint BaseAc, uint BaseDc);
+
+    private readonly IPowerAccess _power;
+    private readonly IReadOnlyList<PowerSettingRef> _reference;
+    private readonly DynamicRequestFile? _store;
+    private readonly Dictionary<string, PowerSettingRef> _refs;
     private readonly Dictionary<(Guid Scheme, string Key), Target> _requests = [];
     private readonly Lock _gate = new();
 
-    public IReadOnlyList<PowerSettingRef> Reference => reference;
+    /// <param name="store">Where requests persist across restarts; null keeps them in memory only (tests).</param>
+    public PowerTweakSource(IPowerAccess power, IReadOnlyList<PowerSettingRef> reference, DynamicRequestFile? store = null)
+    {
+        _power = power;
+        _reference = reference;
+        _store = store;
+        _refs = reference.ToDictionary(r => r.Key, StringComparer.Ordinal);
+        foreach (var e in store?.Load<PersistedRequest>() ?? [])
+        {
+            // The file is untrusted input to an elevated process: re-validate every entry.
+            if (e.Key is null || !_refs.TryGetValue(e.Key, out var r)) continue;
+            if (!IsValid(r, e.Ac) || !IsValid(r, e.Dc) || !IsValid(r, e.BaseAc) || !IsValid(r, e.BaseDc)) continue;
+            _requests[(e.Scheme, e.Key)] = new Target(e.Ac, e.Dc, e.BaseAc, e.BaseDc);
+        }
+    }
+
+    public IReadOnlyList<PowerSettingRef> Reference => _reference;
 
     public static string IdFor(Guid scheme, string key) => $"power.{scheme.ToString("N")[..8]}.{key}";
 
@@ -31,36 +53,45 @@ public sealed class PowerTweakSource(IPowerAccess power, IReadOnlyList<PowerSett
         var r = _refs.GetValueOrDefault(key) ?? throw new ArgumentException($"unknown power setting '{key}'", nameof(key));
         CheckValue(r, ac, nameof(ac));
         CheckValue(r, dc, nameof(dc));
+        var (curAc, curDc) = _power.Read(scheme, r.Subgroup, r.Setting)
+            ?? throw new InvalidOperationException($"this plan has no '{r.Title}' setting");
         lock (_gate)
         {
-            // The baseline is the value before ApexRig first touched it; re-requests keep it.
-            var (baseAc, baseDc) = _requests.TryGetValue((scheme, key), out var prev)
-                ? (prev.BaselineAc, prev.BaselineDc)
-                : power.Read(scheme, r.Subgroup, r.Setting) ?? throw new InvalidOperationException($"this plan has no '{r.Title}' setting");
-            if (ac == baseAc && dc == baseDc) _requests.Remove((scheme, key));
-            else _requests[(scheme, key)] = new Target(ac, dc, baseAc, baseDc);
+            // Nothing to change and nothing ApexRig changed before: don't create a tweak.
+            if (ac == curAc && dc == curDc && !_requests.ContainsKey((scheme, key))) return;
+            // Once a request exists it is kept (it may already be applied and journaled; forgetting it would make that
+            // change impossible to revert). Setting a value back is a new change that writes the old value.
+            _requests[(scheme, key)] = new Target(ac, dc, curAc, curDc);
+            Persist();
         }
     }
 
     /// <summary>Requests ApexRig's suggested values for every setting that has one and that the plan has.</summary>
     public void RequestRecommended(Guid scheme)
     {
-        foreach (var r in reference)
+        foreach (var r in _reference)
         {
             if (r.ApexRecommendedAc is not { } ac || r.ApexRecommendedDc is not { } dc) continue;
-            if (power.Read(scheme, r.Subgroup, r.Setting) is null) continue;
+            if (_power.Read(scheme, r.Subgroup, r.Setting) is null) continue;
             Request(scheme, r.Key, ac, dc);
         }
     }
 
     public void Forget(Guid scheme, string key)
     {
-        lock (_gate) _requests.Remove((scheme, key));
+        lock (_gate)
+        {
+            if (_requests.Remove((scheme, key))) Persist();
+        }
     }
+
+    private void Persist() =>
+        _store?.Save(_requests.Select(kv => new PersistedRequest(kv.Key.Scheme, kv.Key.Key, kv.Value.Ac, kv.Value.Dc,
+            kv.Value.BaselineAc, kv.Value.BaselineDc)));
 
     public IReadOnlyList<TweakDefinition> Generate()
     {
-        var names = power.Schemes().ToDictionary(s => s.Id, s => s.Name);
+        var names = _power.Schemes().ToDictionary(s => s.Id, s => s.Name);
         List<KeyValuePair<(Guid Scheme, string Key), Target>> requests;
         lock (_gate) requests = _requests.ToList();
 
@@ -91,14 +122,15 @@ public sealed class PowerTweakSource(IPowerAccess power, IReadOnlyList<PowerSett
         _ => $"{v} s",
     };
 
+    private static bool IsValid(PowerSettingRef r, uint v) => r.Kind switch
+    {
+        PowerValueKind.Percent => v <= 100,
+        PowerValueKind.Choice => r.Choices.Any(c => c.Value == v),
+        _ => true,
+    };
+
     private static void CheckValue(PowerSettingRef r, uint v, string name)
     {
-        var ok = r.Kind switch
-        {
-            PowerValueKind.Percent => v <= 100,
-            PowerValueKind.Choice => r.Choices.Any(c => c.Value == v),
-            _ => true,
-        };
-        if (!ok) throw new ArgumentOutOfRangeException(name, v, $"{v} is not a valid value for '{r.Title}'");
+        if (!IsValid(r, v)) throw new ArgumentOutOfRangeException(name, v, $"{v} is not a valid value for '{r.Title}'");
     }
 }

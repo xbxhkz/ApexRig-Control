@@ -94,7 +94,11 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case RegistrySnapshot r: SetOrDelete(r.Hive, r.Path, r.Name, r.Original); break;
             case ServiceSnapshot sv: SetAndStartIfAutomatic(sv.ServiceName, sv.Original); break;
             case TaskSnapshot t: _tasks.SetEnabled(t.TaskPath, t.OriginalEnabled); break;
-            case PowerSnapshot p: _power.Write(p.Scheme, p.Subgroup, p.Setting, p.Ac, p.Dc); break;
+            case PowerSnapshot p:
+                // A deleted plan has nothing left to restore; report it as missing rather than failing every revert.
+                if (_power.Read(p.Scheme, p.Subgroup, p.Setting) is null) throw new TargetMissingException($"power plan {p.Scheme}");
+                _power.Write(p.Scheme, p.Subgroup, p.Setting, p.Ac, p.Dc);
+                break;
             default: throw new NotSupportedException($"unsupported snapshot {s.GetType().Name}");
         }
     }

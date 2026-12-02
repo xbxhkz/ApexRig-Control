@@ -184,6 +184,7 @@ public sealed class PowerViewModelTests : IDisposable
         row.TargetAc = 1;
         vm.StageEditCommand.Execute(row);
         _w.Set.Items.ShouldBeEmpty();
+        vm.Warning.ShouldNotBeNull();   // review I3: say why nothing was staged
     }
 
     [Fact]
