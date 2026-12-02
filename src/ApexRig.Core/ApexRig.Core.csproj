@@ -7,6 +7,7 @@
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\..\catalog\**\*.yaml" LogicalName="catalog/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\catalog\**\*.yaml" Exclude="..\..\catalog\presets.yaml" LogicalName="catalog/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\catalog\presets.yaml" LogicalName="presets/presets.yaml" Condition="Exists('..\..\catalog\presets.yaml')" />
   </ItemGroup>
 </Project>
