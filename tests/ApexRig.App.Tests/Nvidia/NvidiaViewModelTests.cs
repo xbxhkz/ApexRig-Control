@@ -14,7 +14,7 @@ public sealed class NvidiaViewModelTests : IDisposable
     private const string G = FakeNvidia.Global;
     private const uint Pstate = 0x1057EB71;     // curated, labels
     private const uint Frl = 0x10835002;        // curated
-    private const uint Hidden = 0x10835000;     // Profile Inspector only
+    private const uint Hidden = 0x000858F7;     // Profile Inspector only (Antialiasing Fix (DX9); 1 = Off)
     private const uint Mystery = 0x7EADBEEF;    // unknown
 
     private readonly FakeNvidia _nv = new();
@@ -52,10 +52,10 @@ public sealed class NvidiaViewModelTests : IDisposable
         var vm = Vm();
         vm.ExploreRows.Select(r => r.Id).ShouldBe([Pstate, Frl, Hidden], ignoreOrder: true);
         var hidden = Row(vm, Hidden);
-        hidden.Name.ShouldBe("Ultra Low Latency - Enabled");
+        hidden.Name.ShouldBe("Antialiasing Fix (DX9)");
         hidden.IsChanged.ShouldBeTrue();
         hidden.SetByApexRig.ShouldBeFalse();
-        hidden.CurrentText.ShouldBe("On");
+        hidden.CurrentText.ShouldBe("Off");
         Row(vm, Pstate).CurrentText.ShouldBe("Not set (driver default)");
         Row(vm, Pstate).IsChanged.ShouldBeFalse();
     }

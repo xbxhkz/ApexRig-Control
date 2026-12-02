@@ -11,7 +11,7 @@ public sealed class NvidiaTweakSourceTests : IDisposable
 {
     private const string G = FakeNvidia.Global;
     private const uint Pstate = 0x1057EB71;      // curated: Power management mode
-    private const uint Hidden = 0x10835000;      // name table only (Profile Inspector): Ultra Low Latency - Enabled
+    private const uint Hidden = 0x000858F7;      // name table only (Profile Inspector): Antialiasing Fix (DX9)
     private const uint Mystery = 0x7EADBEEF;     // nowhere
 
     private readonly string _dir = Directory.CreateTempSubdirectory("apexrig-nv").FullName;
@@ -187,7 +187,7 @@ public sealed class NvidiaTweakSourceTests : IDisposable
         var titles = s.Generate().ToDictionary(t => t.Actions[0] switch { NvidiaSettingAction a => a.SettingId, NvidiaUnsetAction u => u.SettingId, _ => 0u }, t => t.Title);
         titles[Pstate].ShouldBe("Base Profile: Power management mode → Optimal performance");
         titles[0x00ABCDEF].ShouldBe("Base Profile: Driver-named setting → 0x00000002");
-        titles[Hidden].ShouldBe("Base Profile: Ultra Low Latency - Enabled → On");
+        titles[Hidden].ShouldBe("Base Profile: Antialiasing Fix (DX9) → Off");
         titles[Mystery].ShouldBe("Base Profile: Unknown setting 0x7EADBEEF → 0x00000009");
     }
 }

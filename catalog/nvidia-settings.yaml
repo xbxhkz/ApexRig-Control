@@ -3,29 +3,32 @@
 # Evidence: measured = consistently measurable; reported = widely reported, varies by game; disputed = mixed results;
 # cosmetic = changes looks, not speed.
 
-- key: low-latency-mode
-  id: 0x0005F543
-  title: Low Latency Mode
+# NVIDIA Control Panel's "Low Latency Mode" is two driver settings: "On" = Maximum pre-rendered frames 1, and
+# "Ultra" = that plus Ultra Low Latency. (Its display-only "CPL State" setting, 0x0005F543, changes nothing.)
+- key: max-prerendered-frames
+  id: 0x007BA09E
+  title: Low Latency Mode (maximum pre-rendered frames)
   evidence: measured
   tier: safe
   description: >
-    How many frames the CPU may queue ahead of the GPU. "On" limits the queue to one frame; "Ultra" submits frames
-    just in time. This is the setting NVIDIA Control Panel shows as Low Latency Mode.
+    How many frames the CPU may prepare ahead of the GPU. 1 is what NVIDIA Control Panel calls Low Latency Mode "On".
   implications: >
     Lowers input lag when the GPU is the bottleneck (high GPU usage). It does nothing when the CPU is the bottleneck,
-    and games with NVIDIA Reflex ignore it (Reflex does the same job better). Ultra can cost a little average FPS.
+    and games with NVIDIA Reflex ignore it (Reflex does the same job better). Can make frame pacing slightly less
+    smooth when the CPU is busy.
   recommended: 0x00000001
 
-- key: max-prerendered-frames
-  id: 0x007BA09E
-  title: Maximum pre-rendered frames
+- key: ultra-low-latency
+  id: 0x10835000
+  title: Ultra Low Latency
   evidence: reported
   tier: advanced
   description: >
-    The older form of Low Latency Mode: the maximum number of frames the CPU prepares in advance. Most people should
-    use Low Latency Mode instead; this is here for older games and tools that expect it.
+    The driver's just-in-time frame submission ("Ultra" in NVIDIA Control Panel's Low Latency Mode). Use it together
+    with Low Latency Mode (maximum pre-rendered frames) set to 1.
   implications: >
-    1 lowers input lag in GPU-bound games but can make frame pacing less smooth when the CPU is busy.
+    Can shave a little more input lag than "On" in GPU-bound DirectX 11 games, sometimes at a small cost in average
+    FPS. No effect in games with Reflex, and little in DirectX 12 and Vulkan games, which manage their own queue.
 
 - key: power-management-mode
   id: 0x1057EB71

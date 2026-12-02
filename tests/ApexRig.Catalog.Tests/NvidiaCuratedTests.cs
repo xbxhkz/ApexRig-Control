@@ -45,6 +45,16 @@ public class NvidiaCuratedTests
     }
 
     [Fact]
+    public void Display_only_settings_are_not_curated()
+    {
+        // Review I6: 0x0005F543 only records what NVIDIA Control Panel shows; it changes nothing.
+        Curated.ShouldNotContain(c => c.Id == 0x0005F543);
+        var ull = Curated.Single(c => c.Key == "ultra-low-latency");
+        ull.Id.ShouldBe(0x10835000u);
+        Curated.Single(c => c.Key == "max-prerendered-frames").Recommended.ShouldBe(1u);
+    }
+
+    [Fact]
     public void Unknown_key_rejected_with_line() =>
         Should.Throw<CatalogLoadException>(() => NvidiaCurated.LoadFromYaml("c.yaml", """
             - key: x
