@@ -26,13 +26,18 @@ public sealed class TestWorld : IDisposable
     public SettingsStore Settings { get; }
     public CatalogState State { get; }
     public ActionDispatcher Handler { get; }
+    public FakePower Power { get; }
 
     public TestWorld(params TweakBuilder[] tweaks) : this([], tweaks) { }
 
     public TestWorld(IEnumerable<ApexRig.Core.Dynamic.IDynamicTweakSource> sources, params TweakBuilder[] tweaks)
+        : this(new FakePower(), sources, tweaks) { }
+
+    public TestWorld(FakePower power, IEnumerable<ApexRig.Core.Dynamic.IDynamicTweakSource> sources, params TweakBuilder[] tweaks)
     {
+        Power = power;
         Settings = new SettingsStore(Path.Combine(_dir, "settings.json"));
-        Handler = new ActionDispatcher(Reg, Svc, Tasks);
+        Handler = new ActionDispatcher(Reg, Svc, Tasks, Power);
         State = new CatalogState(TweakBuilder.Catalog(tweaks), () => new StateDetector(Handler, Windows, Conditions, User), Journal, sources);
         State.Refresh();
     }

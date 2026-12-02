@@ -14,6 +14,7 @@ public static class ShellNavigation
         new("Tweaks", typeof(TweaksPage), SymbolRegular.Options24),
         new("Presets", typeof(PresetsPage), SymbolRegular.Sparkle24),
         new("Impact", typeof(ImpactPage), SymbolRegular.DataTrending24),
+        new("Power", typeof(PowerPage), SymbolRegular.Battery1024),
         new("History & Restore", typeof(HistoryPage), SymbolRegular.History24),
     ];
 

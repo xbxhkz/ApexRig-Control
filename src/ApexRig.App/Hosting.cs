@@ -41,6 +41,9 @@ public static class Hosting
         s.AddSingleton<IServiceAccess, ServiceAccess>();
         s.AddSingleton<IScheduledTaskAccess, ScheduledTaskAccess>();
         s.AddSingleton<IPowerAccess, PowerAccess>();
+        s.AddSingleton(sp => new ApexRig.Core.Dynamic.PowerTweakSource(sp.GetRequiredService<IPowerAccess>(),
+            ApexRig.Core.Dynamic.PowerSettingsReference.LoadEmbedded()));
+        s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.PowerTweakSource>());
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());

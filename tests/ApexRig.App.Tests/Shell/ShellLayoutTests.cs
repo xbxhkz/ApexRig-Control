@@ -8,7 +8,7 @@ public class ShellLayoutTests
     [Fact]
     public void Nav_order_matches_spec()
     {
-        ShellNavigation.Main.Select(n => n.Label).ShouldBe(["Dashboard", "Tweaks", "Presets", "Impact", "History & Restore"]);
+        ShellNavigation.Main.Select(n => n.Label).ShouldBe(["Dashboard", "Tweaks", "Presets", "Impact", "Power", "History & Restore"]);
         ShellNavigation.Footer.Select(n => n.Label).ShouldBe(["Settings"]);
     }
 

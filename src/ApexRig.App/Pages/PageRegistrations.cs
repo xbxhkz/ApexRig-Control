@@ -1,5 +1,8 @@
 using ApexRig.App.Apply;
 using ApexRig.App.Impact;
+using ApexRig.App.Power;
+using ApexRig.Core.Dynamic;
+using ApexRig.Core.Platform;
 using ApexRig.App.Presets;
 using ApexRig.Core.Impact;
 using ApexRig.Windows.Metrics;
@@ -38,6 +41,10 @@ public static class PageRegistrations
         s.AddSingleton(sp => new ImpactViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<SnapshotEngine>(),
             sp.GetRequiredService<SnapshotStore>(), () => DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64)));
         s.AddSingleton<ImpactPage>();
+        s.AddSingleton(sp => new PowerViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<IPowerAccess>(),
+            sp.GetRequiredService<PowerTweakSource>(), sp.GetRequiredService<ChangeSet>(), sp.GetRequiredService<IFileDialogs>(),
+            sp.GetRequiredService<ILiveConditions>()));
+        s.AddSingleton<PowerPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();
     }

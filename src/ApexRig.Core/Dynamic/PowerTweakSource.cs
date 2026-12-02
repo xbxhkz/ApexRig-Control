@@ -18,6 +18,8 @@ public sealed class PowerTweakSource(IPowerAccess power, IReadOnlyList<PowerSett
     private readonly Dictionary<(Guid Scheme, string Key), Target> _requests = [];
     private readonly Lock _gate = new();
 
+    public IReadOnlyList<PowerSettingRef> Reference => reference;
+
     public static string IdFor(Guid scheme, string key) => $"power.{scheme.ToString("N")[..8]}.{key}";
 
     /// <summary>Remembers the target for one setting on one plan, replacing any earlier request.</summary>
