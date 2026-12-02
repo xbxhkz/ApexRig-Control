@@ -70,3 +70,37 @@ public static class UninstallCommand
         return true;
     }
 }
+
+/// <summary>NVIDIA's driver lookup (implemented by <see cref="DriverCatalogClient"/>). Never throws for network problems.</summary>
+public interface IDriverCatalog
+{
+    Task<int?> FindProductIdAsync(string gpuName, CancellationToken ct);
+    Task<IReadOnlyList<DriverRelease>> ReleasesAsync(int pfid, DriverBranch branch, CancellationToken ct);
+}
+
+/// <param name="DriverVersion">NVIDIA's numbering (e.g. "591.47"), or null when Windows doesn't report one.</param>
+public sealed record NvidiaGpu(string Name, string? DriverVersion);
+
+public interface IGpuInfo
+{
+    /// <returns>The first NVIDIA display adapter, or null when there is none (or it can't be read).</returns>
+    NvidiaGpu? Find();
+}
+
+public static class NvidiaVersion
+{
+    /// <summary>
+    /// Windows reports NVIDIA drivers as e.g. "32.0.15.9147"; NVIDIA's own number is the last five digits of the
+    /// last two parts: 1[5 9147] → "591.47".
+    /// </summary>
+    public static string? FromWindows(string? windowsVersion)
+    {
+        var parts = windowsVersion?.Split('.');
+        if (parts is not { Length: 4 } || !parts.All(p => p.Length > 0 && p.All(char.IsAsciiDigit))) return null;
+        var digits = parts[2] + parts[3].PadLeft(4, '0');
+        if (digits.Length < 5) return null;
+        var d = digits[^5..];
+        var major = int.Parse(d[..3], System.Globalization.CultureInfo.InvariantCulture);
+        return major < 100 ? null : $"{major}.{d[3..]}";   // NVIDIA's numbering has been 3 digits since 2008
+    }
+}

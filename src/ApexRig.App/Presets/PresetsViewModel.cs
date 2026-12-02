@@ -14,6 +14,9 @@ public interface IFileDialogs
     Task<bool> SaveJson(string suggestedName, string content);
     Task<string?> PromptText(string title, string label);
     Task<bool> Confirm(string title, string message);
+
+    /// <returns>null when the user cancels.</returns>
+    Task<string?> PickFolder(string title, string? initial);
 }
 
 /// <summary>

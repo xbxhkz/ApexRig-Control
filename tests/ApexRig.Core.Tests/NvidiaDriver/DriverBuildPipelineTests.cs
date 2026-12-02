@@ -167,7 +167,7 @@ public sealed class DriverBuildPipelineTests : IDisposable
         var r = await _pipeline.RunAsync(Plan(), TestContext.Current.CancellationToken);
 
         r.Success.ShouldBeFalse();
-        r.RestorePointBlocked.ShouldBeTrue();
+        r.RestorePointBlocked.ShouldNotBeNull().Outcome.ShouldBe(RestorePointOutcome.Disabled);
         _installer.InstalledFrom.ShouldBeNull();
         Notes.ShouldBeEmpty();
 
@@ -175,6 +175,7 @@ public sealed class DriverBuildPipelineTests : IDisposable
         var calls = _download.Calls;
         var again = await _pipeline.RunAsync(Plan(RestorePointChoice.OwnBackup), TestContext.Current.CancellationToken);
         again.Success.ShouldBeTrue(again.Message);
+        again.RestorePointBlocked.ShouldBeNull();
         _download.Calls.ShouldBe(calls);
         _journal.Entries.ShouldContain(e => e.Kind == JournalKind.OwnBackupAcknowledged);
         Notes.ShouldHaveSingleItem();

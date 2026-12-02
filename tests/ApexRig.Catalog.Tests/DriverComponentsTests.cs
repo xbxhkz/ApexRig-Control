@@ -50,4 +50,24 @@ public class DriverComponentsTests
               withoutIt: w
               colour: red
             """)).Message.ShouldContain("c.yaml line 7");
+
+    [Fact]
+    public void Requires_match_nvidias_graph()
+    {
+        ComponentReference.Find("Display.NvApp")!.Requires
+            .ShouldBe(["Display.NvApp.NvCPL", "ShadowPlay", "NvTelemetry", "NvDLISR"], ignoreOrder: true);
+        ComponentReference.Find("ShadowPlay")!.Requires.ShouldBe(["VirtualAudio.Driver"]);
+        ComponentReference.Find("Display.Driver")!.Requires.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Requires_must_name_a_listed_package() =>
+        Should.Throw<CatalogLoadException>(() => ComponentReference.LoadFromYaml("c.yaml", """
+            - package: X
+              title: X
+              needs: none
+              description: d
+              withoutIt: w
+              requires: [Nope]
+            """)).Message.ShouldContain("Nope");
 }

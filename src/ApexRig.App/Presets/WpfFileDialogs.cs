@@ -17,6 +17,13 @@ public sealed class WpfFileDialogs(DialogService dialogs) : IFileDialogs
         return Task.FromResult(d.ShowDialog() == true ? d.FileName : null);
     }
 
+    public Task<string?> PickFolder(string title, string? initial)
+    {
+        var d = new OpenFolderDialog { Title = title, Multiselect = false };
+        if (initial is not null && Directory.Exists(initial)) d.InitialDirectory = initial;
+        return Task.FromResult(d.ShowDialog() == true ? d.FolderName : null);
+    }
+
     public async Task<bool> SaveJson(string suggestedName, string content)
     {
         var d = new SaveFileDialog { Filter = Filter, Title = "Export preset", FileName = suggestedName };

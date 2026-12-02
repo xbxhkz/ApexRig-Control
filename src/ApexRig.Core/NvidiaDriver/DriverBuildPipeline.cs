@@ -12,10 +12,18 @@ public enum DriverStep { CheckSpace, Download, Verify, Extract, Strip, Validate,
 public sealed record DriverPlan(DriverRelease Release, IReadOnlySet<string> Keep, string WorkFolder, RestorePointChoice RestorePoint);
 
 /// <param name="OfferFallback">The slim install was refused: "install everything, then remove the extras" is worth offering.</param>
-/// <param name="RestorePointBlocked">No restore point could be made; ask the user (same choices as Critical tweaks) and run again.</param>
+/// <param name="RestorePointBlocked">Set when no restore point could be made: ask the user (same choices as Critical
+/// tweaks) and run again with their choice.</param>
 /// <param name="Removed">Components left out of the install (slim) or uninstalled afterwards (fallback).</param>
 public sealed record DriverResult(bool Success, bool RebootNeeded, bool OfferFallback, string Message, IReadOnlyList<string> Removed,
-    bool RestorePointBlocked = false);
+    RestorePointResult? RestorePointBlocked = null);
+
+public interface IDriverBuildPipeline
+{
+    event Action<DriverStep, string>? Progress;
+    Task<DriverResult> RunAsync(DriverPlan plan, CancellationToken ct);
+    Task<DriverResult> RunFallbackAsync(DriverPlan plan, CancellationToken ct);
+}
 
 /// <summary>
 /// Download → verify → extract → strip → validate → restore point → re-verify → install, with a fallback that installs
@@ -25,6 +33,7 @@ public sealed record DriverResult(bool Success, bool RebootNeeded, bool OfferFal
 public sealed class DriverBuildPipeline(
     IDriverDownloader downloader, INvidiaSignature signature, IPackageExtractor extractor, IDriverInstaller installer,
     IDiskSpace disk, IRestorePoints restorePoints, IJournal journal, Action<string> secureFolder, TimeProvider? time = null)
+    : IDriverBuildPipeline
 {
     public const long MinFreeBytes = 6L * 1024 * 1024 * 1024;
     public const string Recovery =
@@ -134,7 +143,7 @@ public sealed class DriverBuildPipeline(
                 Report(DriverStep.Failed, "No restore point");
                 return new DriverResult(false, false, false,
                     $"A restore point couldn't be created ({RestorePointGate.Describe(rp)}). Replacing the graphics driver needs one first. " + Untouched,
-                    [], RestorePointBlocked: true);
+                    [], RestorePointBlocked: rp);
             }
             if (plan.RestorePoint == RestorePointChoice.OwnBackup)
                 Log(JournalKind.OwnBackupAcknowledged, detail: "I have my own backup — proceed anyway");

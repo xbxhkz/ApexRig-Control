@@ -54,6 +54,11 @@ public static class PageRegistrations
             sp.GetRequiredService<NvidiaTweakSource>(), sp.GetRequiredService<ChangeSet>(), sp.GetRequiredService<SettingsStore>(),
             ApexRig.Core.Nvidia.NvidiaCurated.LoadEmbedded(), ApexRig.Core.Nvidia.NvidiaSettingNames.LoadEmbedded(),
             sp.GetRequiredService<IFileDialogs>()));
+        s.AddSingleton(sp => new ApexRig.App.Nvidia.DriverViewModel(sp.GetRequiredService<CatalogState>(),
+            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IGpuInfo>(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDriverCatalog>(),
+            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDriverBuildPipeline>(), sp.GetRequiredService<IDeviceInventory>(),
+            sp.GetRequiredService<ILiveConditions>(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(),
+            sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<IFileDialogs>()));
         s.AddSingleton<NvidiaPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();

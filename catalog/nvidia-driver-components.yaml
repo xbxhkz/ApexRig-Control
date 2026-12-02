@@ -2,6 +2,8 @@
 # .nvi file. Hidden support packages (NvContainer.*, MessageBus, NvBackend, NvPlugin.Watchdog, MSVCRuntime2019) are
 # not listed: they are kept or removed automatically by what needs them.
 # needs: none | nvidiaHdAudio | nvidiaUsbC | laptop  (rows with a need are shown only when the PC has that hardware)
+# requires: other listed packages it needs, as NVIDIA's .nvi files say (checked against 621.47); hidden support
+# packages are left out. The tab uses this before download; the real package's graph decides at strip time.
 
 - package: Display.Driver
   title: Graphics driver
@@ -52,6 +54,7 @@
   title: NVIDIA App
   on: false
   needs: none
+  requires: [Display.NvApp.NvCPL, ShadowPlay, NvTelemetry, NvDLISR]
   description: >
     NVIDIA's app for driver updates, game settings and recording. Pulls in telemetry, ShadowPlay, its own background
     services and the DLSS override helper.
@@ -61,6 +64,7 @@
   title: ShadowPlay (recording and overlay)
   on: false
   needs: none
+  requires: [VirtualAudio.Driver]
   description: Instant Replay, game recording and the in-game overlay. Requires several background services.
   withoutIt: No NVIDIA recording or overlay; use Xbox Game Bar or OBS instead.
 

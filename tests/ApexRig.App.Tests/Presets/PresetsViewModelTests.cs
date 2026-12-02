@@ -21,6 +21,8 @@ public sealed class FakeFiles : IFileDialogs
     public bool ConfirmResult { get; set; } = true;
     public int Confirms { get; private set; }
     public Task<bool> Confirm(string title, string message) { Confirms++; return Task.FromResult(ConfirmResult); }
+    public string? FolderResult { get; set; }
+    public Task<string?> PickFolder(string title, string? initial) => Task.FromResult(FolderResult);
 }
 
 public sealed class PresetsViewModelTests : IDisposable

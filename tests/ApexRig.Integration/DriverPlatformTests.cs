@@ -59,8 +59,19 @@ public sealed class DriverPlatformTests : IDisposable
         p.ExitCode.ShouldBe(0);
 
         var dest = Path.Combine(_dir, "out");
-        await new SevenZip(_dir).ExtractAsync(archive, dest, TestContext.Current.CancellationToken);
+        await new SevenZip().ExtractAsync(archive, dest, TestContext.Current.CancellationToken);
         File.ReadAllText(Path.Combine(dest, "a.txt")).ShouldBe("hello");
+    }
+
+    [Fact]
+    public void Gpu_and_driver_version_found()
+    {
+        Gate.Vm();
+        var gpu = new GpuInfo().Find();
+        Assert.SkipWhen(gpu is null, "No NVIDIA GPU on this PC.");
+        gpu.Name.ShouldContain("NVIDIA");
+        gpu.DriverVersion.ShouldNotBeNull();
+        gpu.DriverVersion.ShouldMatch(@"^\d{3}\.\d{2}$");
     }
 
     [Fact]

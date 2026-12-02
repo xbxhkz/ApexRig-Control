@@ -63,6 +63,15 @@ public static class Hosting
             ApexRig.Core.Nvidia.NvidiaCurated.LoadEmbedded(), ApexRig.Core.Nvidia.NvidiaSettingNames.LoadEmbedded(),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "nvidia-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.NvidiaTweakSource>());
+        // NVIDIA driver builder (Driver tab): lookup, download, verify, extract, slim and install.
+        s.AddSingleton<ApexRig.Core.NvidiaDriver.IGpuInfo, ApexRig.Windows.NvidiaDriver.GpuInfo>();
+        s.AddSingleton<ApexRig.Core.NvidiaDriver.IDriverCatalog>(_ => new ApexRig.Core.NvidiaDriver.DriverCatalogClient(new System.Net.Http.HttpClientHandler()));
+        s.AddSingleton<ApexRig.Core.NvidiaDriver.IDiskSpace, ApexRig.Windows.NvidiaDriver.DiskSpace>();
+        s.AddSingleton<ApexRig.Core.NvidiaDriver.IDriverBuildPipeline>(sp => new ApexRig.Core.NvidiaDriver.DriverBuildPipeline(
+            new ApexRig.Windows.NvidiaDriver.DriverDownloader(new System.Net.Http.HttpClientHandler()),
+            new ApexRig.Windows.NvidiaDriver.NvidiaSignature(), new ApexRig.Windows.NvidiaDriver.SevenZip(),
+            new ApexRig.Windows.NvidiaDriver.DriverInstaller(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(),
+            sp.GetRequiredService<IRestorePoints>(), sp.GetRequiredService<IJournal>(), SecureDirectory.EnsureAdminOnly));
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());

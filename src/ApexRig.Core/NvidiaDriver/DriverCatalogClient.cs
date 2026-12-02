@@ -14,7 +14,7 @@ public sealed record DriverRelease(string Version, string Name, Uri Download, lo
 /// NVIDIA's public driver lookup service. Responses are untrusted: size-capped, strictly parsed, and only https links
 /// on NVIDIA's download hosts are kept. Never throws for network or parse problems (returns nothing instead).
 /// </summary>
-public sealed class DriverCatalogClient(HttpMessageHandler handler, TimeSpan? timeout = null)
+public sealed class DriverCatalogClient(HttpMessageHandler handler, TimeSpan? timeout = null) : IDriverCatalog
 {
     public const int MaxResponseBytes = 2 * 1024 * 1024;
     public const string ProductListUrl = "https://www.nvidia.com/Download/API/lookupValueSearch.aspx?TypeID=3";
