@@ -483,4 +483,4 @@ $RECYCLE.BIN/
 .superpowers/
 
 # Release publish profile (the VS template ignores *.pubxml)
-!src/ApexRig.App/Properties/PublishProfiles/Release-x64.pubxml
+!src/ApexRig.App/Properties/PublishProfiles/Release-x64*.pubxml

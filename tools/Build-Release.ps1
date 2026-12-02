@@ -37,11 +37,38 @@ function Invoke-Checked([string] $what, [scriptblock] $block) {
 
 $work = Join-Path ([IO.Path]::GetTempPath()) "apexrig-release-$Version-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
 $publish = Join-Path $work 'publish'
-$staging = Join-Path $work 'staging'
+$folder = Join-Path $work 'folder'
 $portable = Join-Path $work 'portable'
 $docs = 'LICENSE', 'README.md', 'THIRD-PARTY-NOTICES.txt'
-New-Item -ItemType Directory -Force $OutDir, $publish, $staging, $portable | Out-Null
+New-Item -ItemType Directory -Force $OutDir, $publish, $folder, $portable | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
+$elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+    [Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $elevated -and $RequireElevatedSelftest) { throw 'Self-test must run elevated (-RequireElevatedSelftest).' }
+
+# Runs --selftest on a copy of $source in a portable staging folder, so nothing touches %ProgramData%.
+function Invoke-SelfTest([string] $label, [string] $source) {
+    $staging = Join-Path $work "staging-$label"
+    New-Item -ItemType Directory $staging | Out-Null
+    Copy-Item $source $staging -Recurse
+    New-Item -ItemType File (Join-Path $staging 'portable.flag') | Out-Null
+    Write-Host "==> self-test $label ($(if ($elevated) { 'elevated' } else { 'unelevated' }))" -ForegroundColor Cyan
+    $oldCompat = $env:__COMPAT_LAYER
+    if (-not $elevated) { $env:__COMPAT_LAYER = 'RunAsInvoker' }
+    try {
+        $proc = Start-Process (Join-Path $staging 'ApexRig-Control.exe') -ArgumentList '--selftest' -PassThru
+        if (-not $proc.WaitForExit(180000)) { $proc.Kill(); $proc.WaitForExit(); throw "Self-test $label timed out after 3 minutes." }
+        $code = $proc.ExitCode
+    }
+    finally { $env:__COMPAT_LAYER = $oldCompat }
+    $logFile = Join-Path $staging 'ApexRig-Data\selftest.log'
+    $log = if (Test-Path $logFile) { @(Get-Content $logFile) } else { @() }
+    $log | ForEach-Object { Write-Host "    $_" }
+    if ($code -ne 0) { throw "Self-test $label failed (exit $code)." }
+    if ($log | Where-Object { $_ -like 'SKIP etw*' }) {
+        Write-Warning "Self-test ${label}: this machine refused kernel tracing, so the live ETW session was skipped (natives verified)."
+    }
+}
 
 try {
     if (-not $SkipTests) {
@@ -50,7 +77,8 @@ try {
         }
     }
 
-    Invoke-Checked 'publish' {
+    # Portable: one self-contained exe.
+    Invoke-Checked 'publish single-file (portable)' {
         dotnet publish src/ApexRig.App/ApexRig.App.csproj -p:PublishProfile=Release-x64 -p:DebugType=embedded -p:Version=$Version -o $publish
     }
     $published = @(Get-ChildItem $publish -Recurse -File | ForEach-Object { $_.FullName.Substring($publish.Length + 1) })
@@ -59,28 +87,17 @@ try {
     }
     $exe = Join-Path $publish 'ApexRig-Control.exe'
 
-    # --- self-test from a portable staging folder, so nothing touches %ProgramData% ---
-    Copy-Item $exe $staging
-    New-Item -ItemType File (Join-Path $staging 'portable.flag') | Out-Null
-    $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
-        [Security.Principal.WindowsBuiltInRole]::Administrator)
-    if (-not $elevated -and $RequireElevatedSelftest) { throw 'Self-test must run elevated (-RequireElevatedSelftest).' }
-    Write-Host "==> self-test ($(if ($elevated) { 'elevated' } else { 'unelevated' }))" -ForegroundColor Cyan
-    $oldCompat = $env:__COMPAT_LAYER
-    if (-not $elevated) { $env:__COMPAT_LAYER = 'RunAsInvoker' }
-    try {
-        $proc = Start-Process (Join-Path $staging 'ApexRig-Control.exe') -ArgumentList '--selftest' -PassThru
-        if (-not $proc.WaitForExit(180000)) { $proc.Kill(); throw 'Self-test timed out after 3 minutes.' }
-        $code = $proc.ExitCode
+    # Installer: a normal folder, so the installed (always elevated) app loads its code from admin-only Program Files
+    # instead of a self-extraction folder in the user-writable %TEMP%.
+    Invoke-Checked 'publish folder (installer)' {
+        dotnet publish src/ApexRig.App/ApexRig.App.csproj -p:PublishProfile=Release-x64-folder -p:DebugType=embedded -p:Version=$Version -o $folder
     }
-    finally { $env:__COMPAT_LAYER = $oldCompat }
-    $logFile = Join-Path $staging 'ApexRig-Data\selftest.log'
-    $log = if (Test-Path $logFile) { @(Get-Content $logFile) } else { @() }
-    $log | ForEach-Object { Write-Host "    $_" }
-    if ($code -ne 0) { throw "Self-test failed (exit $code)." }
-    if ($log | Where-Object { $_ -like 'SKIP etw*' }) {
-        Write-Warning 'Self-test: this machine refused kernel tracing, so the live ETW session was skipped (natives verified).'
+    foreach ($needed in 'ApexRig-Control.exe', 'ApexRig-Control.dll', 'amd64\KernelTraceControl.dll', 'amd64\msdia140.dll') {
+        if (-not (Test-Path (Join-Path $folder $needed))) { throw "Folder publish is missing $needed" }
     }
+
+    Invoke-SelfTest 'portable' $exe
+    Invoke-SelfTest 'installer-layout' "$folder\*"
 
     # --- portable zip ---
     Copy-Item $exe $portable
@@ -94,8 +111,8 @@ try {
     $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe") |
         Where-Object { Test-Path $_ } | Select-Object -First 1
     if (-not $iscc) { throw 'Inno Setup 6 (ISCC.exe) not found.' }
-    Copy-Item $docs $publish
-    Invoke-Checked 'installer' { & $iscc /Q "/DAppVersion=$Version" "/DPublishDir=$publish" "/O$OutDir" installer\ApexRig-Control.iss }
+    Copy-Item $docs $folder
+    Invoke-Checked 'installer' { & $iscc /Q "/DAppVersion=$Version" "/DPublishDir=$folder" "/O$OutDir" installer\ApexRig-Control.iss }
     $setup = Join-Path $OutDir "ApexRig-Control-$Version-setup-x64.exe"
     if (-not (Test-Path $setup)) { throw "Installer not found at $setup" }
 

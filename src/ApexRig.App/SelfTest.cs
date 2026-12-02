@@ -22,6 +22,15 @@ public static class SelfTest
     public const int Pass = 0, StepFailed = 2, NotPortable = 3;
     private static readonly string Skipped = new("skip");
 
+    // Machine refusals that say nothing about the package: not elevated, events dropped, or the kernel session
+    // blocked/denied/already taken (0x80071069 is what GitHub's hosted runners return).
+    private static readonly string[] EnvironmentalMarkers =
+        ["needs administrator rights", "trace events, so the timings", "0x80071069", "0x80070005", "0x800700B7"];
+
+    /// <summary>Allowlist: only known machine refusals are environmental; any other reason is a packaging failure.</summary>
+    public static EtwProbeResult ClassifyEtw(string? reason) => new(reason,
+        reason is not null && EnvironmentalMarkers.Any(m => reason.Contains(m, StringComparison.OrdinalIgnoreCase)));
+
     /// <param name="nativeProbe">Checks TraceEvent's native DLLs are in the bundle and load; null = ok, else the reason.</param>
     /// <param name="etwProbe">Runs the DPC/ISR sampler for the given time.</param>
     public static int Run(IServiceProvider services, DataPaths paths, IReadOnlyList<Type> uiTypes,

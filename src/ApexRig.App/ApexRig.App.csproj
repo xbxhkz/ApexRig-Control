@@ -6,6 +6,8 @@
     <RootNamespace>ApexRig.App</RootNamespace>
     <AssemblyName>ApexRig-Control</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Always elevated: never honour DOTNET_STARTUP_HOOKS (a per-user env var could inject code). -->
+    <StartupHookSupport>false</StartupHookSupport>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" />

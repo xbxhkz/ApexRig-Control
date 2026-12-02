@@ -1,6 +1,6 @@
 ; ApexRig-Control installer (Inno Setup 6). Built by tools/Build-Release.ps1:
 ;   ISCC.exe /DAppVersion=0.4.0 /DPublishDir=<folder with the exe and docs> /O<out dir> installer\ApexRig-Control.iss
-; Installs per-machine. Never writes portable.flag, so installed copies keep data in %ProgramData%\ApexRig-Control.
+; Installs a folder (not single-file) publish per-machine. Never writes portable.flag, so installed copies keep data in %ProgramData%\ApexRig-Control.
 ; Uninstalling never reverts tweaks.
 
 #ifndef AppVersion
@@ -38,10 +38,9 @@ WizardStyle=modern
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "{#PublishDir}\ApexRig-Control.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#PublishDir}\THIRD-PARTY-NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
+; A normal (not single-file) self-contained publish: the always-elevated app loads its code from this admin-only
+; folder, never from a self-extraction folder in the user's %TEMP%. Includes LICENSE, README and notices.
+Source: "{#PublishDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{autoprograms}\ApexRig-Control"; Filename: "{app}\ApexRig-Control.exe"

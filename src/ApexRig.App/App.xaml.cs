@@ -92,14 +92,8 @@ public partial class App : Application
             var ui = new List<Type> { typeof(MainWindow) };
             ui.AddRange(ShellNavigation.Main.Concat(ShellNavigation.Footer).Select(n => n.PageType));
             var sampler = host.Services.GetRequiredService<ApexRig.Windows.Metrics.IDpcIsrSampler>();
-            code = SelfTest.Run(host.Services, paths, ui, ProbeTraceEventNatives, d =>
-            {
-                var reason = sampler.Run(d, CancellationToken.None).UnavailableReason;
-                // A DLL problem is a packaging failure; anything else is this machine refusing kernel tracing.
-                var packaging = reason is not null && (reason.Contains(".dll", StringComparison.OrdinalIgnoreCase)
-                    || reason.Contains("Unable to load", StringComparison.OrdinalIgnoreCase));
-                return new EtwProbeResult(reason, Environmental: reason is not null && !packaging);
-            }, log.Add);
+            code = SelfTest.Run(host.Services, paths, ui, ProbeTraceEventNatives,
+                d => SelfTest.ClassifyEtw(sampler.Run(d, CancellationToken.None).UnavailableReason), log.Add);
         }
         catch (Exception ex)
         {

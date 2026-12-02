@@ -122,3 +122,44 @@ public class ExeDirectoryTests
         AppInfo.ExeDirectoryOf(null, @"C:\fallback\").ShouldBe(@"C:\fallback\");
     }
 }
+
+public class EtwClassificationTests
+{
+    // Review I2: only known machine refusals may be skipped; anything else (a broken bundle) must fail.
+    [Theory]
+    [InlineData("Measuring driver routines needs administrator rights.")]
+    [InlineData("Windows dropped 12 trace events, so the timings would be incomplete.")]
+    [InlineData("Kernel event tracing is in use by another tool or blocked (The instance name passed was not recognized as valid by a WMI data provider. (0x80071069)).")]
+    [InlineData("Kernel event tracing is in use by another tool or blocked (Access is denied. (0x80070005)).")]
+    [InlineData("Kernel event tracing is in use by another tool or blocked (Cannot create a file when that file already exists. (0x800700B7)).")]
+    public void Known_machine_refusals_are_environmental(string reason) =>
+        SelfTest.ClassifyEtw(reason).Environmental.ShouldBeTrue();
+
+    [Theory]
+    [InlineData("Kernel event tracing is in use by another tool or blocked (Could not load file or assembly 'Microsoft.Diagnostics.FastSerialization'.)")]
+    [InlineData("Kernel event tracing is in use by another tool or blocked (The type initializer for 'X' threw an exception.)")]
+    [InlineData("Unable to load DLL 'KernelTraceControl.dll'")]
+    [InlineData("something unexpected")]
+    public void Anything_else_fails(string reason)
+    {
+        var r = SelfTest.ClassifyEtw(reason);
+        r.Failure.ShouldBe(reason);
+        r.Environmental.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Success_is_no_failure() => SelfTest.ClassifyEtw(null).ShouldBe(new EtwProbeResult(null, false));
+}
+
+public class ElevatedHardeningTests
+{
+    // Review I1: the always-elevated app must not run startup hooks injected via DOTNET_STARTUP_HOOKS (settable per user).
+    [Fact]
+    public void App_runtime_config_disables_startup_hooks()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "ApexRig-Control.runtimeconfig.json");
+        var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+        json.RootElement.GetProperty("runtimeOptions").GetProperty("configProperties")
+            .GetProperty("System.StartupHookProvider.IsSupported").GetBoolean().ShouldBeFalse();
+    }
+}
