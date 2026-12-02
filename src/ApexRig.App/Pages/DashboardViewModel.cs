@@ -46,12 +46,12 @@ public sealed partial class DashboardViewModel : ObservableObject
 
     private void Update()
     {
-        int Count(Tier tier) => _state.Catalog.Tweaks.Count(t =>
+        int Count(Tier tier) => _state.BaseCatalog.Tweaks.Count(t =>
             t.Tier == tier && _state.Status.TryGetValue(t.Id, out var s) && s.State == TweakState.Applied);
         AppliedSafe = Count(Tier.Safe);
         AppliedAdvanced = Count(Tier.Advanced);
         AppliedCritical = Count(Tier.Critical);
-        TotalTweaks = _state.Catalog.Tweaks.Count;
+        TotalTweaks = _state.BaseCatalog.Tweaks.Count;
         HasIncompleteChanges = JournalQueries.IncompleteBatches(_state.Journal.Entries).Count > 0;
     }
 }

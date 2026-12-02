@@ -58,7 +58,7 @@ public sealed partial class PresetsViewModel : ObservableObject
     private async Task SaveCurrent()
     {
         Warning = null;
-        var applied = _state.Catalog.Tweaks.Where(t => _state.Status.TryGetValue(t.Id, out var s) && s.State == TweakState.Applied)
+        var applied = _state.BaseCatalog.Tweaks.Where(t => _state.Status.TryGetValue(t.Id, out var s) && s.State == TweakState.Applied)
             .Select(t => t.Id).ToList();
         if (applied.Count == 0) { Warning = "Nothing is applied yet, so there's nothing to save as a preset."; return; }
         var name = await _files.PromptText("Save current setup as preset", "Preset name");
@@ -87,7 +87,7 @@ public sealed partial class PresetsViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Warning = $"Couldn't read the file: {ex.Message}"; return; }
 
-        var result = _store.Import(json, _state.Catalog);
+        var result = _store.Import(json, _state.BaseCatalog);
         if (result.Error is not null) { Warning = result.Error; return; }
         if (result.UnknownIds.Count > 0)
             Warning = $"Imported \"{result.Preset!.Name}\". These tweaks aren't in this version and were left out: {string.Join(", ", result.UnknownIds)}.";
@@ -98,7 +98,7 @@ public sealed partial class PresetsViewModel : ObservableObject
     [RelayCommand]
     private async Task ResetToDefaults()
     {
-        var set = WindowsDefaults.Build(_state.Catalog, _state.Status, _handler);
+        var set = WindowsDefaults.Build(_state.BaseCatalog, _state.Status, _handler);
         if (set.Items.Count == 0) { Warning = "Every ApexRig tweak is already at its Windows default."; return; }
         await _flow.RunAsync(set);
     }
@@ -106,7 +106,7 @@ public sealed partial class PresetsViewModel : ObservableObject
     private async Task ApplyAsync(PresetCardViewModel card)
     {
         Warning = null;
-        var set = PresetStaging.Stage(card.Preset, _state.Catalog, _state.Status);
+        var set = PresetStaging.Stage(card.Preset, _state.BaseCatalog, _state.Status);
         if (set.Items.Count == 0) return;
         await _flow.RunAsync(set);
     }
@@ -141,6 +141,6 @@ public sealed partial class PresetsViewModel : ObservableObject
 
     private void UpdateAll()
     {
-        foreach (var c in BuiltIn.Concat(Mine)) c.Update(_state.Catalog, _state.Status);
+        foreach (var c in BuiltIn.Concat(Mine)) c.Update(_state.BaseCatalog, _state.Status);
     }
 }

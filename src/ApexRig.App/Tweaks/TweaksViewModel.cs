@@ -21,9 +21,9 @@ public sealed partial class TweaksViewModel : ObservableObject
         _set = set;
         _settings = settings;
 
-        AllCards = state.Catalog.Tweaks.Select(t => new TweakCardViewModel(t, StatusOf(t.Id), set)).ToList();
+        AllCards = state.BaseCatalog.Tweaks.Select(t => new TweakCardViewModel(t, StatusOf(t.Id), set)).ToList();
         _byId = AllCards.ToDictionary(c => c.Definition.Id);
-        Categories = [AllCategories, .. state.Catalog.Categories];
+        Categories = [AllCategories, .. state.BaseCatalog.Categories];
         Search = "";
         SelectedCategory = AllCategories;
 

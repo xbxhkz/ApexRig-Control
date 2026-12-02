@@ -58,7 +58,7 @@ public static class Hosting
             var conditions = sp.GetRequiredService<LiveConditions>();
             conditions.Reset();
             return new StateDetector(sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IWindowsInfo>(), conditions, user.User);
-        }, sp.GetRequiredService<IJournal>()));
+        }, sp.GetRequiredService<IJournal>(), sp.GetServices<ApexRig.Core.Dynamic.IDynamicTweakSource>()));
 
         s.AddSingleton<CatalogLookup>();
         s.AddSingleton<DialogService>();
