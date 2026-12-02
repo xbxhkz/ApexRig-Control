@@ -17,3 +17,6 @@ public sealed record PowerSettingAction(Guid? Scheme, Guid Subgroup, Guid Settin
 
 /// <summary>An NVIDIA driver profile setting (DWORD). The profile is addressed by name.</summary>
 public sealed record NvidiaSettingAction(string Profile, uint SettingId, uint Value) : TweakAction;
+
+/// <summary>Removes a profile's own value for an NVIDIA setting so the driver default applies.</summary>
+public sealed record NvidiaUnsetAction(string Profile, uint SettingId) : TweakAction;

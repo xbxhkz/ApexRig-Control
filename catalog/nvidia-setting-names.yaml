@@ -2744,25 +2744,25 @@
   source: nvapi
   values:
     - { value: 0x00000000, label: 'Off' }
-    - { value: 0x00000001, label: 'On - DLSS-SR overridden by latest installed (${DlssVersion})' }
+    - { value: 0x00000001, label: 'On - DLSS-SR overridden by latest installed' }
 - id: 0x10E41E02
   name: 'Enable DLSS-RR override'
   source: nvapi
   values:
     - { value: 0x00000000, label: 'Off' }
-    - { value: 0x00000001, label: 'On - DLSS-RR overridden by latest installed (${DlssdVersion})' }
+    - { value: 0x00000001, label: 'On - DLSS-RR overridden by latest installed' }
 - id: 0x10E41E03
   name: 'Enable DLSS-FG override'
   source: nvapi
   values:
     - { value: 0x00000000, label: 'Off' }
-    - { value: 0x00000001, label: 'On - DLSS-FG overridden by latest installed (${DlssgVersion})' }
+    - { value: 0x00000001, label: 'On - DLSS-FG overridden by latest installed' }
 - id: 0x10E41E04
   name: 'Enable DLSS NR override'
   source: nvapi
   values:
     - { value: 0x00000000, label: 'Off' }
-    - { value: 0x00000001, label: 'On - DLSS-NR overridden by latest installed (${DlssnrVersion})' }
+    - { value: 0x00000001, label: 'On - DLSS-NR overridden by latest installed' }
 - id: 0x10E41E05
   name: 'Enable DLSS NR SL override'
   source: nvapi

@@ -66,6 +66,11 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             null => ActionState.TargetMissing,
             var (value, isSet) => isSet && value == n.Value ? ActionState.Applied : ActionState.NotApplied,
         },
+        NvidiaUnsetAction u => _nvidia.Read(u.Profile, u.SettingId) switch
+        {
+            null => ActionState.TargetMissing,
+            var (_, isSet) => isSet ? ActionState.NotApplied : ActionState.Applied,
+        },
         _ => throw Unsupported(a),
     };
 
@@ -79,6 +84,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             _tasks.IsEnabled(t.TaskPath) ?? throw new TargetMissingException(t.TaskPath)),
         PowerSettingAction p => CapturePower(p),
         NvidiaSettingAction n => CaptureNvidia(n.Profile, n.SettingId),
+        NvidiaUnsetAction u => CaptureNvidia(u.Profile, u.SettingId),
         _ => throw Unsupported(a),
     };
 
@@ -95,6 +101,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.Enabled); break;
             case PowerSettingAction p: _power.Write(Scheme(p), p.Subgroup, p.Setting, p.Ac, p.Dc); break;
             case NvidiaSettingAction n: _nvidia.Write(n.Profile, n.SettingId, n.Value); break;
+            case NvidiaUnsetAction u: _nvidia.Unset(u.Profile, u.SettingId); break;
             default: throw Unsupported(a);
         }
     }
@@ -131,6 +138,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case ScheduledTaskAction t: _tasks.SetEnabled(t.TaskPath, t.WindowsDefault); break;
             case PowerSettingAction p: _power.Write(Scheme(p), p.Subgroup, p.Setting, p.DefaultAc, p.DefaultDc); break;
             case NvidiaSettingAction n: _nvidia.Unset(n.Profile, n.SettingId); break;
+            case NvidiaUnsetAction u: _nvidia.Unset(u.Profile, u.SettingId); break;
             default: throw Unsupported(a);
         }
     }
@@ -142,7 +150,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         ServiceStartAction s => _services.GetStartType(s.ServiceName) is { } cur ? cur == s.WindowsDefault : null,
         ScheduledTaskAction t => _tasks.IsEnabled(t.TaskPath) is { } en ? en == t.WindowsDefault : null,
         PowerSettingAction p => _power.Read(Scheme(p), p.Subgroup, p.Setting) is { } v ? v.Ac == p.DefaultAc && v.Dc == p.DefaultDc : null,
-        NvidiaSettingAction => null,   // never part of Windows Defaults
+        NvidiaSettingAction or NvidiaUnsetAction => null,   // never part of Windows Defaults
         _ => throw Unsupported(a),
     };
 

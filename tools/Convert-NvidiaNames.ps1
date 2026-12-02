@@ -23,7 +23,9 @@ function Get-Label([string] $raw) {
     $words = $raw.ToLowerInvariant().Split('_', [StringSplitOptions]::RemoveEmptyEntries)
     ($words | ForEach-Object { $_.Substring(0, 1).ToUpperInvariant() + $_.Substring(1) }) -join ' '
 }
-function Quote([string] $s) { "'" + ($s -replace "'", "''" -replace "[\r\n\t]+", ' ').Trim() + "'" }
+# Profile Inspector labels contain its own template placeholders such as (${DlssVersion}); drop them.
+function Clean([string] $s) { ($s -replace '\s*\(\$\{\w+\}\)', '' -replace '\$\{\w+\}', '').Trim() }
+function Quote([string] $s) { "'" + ((Clean $s) -replace "'", "''" -replace "[\r\n\t]+", ' ').Trim() + "'" }
 
 $text = Get-Content $Header -Raw
 $entries = [ordered]@{}   # id -> @{ Name; Source; Values = [ordered]@{ value -> label } }
