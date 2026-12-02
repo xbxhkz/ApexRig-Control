@@ -1,0 +1,93 @@
+# NVIDIA driver package components offered by the Driver tab (Phase 6). 'package' is the component's name in its
+# .nvi file. Hidden support packages (NvContainer.*, MessageBus, NvBackend, NvPlugin.Watchdog, MSVCRuntime2019) are
+# not listed: they are kept or removed automatically by what needs them.
+# needs: none | nvidiaHdAudio | nvidiaUsbC | laptop  (rows with a need are shown only when the PC has that hardware)
+
+- package: Display.Driver
+  title: Graphics driver
+  required: true
+  on: true
+  needs: none
+  description: The display driver itself. Always installed.
+  withoutIt: Not optional.
+
+- package: Display.NvApp.NvCPL
+  title: NVIDIA Control Panel
+  on: true
+  needs: none
+  description: >
+    The classic NVIDIA Control Panel (resolution, G-SYNC, 3D settings, color). Brings two small NVIDIA background
+    services it needs.
+  withoutIt: No NVIDIA Control Panel; ApexRig's NVIDIA page can still change driver profile settings.
+
+- package: Display.PhysX
+  title: PhysX
+  on: true
+  needs: none
+  description: NVIDIA's physics runtime, used by some older games.
+  withoutIt: Older games that use GPU PhysX may refuse to start or run their physics on the CPU.
+
+- package: HDAudio.Driver
+  title: HD Audio (HDMI / DisplayPort sound)
+  on: true
+  needs: nvidiaHdAudio
+  description: Sends sound to monitors and TVs over HDMI or DisplayPort.
+  withoutIt: No sound through HDMI/DisplayPort from this graphics card (speakers and headsets on the PC are unaffected).
+
+- package: USBC
+  title: USB-C display port driver
+  on: true
+  needs: nvidiaUsbC
+  description: Driver for the graphics card's USB-C port.
+  withoutIt: Displays or devices on the card's USB-C port may not work.
+
+- package: NVPCF
+  title: Laptop power management (NVPCF)
+  on: true
+  needs: laptop
+  description: NVIDIA's Platform Controller, which shares power between CPU and GPU on laptops (Dynamic Boost).
+  withoutIt: Laptop GPU boost and power sharing may not work, costing performance on battery and plugged in.
+
+- package: Display.NvApp
+  title: NVIDIA App
+  on: false
+  needs: none
+  description: >
+    NVIDIA's app for driver updates, game settings and recording. Pulls in telemetry, ShadowPlay, its own background
+    services and the DLSS override helper.
+  withoutIt: No NVIDIA App, in-game overlay or App-based driver updates (ApexRig can install new drivers instead).
+
+- package: ShadowPlay
+  title: ShadowPlay (recording and overlay)
+  on: false
+  needs: none
+  description: Instant Replay, game recording and the in-game overlay. Requires several background services.
+  withoutIt: No NVIDIA recording or overlay; use Xbox Game Bar or OBS instead.
+
+- package: NvTelemetry
+  title: NVIDIA telemetry
+  on: false
+  needs: none
+  description: Sends usage and crash data to NVIDIA.
+  withoutIt: Nothing you'll notice. Required only by the NVIDIA App.
+
+- package: FrameViewSdk
+  title: FrameView SDK
+  on: false
+  needs: none
+  description: Performance and power measurement library used by the NVIDIA App's statistics overlay.
+  withoutIt: No NVIDIA performance overlay statistics.
+
+- package: NvDLISR
+  title: DLSS override helper (NvDLISR)
+  on: false
+  needs: none
+  description: Lets the NVIDIA App override the DLSS version or mode games use.
+  withoutIt: App-based DLSS overrides don't work; games use their own DLSS.
+
+- package: VirtualAudio.Driver
+  title: NVIDIA Virtual Audio
+  on: false
+  needs: none
+  description: A virtual audio device used by ShadowPlay and NVIDIA Broadcast for capture.
+  withoutIt: ShadowPlay can't record game audio separately; nothing else changes.
