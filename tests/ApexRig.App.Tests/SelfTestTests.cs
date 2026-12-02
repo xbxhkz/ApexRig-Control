@@ -1,0 +1,92 @@
+using ApexRig.App.Services;
+using ApexRig.Core.Dynamic;
+using ApexRig.Core.Storage;
+using ApexRig.Core.Tests.Fakes;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ApexRig.App.Tests;
+
+public sealed class SelfTestTests : IDisposable
+{
+    private sealed class StubPage;
+    private sealed class Unregistered;
+
+    private readonly TestWorld _w = new();
+    private readonly string _dir = Directory.CreateTempSubdirectory("apexrig-selftest").FullName;
+    private readonly List<string> _log = [];
+
+    private IServiceProvider Services()
+    {
+        var s = new ServiceCollection();
+        s.AddSingleton(_w.State);
+        s.AddSingleton(new PowerTweakSource(new FakePower(), PowerSettingsReference.LoadEmbedded()));
+        s.AddSingleton(new MsiTweakSource(new FakeDevices(), MsiReference.LoadEmbedded()));
+        s.AddSingleton<StubPage>();
+        return s.BuildServiceProvider();
+    }
+
+    private int Run(bool portable = true, Type[]? ui = null, string? etwFailure = null) =>
+        SelfTest.Run(Services(), new DataPaths(_dir, portable), ui ?? [typeof(StubPage)], _ => etwFailure, _log.Add);
+
+    [Fact]
+    public void Selftest_refuses_without_portable_data()
+    {
+        Run(portable: false).ShouldBe(3);
+        _log.ShouldHaveSingleItem().ShouldStartWith("FAIL portable");
+    }
+
+    [Fact]
+    public void Selftest_passes_when_everything_resolves()
+    {
+        Run().ShouldBe(0);
+        _log.ShouldAllBe(l => l.StartsWith("PASS "));
+        _log.ShouldContain(l => l.StartsWith("PASS etw"));
+        _log.ShouldContain(l => l.Contains(nameof(StubPage)));
+        _log.ShouldContain(l => l.StartsWith("PASS references"));
+    }
+
+    [Fact]
+    public void Selftest_fails_on_unresolvable_type()
+    {
+        Run(ui: [typeof(StubPage), typeof(Unregistered)]).ShouldBe(2);
+        _log.Last().ShouldStartWith("FAIL");
+        _log.Last().ShouldContain(nameof(Unregistered));
+        _log.ShouldNotContain(l => l.StartsWith("PASS etw"));
+    }
+
+    [Fact]
+    public void Selftest_fails_when_etw_probe_reports_reason()
+    {
+        Run(etwFailure: "KernelTraceControl.dll not found").ShouldBe(2);
+        _log.Last().ShouldBe("FAIL etw: KernelTraceControl.dll not found");
+    }
+
+    [Fact]
+    public void Selftest_fails_when_a_step_throws()
+    {
+        var code = SelfTest.Run(Services(), new DataPaths(_dir, true), [typeof(StubPage)],
+            _ => throw new DllNotFoundException("msdia140.dll"), _log.Add);
+        code.ShouldBe(2);
+        _log.Last().ShouldContain("msdia140.dll");
+    }
+
+    public void Dispose()
+    {
+        _w.Dispose();
+        Directory.Delete(_dir, true);
+    }
+}
+
+public class AppInfoTests
+{
+    [Fact]
+    public void Display_text_has_version_and_short_commit()
+    {
+        AppInfo.Format("0.4.0+abcdef1234").ShouldBe("Version 0.4.0 (abcdef1)");
+        AppInfo.Format("0.4.0").ShouldBe("Version 0.4.0");
+        AppInfo.VersionOf("0.4.0+abcdef1234").ShouldBe("0.4.0");
+    }
+
+    [Fact]
+    public void Running_assembly_reports_project_version() => AppInfo.Version.ShouldBe("0.4.0");
+}

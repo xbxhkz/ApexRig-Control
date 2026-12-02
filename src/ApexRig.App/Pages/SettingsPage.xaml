@@ -33,7 +33,9 @@
                 <StackPanel>
                     <TextBlock Text="ABOUT" Style="{StaticResource SectionLabel}" />
                     <TextBlock Style="{StaticResource BodyText}"
-                               Text="ApexRig-Control is free and open source (MIT). It sends no telemetry and makes no network connections." />
+                               Text="ApexRig-Control is free (MIT). Source on GitHub. It sends no telemetry and makes no network connections unless you turn on the update check." />
+                    <TextBlock Style="{StaticResource BodyText}" Margin="0,8,0,0" FontSize="12"
+                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding VersionText}" />
                 </StackPanel>
             </Border>
         </StackPanel>

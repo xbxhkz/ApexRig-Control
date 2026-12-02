@@ -18,6 +18,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         DataMode = paths.IsPortable ? "Portable (data stored beside the app)" : "Installed (data stored in ProgramData, admin-only)";
     }
 
+    public string VersionText { get; } = AppInfo.DisplayText;
+
     public IReadOnlyList<AnimationOption> AnimationModes { get; } =
     [
         new(AnimationMode.FollowWindows, "Follow Windows"),

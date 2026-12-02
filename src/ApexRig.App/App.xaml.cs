@@ -48,6 +48,12 @@ public partial class App : Application
             return;
         }
 
+        if (e.Args.Contains(SelfTest.Switch, StringComparer.OrdinalIgnoreCase))
+        {
+            Shutdown(RunSelfTest(catalog));
+            return;
+        }
+
         _host = Hosting.Build(AppContext.BaseDirectory, catalog);
         _errors = new ErrorReporter(
             Path.Combine(_host.Services.GetRequiredService<ApexRig.Core.Storage.DataPaths>().Root, "error.log"),
@@ -67,6 +73,39 @@ public partial class App : Application
     {
         _host?.Dispose();
         base.OnExit(e);
+    }
+
+    /// <summary>Packaging smoke check: no window, nothing applied, data only in the portable folder.</summary>
+    private static int RunSelfTest(TweakCatalog catalog)
+    {
+        // Check portability BEFORE building the host: building it for an installed layout secures %ProgramData%.
+        var paths = ApexRig.Core.Storage.DataPaths.Resolve(AppContext.BaseDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+        if (!paths.IsPortable) return SelfTest.NotPortable;
+
+        var log = new List<string>();
+        int code;
+        try
+        {
+            using var host = Hosting.Build(AppContext.BaseDirectory, catalog);
+            var ui = new List<Type> { typeof(MainWindow) };
+            ui.AddRange(ShellNavigation.Main.Concat(ShellNavigation.Footer).Select(n => n.PageType));
+            var sampler = host.Services.GetRequiredService<ApexRig.Windows.Metrics.IDpcIsrSampler>();
+            code = SelfTest.Run(host.Services, paths, ui,
+                d => sampler.Run(d, CancellationToken.None).UnavailableReason, log.Add);
+        }
+        catch (Exception ex)
+        {
+            log.Add($"FAIL host: {ex}");
+            code = SelfTest.StepFailed;
+        }
+        try
+        {
+            Directory.CreateDirectory(paths.Root);
+            File.WriteAllLines(Path.Combine(paths.Root, "selftest.log"), log);
+        }
+        catch (IOException) { }
+        return code;
     }
 
     private void Fatal(string message)
