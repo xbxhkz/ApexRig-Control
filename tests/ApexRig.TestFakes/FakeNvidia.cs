@@ -14,6 +14,9 @@ public sealed class FakeNvidia : INvidiaDrs
         ["Cyberpunk 2077"] = [],
     };
 
+    /// <summary>NVIDIA's predefined per-profile values (not user-set; they come back after Unset).</summary>
+    public Dictionary<string, Dictionary<uint, uint>> Predefined { get; } = new(StringComparer.Ordinal);
+
     /// <summary>Driver defaults per setting id (applies to every profile).</summary>
     public Dictionary<uint, uint> Defaults { get; } = [];
 
@@ -31,19 +34,28 @@ public sealed class FakeNvidia : INvidiaDrs
     public IReadOnlyList<NvidiaProfile> Profiles() =>
         Values.Select(p => new NvidiaProfile(p.Key, true, p.Key == Global ? 0 : 1, p.Value.Count)).ToList();
 
-    public IReadOnlyList<NvidiaSetting> Settings(string profile) =>
-        Values.TryGetValue(profile, out var s)
-            ? s.Select(kv => StringSettings.Contains(kv.Key)
-                    ? new NvidiaSetting(kv.Key, null, NvidiaSettingType.String, null, null, true, NvidiaValueSource.Profile)
-                    : new NvidiaSetting(kv.Key, null, NvidiaSettingType.Dword, kv.Value,
-                        Defaults.TryGetValue(kv.Key, out var d) ? d : null, true, NvidiaValueSource.Profile))
-                .ToList()
-            : [];
+    public IReadOnlyList<NvidiaSetting> Settings(string profile)
+    {
+        if (!Values.TryGetValue(profile, out var user)) return [];
+        var pre = Predefined.GetValueOrDefault(profile) ?? [];
+        return user.Keys.Concat(pre.Keys).Distinct().Select(id =>
+        {
+            var isSet = user.TryGetValue(id, out var v) || !pre.TryGetValue(id, out v);
+            return StringSettings.Contains(id)
+                ? new NvidiaSetting(id, null, NvidiaSettingType.String, null, null, isSet, NvidiaValueSource.Profile)
+                : new NvidiaSetting(id, null, NvidiaSettingType.Dword, v, Defaults.TryGetValue(id, out var d) ? d : null, isSet,
+                    NvidiaValueSource.Profile);
+        }).ToList();
+    }
 
     public IReadOnlyList<NvidiaAvailableSetting> AvailableSettings() => Available;
 
-    public (uint? Value, bool IsSet)? Read(string profile, uint id) =>
-        Values.TryGetValue(profile, out var s) ? s.TryGetValue(id, out var v) ? (v, true) : (null, false) : null;
+    public (uint? Value, bool IsSet)? Read(string profile, uint id)
+    {
+        if (!Values.TryGetValue(profile, out var s)) return null;
+        if (s.TryGetValue(id, out var v)) return (v, true);
+        return Predefined.GetValueOrDefault(profile)?.TryGetValue(id, out var p) == true ? (p, false) : (null, false);
+    }
 
     public void Write(string profile, uint id, uint value)
     {

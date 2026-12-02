@@ -48,6 +48,18 @@ public class FakeNvidiaTests
     }
 
     [Fact]
+    public void Predefined_values_read_as_not_user_set_and_return_after_unset()
+    {
+        _nv.Predefined["Cyberpunk 2077"] = new() { [0x10835002] = 90 };
+        _nv.Read("Cyberpunk 2077", 0x10835002).ShouldBe((90u, false));
+        _nv.Settings("Cyberpunk 2077").ShouldContain(s => s.Id == 0x10835002 && !s.IsSet && s.Value == 90);
+        _nv.Write("Cyberpunk 2077", 0x10835002, 60);
+        _nv.Read("Cyberpunk 2077", 0x10835002).ShouldBe((60u, true));
+        _nv.Unset("Cyberpunk 2077", 0x10835002);
+        _nv.Read("Cyberpunk 2077", 0x10835002).ShouldBe((90u, false));
+    }
+
+    [Fact]
     public void No_nvidia_is_unavailable_and_reads_nothing()
     {
         var n = NoNvidia.Instance;

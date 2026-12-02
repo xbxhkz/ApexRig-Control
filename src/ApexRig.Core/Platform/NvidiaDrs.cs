@@ -9,7 +9,8 @@ public sealed record NvidiaProfile(string Name, bool IsPredefined, int AppCount,
 
 /// <param name="Value">Current value (DWORD settings only).</param>
 /// <param name="DefaultValue">The driver's predefined value, when it has one (DWORD only).</param>
-/// <param name="IsSet">The profile itself sets this value (as opposed to inheriting it).</param>
+/// <param name="IsSet">The USER (or another tool) set this value on the profile. NVIDIA's own predefined values for a
+/// game are not "set": deleting a user value brings the predefined value back.</param>
 public sealed record NvidiaSetting(uint Id, string? DriverName, NvidiaSettingType Type, uint? Value, uint? DefaultValue,
     bool IsSet, NvidiaValueSource Source);
 
@@ -32,7 +33,8 @@ public interface INvidiaDrs
     /// <summary>Every public setting the driver knows, with its name and valid values.</summary>
     IReadOnlyList<NvidiaAvailableSetting> AvailableSettings();
 
-    /// <returns>null when the profile doesn't exist; otherwise the value if the profile sets it.</returns>
+    /// <returns>null when the profile doesn't exist; otherwise the profile's own value (user-set or NVIDIA's predefined,
+    /// DWORD only, null if the profile has none) and whether the user set it.</returns>
     (uint? Value, bool IsSet)? Read(string profile, uint id);
 
     /// <exception cref="InvalidOperationException">the profile doesn't exist or the driver refused.</exception>

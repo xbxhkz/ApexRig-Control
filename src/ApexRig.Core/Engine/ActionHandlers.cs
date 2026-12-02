@@ -64,7 +64,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         NvidiaSettingAction n => _nvidia.Read(n.Profile, n.SettingId) switch
         {
             null => ActionState.TargetMissing,
-            var (value, isSet) => isSet && value == n.Value ? ActionState.Applied : ActionState.NotApplied,
+            var (value, _) => value == n.Value ? ActionState.Applied : ActionState.NotApplied,
         },
         NvidiaUnsetAction u => _nvidia.Read(u.Profile, u.SettingId) switch
         {

@@ -100,6 +100,28 @@ public class NvidiaActionTests
     }
 
     [Fact]
+    public void Reset_on_predefined_game_setting_is_applied_when_user_value_is_gone()
+    {
+        // Review I3: NVIDIA's predefined value is not a user change, so "reset to driver default" is already done.
+        _nv.Predefined["Cyberpunk 2077"] = new() { [Frl] = 90 };
+        H.Detect(new NvidiaUnsetAction("Cyberpunk 2077", Frl)).ShouldBe(ActionState.Applied);
+        _nv.Write("Cyberpunk 2077", Frl, 60);
+        H.Detect(new NvidiaUnsetAction("Cyberpunk 2077", Frl)).ShouldBe(ActionState.NotApplied);
+        H.Detect(new NvidiaSettingAction("Cyberpunk 2077", Frl, 60)).ShouldBe(ActionState.Applied);
+    }
+
+    [Fact]
+    public void Revert_on_predefined_setting_deletes_user_value_so_nvidia_value_returns()
+    {
+        _nv.Predefined["Cyberpunk 2077"] = new() { [Frl] = 90 };
+        var (c, _, exec) = World(Frl60("Cyberpunk 2077"));
+        exec.Execute(Plan(c, ChangeKind.Apply), RestorePointChoice.Default);
+        _nv.Read("Cyberpunk 2077", Frl).ShouldBe((60u, true));
+        exec.Execute(Plan(c, ChangeKind.Revert), RestorePointChoice.Default);
+        _nv.Read("Cyberpunk 2077", Frl).ShouldBe((90u, false));
+    }
+
+    [Fact]
     public void Snapshot_json_roundtrip()
     {
         foreach (var s in new ActionSnapshot[] { new NvidiaSnapshot("Pokémon™ \"x\"", Frl, null), new NvidiaSnapshot(G, Frl, 30) })

@@ -83,7 +83,7 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
 
         lock (_gate)
         {
-            var matches = value is { } v ? current.IsSet && current.Value == v : !current.IsSet;
+            var matches = value is { } v ? current.Value == v : !current.IsSet;
             if (matches && !_requests.ContainsKey((profile, id))) return;   // nothing to change, nothing changed before
             _requests[(profile, id)] = value;   // kept once made: it may already be applied and journaled
             Persist();

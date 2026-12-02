@@ -63,6 +63,21 @@ public class NvidiaDrsTests
     }
 
     [Fact]
+    public void Predefined_game_settings_are_not_reported_as_user_set()
+    {
+        // Review I3: NVIDIA's shipped values report location 0 too; only isCurrentPredefined == 0 means the user set it.
+        var d = Drs();
+        var sample = d.Profiles().Where(p => p.IsPredefined && p.AppCount > 0 && p.SettingCount > 0).Take(40)
+            .SelectMany(p => d.Settings(p.Name).Select(s => (p.Name, s))).ToList();
+        sample.ShouldNotBeEmpty();
+        sample.Count(x => !x.s.IsSet).ShouldBeGreaterThan(sample.Count / 2);
+        var (profile, predefined) = sample.First(x => !x.s.IsSet && x.s.Type == NvidiaSettingType.Dword);
+        var read = d.Read(profile, predefined.Id)!.Value;
+        read.IsSet.ShouldBeFalse();
+        read.Value.ShouldBe(predefined.Value);
+    }
+
+    [Fact]
     public void Missing_profile_reads_null()
     {
         var d = Drs();

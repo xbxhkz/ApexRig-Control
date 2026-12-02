@@ -101,8 +101,8 @@ public sealed unsafe class NvidiaDrs : INvidiaDrs
         var rc = api.GetSetting(s, h, id, &setting);
         if (rc == NvApi.SettingNotFound) return (null, false);
         Check(rc, "GetSetting");
-        var isSet = setting.settingLocation == 0;   // NVDRS_CURRENT_PROFILE_LOCATION
-        return (isSet && setting.settingType == 0 ? *(uint*)setting.currentValue : null, isSet);
+        var own = setting.settingLocation == 0;   // NVDRS_CURRENT_PROFILE_LOCATION (user-set or NVIDIA predefined)
+        return (own && setting.settingType == 0 ? *(uint*)setting.currentValue : null, own && setting.isCurrentPredefined == 0);
     });
 
     public void Write(string profile, uint id, uint value) => Session(true, (api, s) =>
@@ -168,7 +168,7 @@ public sealed unsafe class NvidiaDrs : INvidiaDrs
         return new NvidiaSetting(st->settingId, name.Length > 0 ? name : null, type,
             dword ? *(uint*)st->currentValue : null,
             dword && st->isPredefinedValid != 0 ? *(uint*)st->predefinedValue : null,
-            IsSet: st->settingLocation == 0,
+            IsSet: st->settingLocation == 0 && st->isCurrentPredefined == 0,   // NVIDIA's predefined values aren't user changes
             st->settingLocation switch { 0 => NvidiaValueSource.Profile, 1 or 2 => NvidiaValueSource.Global, _ => NvidiaValueSource.Default });
     }
 
