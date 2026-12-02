@@ -13,6 +13,10 @@
     <res:FractionWidthConverter x:Key="FractionWidth" />
     <res:NotNullBoolConverter x:Key="NotNullBool" />
     <res:AppliedDotConverter x:Key="AppliedDot" />
+    <res:NotConverter x:Key="Not" />
+    <res:PercentConverter x:Key="Percent" />
+    <res:VerdictTextConverter x:Key="VerdictText" />
+    <res:VerdictTintConverter x:Key="VerdictTint" />
     <res:BoolWhenNonZeroConverter x:Key="BoolWhenNonZero" />
 
     <!-- Tier brushes come from Theme/Tokens.xaml. -->

@@ -12,7 +12,8 @@ param(
     [string[]] $Pages = @('Dashboard', 'Tweaks', 'Presets', 'Impact', 'History & Restore', 'Settings'),
     [Parameter(Mandatory)] [string] $OutDir,
     [string] $Toggle = '',
-    [double] $Scale = 0.6
+    [double] $Scale = 0.6,
+    [int] $SettleMs = 1500
 )
 $ErrorActionPreference = 'Stop'
 # "pwsh -File" passes "A,B" as a single string; accept both forms.
@@ -88,7 +89,9 @@ try {
         $nav = Find-ByName $root $page
         if (-not $nav) { Write-Warning "Nav item '$page' not found"; continue }
         Invoke-Element $nav $hwnd
-        Start-Sleep -Milliseconds 1500
+        Start-Sleep -Milliseconds $SettleMs
+        $p.Refresh()
+        if (-not $p.Responding) { Write-Warning "App is not responding after opening '$page'" }
         if ($Toggle -and $page -eq 'Tweaks') {
             $t = Find-ByName $root $Toggle -Toggleable
             if ($t) { Invoke-Element $t $hwnd; Start-Sleep -Milliseconds 900 } else { Write-Warning "Toggle '$Toggle' not found" }

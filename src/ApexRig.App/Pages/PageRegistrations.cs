@@ -1,5 +1,8 @@
 using ApexRig.App.Apply;
+using ApexRig.App.Impact;
 using ApexRig.App.Presets;
+using ApexRig.Core.Impact;
+using ApexRig.Windows.Metrics;
 using ApexRig.Core.Presets;
 using ApexRig.Core.Storage;
 using ApexRig.App.Services;
@@ -27,6 +30,13 @@ public static class PageRegistrations
             sp.GetRequiredService<UserPresetStore>(), sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<IFileDialogs>(),
             PresetLoader.LoadEmbedded(), sp.GetRequiredService<IActionHandler>()));
         s.AddSingleton<PresetsPage>();
+        s.AddSingleton<KernelDpcIsrSampler>();
+        s.AddSingleton<BootDurationReader>();
+        s.AddSingleton<IMetricCollector, SystemMetricCollector>();
+        s.AddSingleton<SnapshotEngine>();
+        s.AddSingleton(sp => new SnapshotStore(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "snapshots.json")));
+        s.AddSingleton(sp => new ImpactViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<SnapshotEngine>(),
+            sp.GetRequiredService<SnapshotStore>(), () => DateTimeOffset.Now - TimeSpan.FromMilliseconds(Environment.TickCount64)));
         s.AddSingleton<ImpactPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();

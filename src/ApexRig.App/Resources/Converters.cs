@@ -146,3 +146,46 @@ public sealed class AppliedDotConverter : IValueConverter
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
 }
+
+public sealed class NotConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => value is not true;
+}
+
+/// <summary>0..1 → 0..100 for progress rings.</summary>
+public sealed class PercentConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) => value is double d ? d * 100 : 0.0;
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+/// <summary>Impact delta pill colors: green only for a real improvement, rose for a real regression, neutral otherwise.</summary>
+public sealed class VerdictTextConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture) =>
+        Application.Current.Resources[value switch
+        {
+            ApexRig.Core.Impact.DeltaVerdict.Better => "PositiveBrush",
+            ApexRig.Core.Impact.DeltaVerdict.Worse => "TierCriticalBrush",
+            _ => "TextSecondaryBrush",
+        }];
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+public sealed class VerdictTintConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        var c = value switch
+        {
+            ApexRig.Core.Impact.DeltaVerdict.Better => ApexRig.App.Theme.ThemeTokens.Positive,
+            ApexRig.Core.Impact.DeltaVerdict.Worse => ApexRig.App.Theme.ThemeTokens.TierCritical,
+            _ => System.Windows.Media.Colors.White,
+        };
+        var b = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromArgb(38, c.R, c.G, c.B));
+        b.Freeze();
+        return b;
+    }
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => throw new NotSupportedException();
+}

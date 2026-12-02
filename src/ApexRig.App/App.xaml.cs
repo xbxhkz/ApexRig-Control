@@ -11,6 +11,29 @@ namespace ApexRig.App;
 public partial class App : Application
 {
     private IHost? _host;
+    private string? _errorLog;
+
+    /// <summary>
+    /// Last line of defence: log the full exception next to the journal and tell the user, instead of a silent
+    /// blank window or a crash. The app keeps running; nothing is applied by this path.
+    /// </summary>
+    private void OnUnhandled(object sender, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+    {
+        e.Handled = true;
+        Report(e.Exception);
+    }
+
+    /// <summary>Logs and shows an unexpected error without closing the app.</summary>
+    public static void Report(Exception ex) => (Current as App)?.ReportCore(ex);
+
+    private void ReportCore(Exception exception)
+    {
+        var nl = Environment.NewLine;
+        try { if (_errorLog is not null) File.AppendAllText(_errorLog, $"[{DateTimeOffset.Now:O}] {exception}{nl}{nl}"); }
+        catch (IOException) { }
+        MessageBox.Show($"Something went wrong: {exception.Message}{nl}{nl}Details were saved to {_errorLog}.",
+            "ApexRig-Control", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -35,6 +58,8 @@ public partial class App : Application
         }
 
         _host = Hosting.Build(AppContext.BaseDirectory, catalog);
+        _errorLog = Path.Combine(_host.Services.GetRequiredService<ApexRig.Core.Storage.DataPaths>().Root, "error.log");
+        DispatcherUnhandledException += OnUnhandled;
         var motion = _host.Services.GetRequiredService<ApexRig.App.Motion.MotionPolicy>();
         ApexRig.App.Motion.Motion.Policy = motion;
         Microsoft.Win32.SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.Invoke(motion.Refresh);

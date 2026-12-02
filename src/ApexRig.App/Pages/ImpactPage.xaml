@@ -1,6 +1,163 @@
 <Page x:Class="ApexRig.App.Pages.ImpactPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:motion="clr-namespace:ApexRig.App.Motion"
+      x:Name="Root"
       Title="Impact">
-    <TextBlock Text="Impact" Style="{StaticResource PageTitle}" Margin="32,24" />
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="24,12,24,96" MaxWidth="1100" HorizontalAlignment="Left">
+            <TextBlock Text="Impact" Style="{StaticResource PageTitle}" Margin="0,0,0,2" />
+            <TextBlock Text="What your applied tweaks change, and what they measurably do to an idle PC."
+                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,16" />
+
+            <ui:InfoBar Title="Heads up" Severity="Warning" IsClosable="False" Margin="0,0,0,12"
+                        Message="{Binding Warning}" IsOpen="{Binding Warning, Converter={StaticResource NotNullBool}}" />
+
+            <!-- What's changed -->
+            <TextBlock Text="WHAT'S CHANGED" Style="{StaticResource SectionLabel}" Margin="0,0,0,8" />
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
+                <WrapPanel VerticalAlignment="Center">
+                    <TextBlock Text="Applied:" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="SafeCount" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text=" Safe" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="AdvancedCount" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TierAdvancedBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text=" Advanced" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                    <TextBlock x:Name="CriticalCount" FontSize="20" FontWeight="SemiBold" Foreground="{StaticResource TierCriticalBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text=" Critical" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,16,0" VerticalAlignment="Center" />
+                    <Border Style="{StaticResource Pill}" Background="#33F59E0B"
+                            Visibility="{Binding Summary.RestartPending, Converter={StaticResource VisibleWhen}}">
+                        <TextBlock Text="Restart pending" FontSize="12" Foreground="{StaticResource TierAdvancedBrush}" />
+                    </Border>
+                </WrapPanel>
+            </Border>
+            <TextBlock Text="Nothing is applied yet. Apply tweaks or a preset and their effects are summarised here."
+                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,12"
+                       Visibility="{Binding Summary.Groups.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+            <ItemsControl ItemsSource="{Binding Summary.Groups}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Width="340" Margin="0,0,12,12"
+                                motion:Motion.HoverLift="True" motion:Motion.EnterOnLoad="True">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Style="{StaticResource IconTile}" Width="32" Height="32" Margin="0,0,10,0">
+                                        <ui:SymbolIcon Symbol="Tag24" Foreground="White" FontSize="16" />
+                                    </Border>
+                                    <TextBlock Text="{Binding Affects}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               Foreground="{StaticResource TextPrimaryBrush}" />
+                                </StackPanel>
+                                <ItemsControl ItemsSource="{Binding TweakTitles}" Margin="0,10,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding}" FontSize="12" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <ItemsControl ItemsSource="{Binding Breaks}" Margin="0,8,0,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock FontSize="12" TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}">
+                                                <Run Text="⚠ " Foreground="{StaticResource TierAdvancedBrush}" /><Run Text="{Binding Feature, Mode=OneWay}" />
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <!-- Measure -->
+            <TextBlock Text="MEASURE" Style="{StaticResource SectionLabel}" Margin="0,16,0,8" />
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,12">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="Take a 60-second snapshot" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="Close apps and leave the PC idle while it measures. Take one before applying tweaks and one after (restart first if asked)."
+                                   TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,4,0,10" />
+                        <ui:TextBox Text="{Binding NewLabel, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="Snapshot name" Width="260"
+                                    HorizontalAlignment="Left" IsEnabled="{Binding IsSampling, Converter={StaticResource Not}}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="16,0,0,0">
+                        <ui:Button Content="Take 60-second snapshot" Appearance="Primary" Command="{Binding TakeSnapshotCommand}"
+                                   Icon="{ui:SymbolIcon Timer24}"
+                                   Visibility="{Binding IsSampling, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsSampling, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel Width="160" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <ProgressBar Minimum="0" Maximum="1" Value="{Binding Progress, Mode=OneWay}" Height="4" />
+                                <TextBlock Text="{Binding Progress, Mode=OneWay, StringFormat={}{0:P0} measured}" FontSize="11" Margin="0,4,0,0"
+                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                            </StackPanel>
+                            <ui:Button Content="Cancel" Command="{Binding CancelCommand}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Compare -->
+            <TextBlock Text="COMPARE" Style="{StaticResource SectionLabel}" Margin="0,8,0,8" />
+            <Border Style="{StaticResource GlassCard}">
+                <StackPanel>
+                    <WrapPanel Margin="0,0,0,12">
+                        <TextBlock Text="Before" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <ComboBox ItemsSource="{Binding Snapshots}" SelectedItem="{Binding Before}" Width="240" Margin="0,0,16,0"
+                                  DisplayMemberPath="Label" />
+                        <TextBlock Text="After" VerticalAlignment="Center" Margin="0,0,8,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                        <ComboBox ItemsSource="{Binding Snapshots}" SelectedItem="{Binding After}" Width="240" DisplayMemberPath="Label" />
+                    </WrapPanel>
+                    <TextBlock Text="Take two snapshots to compare them."
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               Visibility="{Binding Rows.Count, Converter={StaticResource VisibleWhen}, ConverterParameter=invert}" />
+                    <ItemsControl x:Name="RowList" ItemsSource="{Binding Rows}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="0,6" ToolTip="{Binding Tooltip}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="220" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="210" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" Foreground="{StaticResource TextPrimaryBrush}" />
+                                    <StackPanel Grid.Column="1" Margin="8,0">
+                                        <Grid x:Name="BarTrack">
+                                            <Border Style="{StaticResource ProgressSegmentTrack}" Height="6" />
+                                            <Border x:Name="BeforeBar" Height="6" CornerRadius="3" HorizontalAlignment="Left" Width="0"
+                                                    Background="{StaticResource TextSecondaryBrush}" Opacity="0.6" />
+                                        </Grid>
+                                        <Grid Margin="0,4,0,0">
+                                            <Border Style="{StaticResource ProgressSegmentTrack}" Height="6" />
+                                            <Border x:Name="AfterBar" Height="6" CornerRadius="3" HorizontalAlignment="Left" Width="0"
+                                                    Background="{StaticResource AccentGradientBrush}" />
+                                        </Grid>
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">
+                                            <Run Text="{Binding BeforeText, Mode=OneWay}" /><Run Text="  →  " /><Run Text="{Binding AfterText, Mode=OneWay}" Foreground="{StaticResource TextPrimaryBrush}" />
+                                        </TextBlock>
+                                        <Border Style="{StaticResource Pill}" HorizontalAlignment="Left" Margin="0,4,0,0"
+                                                Background="{Binding Verdict, Converter={StaticResource VerdictTint}}">
+                                            <TextBlock Text="{Binding DeltaText}" FontSize="11" TextWrapping="Wrap" MaxWidth="190"
+                                                       Foreground="{Binding Verdict, Converter={StaticResource VerdictText}}" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding DisclaimerText}" Margin="0,12,0,0" FontStyle="Italic" Foreground="{StaticResource TextSecondaryBrush}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
 </Page>

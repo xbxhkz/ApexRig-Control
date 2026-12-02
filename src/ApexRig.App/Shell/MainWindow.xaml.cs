@@ -54,7 +54,13 @@ public partial class MainWindow : FluentWindow
         MainNav.SelectedItem = ShellNavigation.Main.Contains(item!) ? item : null;
         FooterNav.SelectedItem = ShellNavigation.Footer.Contains(item!) ? item : null;
         _syncingSelection = false;
-        PageHost.Navigate(_services.GetRequiredService(pageType));
+        Show(pageType);
+    }
+
+    private void Show(Type pageType)
+    {
+        try { PageHost.Navigate(_services.GetRequiredService(pageType)); }
+        catch (Exception ex) { App.Report(ex); }
     }
 
     private void OnNavSelected(ListBox source, ListBox other, SelectionChangedEventArgs e)
@@ -63,7 +69,7 @@ public partial class MainWindow : FluentWindow
         _syncingSelection = true;
         other.SelectedItem = null;
         _syncingSelection = false;
-        PageHost.Navigate(_services.GetRequiredService(item.PageType));
+        Show(item.PageType);
     }
 
     private void OnNavigated(object sender, NavigationEventArgs e)
