@@ -57,6 +57,12 @@ public static class Hosting
             ApexRig.Core.Dynamic.MsiReference.LoadEmbedded(),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "msi-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.MsiTweakSource>());
+        // NVIDIA driver profile settings (hidden when there's no NVIDIA GPU/driver).
+        s.AddSingleton<INvidiaDrs, ApexRig.Windows.Nvidia.NvidiaDrs>();
+        s.AddSingleton(sp => new ApexRig.Core.Dynamic.NvidiaTweakSource(sp.GetRequiredService<INvidiaDrs>(),
+            ApexRig.Core.Nvidia.NvidiaCurated.LoadEmbedded(), ApexRig.Core.Nvidia.NvidiaSettingNames.LoadEmbedded(),
+            new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "nvidia-requests.json"))));
+        s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.NvidiaTweakSource>());
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());
@@ -66,7 +72,7 @@ public static class Hosting
         s.AddSingleton<IJournal>(_ => new FileJournal(paths.JournalFile));
         s.AddSingleton<IActionHandler>(sp => new ActionDispatcher(
             sp.GetRequiredService<IRegistryAccess>(), sp.GetRequiredService<IServiceAccess>(),
-            sp.GetRequiredService<IScheduledTaskAccess>(), sp.GetRequiredService<IPowerAccess>()));
+            sp.GetRequiredService<IScheduledTaskAccess>(), sp.GetRequiredService<IPowerAccess>(), sp.GetRequiredService<INvidiaDrs>()));
         s.AddSingleton(sp => new BatchExecutor(
             sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IJournal>(), sp.GetRequiredService<IRestorePoints>(),
             sp.GetRequiredService<IShellControl>(), user.User, sp.GetRequiredService<TimeProvider>()));

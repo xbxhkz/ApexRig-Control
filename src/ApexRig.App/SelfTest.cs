@@ -11,6 +11,10 @@ namespace ApexRig.App;
 /// package being broken; reported as SKIP, because the natives step already proves the DLLs are packaged.</param>
 public sealed record EtwProbeResult(string? Failure, bool Environmental);
 
+/// <param name="Available">false on PCs without an NVIDIA GPU/driver (reported as SKIP).</param>
+/// <param name="Failure">set when the driver is there but reading it failed.</param>
+public sealed record NvidiaProbeResult(bool Available, string? Failure);
+
 /// <summary>
 /// Packaging smoke check (<c>--selftest</c>): proves the published single-file exe can build its whole UI, load every
 /// embedded reference and start an ETW session. Applies nothing; refuses to run unless data is portable, so a run
@@ -34,7 +38,8 @@ public static class SelfTest
     /// <param name="nativeProbe">Checks TraceEvent's native DLLs are in the bundle and load; null = ok, else the reason.</param>
     /// <param name="etwProbe">Runs the DPC/ISR sampler for the given time.</param>
     public static int Run(IServiceProvider services, DataPaths paths, IReadOnlyList<Type> uiTypes,
-        Func<string?> nativeProbe, Func<TimeSpan, EtwProbeResult> etwProbe, Action<string> log)
+        Func<string?> nativeProbe, Func<TimeSpan, EtwProbeResult> etwProbe, Func<NvidiaProbeResult> nvidiaProbe,
+        Action<string> log)
     {
         if (!paths.IsPortable)
         {
@@ -51,6 +56,12 @@ public static class SelfTest
             : MsiReference.LoadEmbedded().Count == 0 ? "no MSI reference"
             : null));
         steps.Add(("natives", nativeProbe));
+        steps.Add(("nvidia", () =>
+        {
+            var r = nvidiaProbe();
+            if (!r.Available) { log($"SKIP nvidia: {r.Failure ?? "not available"}"); return Skipped; }
+            return r.Failure;
+        }));
         steps.Add(("etw", () =>
         {
             var r = etwProbe(TimeSpan.FromSeconds(1));

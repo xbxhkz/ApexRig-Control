@@ -26,9 +26,9 @@ public sealed class SelfTestTests : IDisposable
     }
 
     private int Run(bool portable = true, Type[]? ui = null, string? etwFailure = null, bool etwEnvironmental = false,
-        string? nativeFailure = null) =>
+        string? nativeFailure = null, NvidiaProbeResult? nvidia = null) =>
         SelfTest.Run(Services(), new DataPaths(_dir, portable), ui ?? [typeof(StubPage)], () => nativeFailure,
-            _ => new EtwProbeResult(etwFailure, etwEnvironmental), _log.Add);
+            _ => new EtwProbeResult(etwFailure, etwEnvironmental), () => nvidia ?? new NvidiaProbeResult(true, null), _log.Add);
 
     [Fact]
     public void Selftest_refuses_without_portable_data()
@@ -54,6 +54,27 @@ public sealed class SelfTestTests : IDisposable
         // e.g. GitHub's hosted runners: 0x80071069, or an unelevated dev shell.
         Run(etwFailure: "Kernel event tracing is in use by another tool or blocked", etwEnvironmental: true).ShouldBe(0);
         _log.Last().ShouldBe("SKIP etw: Kernel event tracing is in use by another tool or blocked");
+    }
+
+    [Fact]
+    public void Selftest_skips_nvidia_when_unavailable()
+    {
+        Run(nvidia: new NvidiaProbeResult(false, "No NVIDIA GPU or driver")).ShouldBe(0);
+        _log.ShouldContain("SKIP nvidia: No NVIDIA GPU or driver");
+    }
+
+    [Fact]
+    public void Selftest_passes_nvidia_when_available()
+    {
+        Run().ShouldBe(0);
+        _log.ShouldContain("PASS nvidia");
+    }
+
+    [Fact]
+    public void Selftest_fails_when_available_nvidia_errors()
+    {
+        Run(nvidia: new NvidiaProbeResult(true, "DRS session failed (-3)")).ShouldBe(2);
+        _log.Last().ShouldBe("FAIL nvidia: DRS session failed (-3)");
     }
 
     [Fact]
@@ -84,7 +105,7 @@ public sealed class SelfTestTests : IDisposable
     public void Selftest_fails_when_a_step_throws()
     {
         var code = SelfTest.Run(Services(), new DataPaths(_dir, true), [typeof(StubPage)], () => null,
-            _ => throw new DllNotFoundException("msdia140.dll"), _log.Add);
+            _ => throw new DllNotFoundException("msdia140.dll"), () => new NvidiaProbeResult(true, null), _log.Add);
         code.ShouldBe(2);
         _log.Last().ShouldContain("msdia140.dll");
     }

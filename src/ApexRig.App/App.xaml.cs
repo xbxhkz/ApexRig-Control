@@ -93,7 +93,8 @@ public partial class App : Application
             ui.AddRange(ShellNavigation.Main.Concat(ShellNavigation.Footer).Select(n => n.PageType));
             var sampler = host.Services.GetRequiredService<ApexRig.Windows.Metrics.IDpcIsrSampler>();
             code = SelfTest.Run(host.Services, paths, ui, ProbeTraceEventNatives,
-                d => SelfTest.ClassifyEtw(sampler.Run(d, CancellationToken.None).UnavailableReason), log.Add);
+                d => SelfTest.ClassifyEtw(sampler.Run(d, CancellationToken.None).UnavailableReason),
+                () => ProbeNvidia(host.Services), log.Add);
         }
         catch (Exception ex)
         {
@@ -120,6 +121,20 @@ public partial class App : Application
             System.Runtime.InteropServices.NativeLibrary.Free(handle);
         }
         return null;
+    }
+
+    private static NvidiaProbeResult ProbeNvidia(IServiceProvider services)
+    {
+        var drs = services.GetRequiredService<ApexRig.Core.Platform.INvidiaDrs>();
+        if (!drs.IsAvailable) return new NvidiaProbeResult(false, drs.UnavailableReason);
+        try
+        {
+            services.GetRequiredService<ApexRig.Core.Dynamic.NvidiaTweakSource>();
+            return string.IsNullOrEmpty(drs.GlobalProfileName())
+                ? new NvidiaProbeResult(true, "the global profile has no name")
+                : new NvidiaProbeResult(true, null);
+        }
+        catch (Exception ex) { return new NvidiaProbeResult(true, ex.Message); }
     }
 
     private void Fatal(string message)
