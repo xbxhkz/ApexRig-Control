@@ -12,6 +12,13 @@ public sealed unsafe class NvidiaDrs : INvidiaDrs
     private readonly NvApi? _api;
     private readonly Lock _gate = new();
 
+    // Loading the driver's settings store costs ~110 ms, so reads share one loaded session for a short while.
+    // Writes always use a fresh session and drop the cached one, so a read after a write sees the change.
+    // Changes made by other tools (NVIDIA App) show up once the cache expires.
+    public static readonly TimeSpan ReadSessionLifetime = TimeSpan.FromSeconds(2);
+    private nint _readSession;
+    private long _readSessionStarted;
+
     public NvidiaDrs()
     {
         try { _api = NvApi.TryLoad(out var reason); UnavailableReason = reason; }
@@ -149,17 +156,46 @@ public sealed unsafe class NvidiaDrs : INvidiaDrs
         var api = _api ?? throw new InvalidOperationException($"NVIDIA driver settings are not available: {UnavailableReason}");
         lock (_gate)
         {
-            nint s;
-            Check(api.CreateSession(&s), "CreateSession");
+            if (!save)
+            {
+                var s = ReadSession(api);
+                try { return work(api, s); }
+                catch { DropReadSession(api); throw; }   // never reuse a session after a failure
+            }
+
+            DropReadSession(api);
+            nint w;
+            Check(api.CreateSession(&w), "CreateSession");
             try
             {
-                Check(api.LoadSettings(s), "LoadSettings");
-                var result = work(api, s);
-                if (save) Check(api.SaveSettings(s), "SaveSettings");
+                Check(api.LoadSettings(w), "LoadSettings");
+                var result = work(api, w);
+                Check(api.SaveSettings(w), "SaveSettings");
                 return result;
             }
-            finally { api.DestroySession(s); }
+            finally { api.DestroySession(w); }
         }
+    }
+
+    private nint ReadSession(NvApi api)
+    {
+        if (_readSession != 0 && System.Diagnostics.Stopwatch.GetElapsedTime(_readSessionStarted) < ReadSessionLifetime)
+            return _readSession;
+        DropReadSession(api);
+        nint s;
+        Check(api.CreateSession(&s), "CreateSession");
+        var rc = api.LoadSettings(s);
+        if (rc != NvApi.Ok) { api.DestroySession(s); Check(rc, "LoadSettings"); }
+        _readSession = s;
+        _readSessionStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+        return s;
+    }
+
+    private void DropReadSession(NvApi api)
+    {
+        if (_readSession == 0) return;
+        api.DestroySession(_readSession);
+        _readSession = 0;
     }
 
     private static nint? Find(NvApi api, nint s, string profile)

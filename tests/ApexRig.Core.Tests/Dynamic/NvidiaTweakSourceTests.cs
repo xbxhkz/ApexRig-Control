@@ -134,6 +134,17 @@ public sealed class NvidiaTweakSourceTests : IDisposable
     }
 
     [Fact]
+    public void Requests_are_capped()
+    {
+        // Review I4: requests never expire, so their number must be bounded.
+        var s = Source();
+        for (uint i = 0; i < NvidiaTweakSource.MaxRequests; i++) { _nv.Values[G][0x20000000 + i] = 0; s.Request(G, 0x20000000 + i, 1); }
+        _nv.Values[G][0x2FFFFFFF] = 0;
+        Should.Throw<InvalidOperationException>(() => s.Request(G, 0x2FFFFFFF, 1)).Message.ShouldContain("too many", Case.Insensitive);
+        s.Request(G, 0x20000000, 2);   // replacing an existing request is still fine
+    }
+
+    [Fact]
     public void Persisted_hostile_entries_dropped()
     {
         File.WriteAllText(Path.Combine(_dir, "nvidia-requests.json"),

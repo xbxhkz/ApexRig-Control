@@ -88,6 +88,18 @@ public class NvidiaDrsTests
     }
 
     [Fact]
+    public void Consecutive_reads_reuse_a_loaded_session()
+    {
+        // Review I4: each read used to reload the whole settings store (~110 ms).
+        var d = Drs();
+        var g = d.GlobalProfileName();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 20; i++) d.Read(g, FrlFps);
+        sw.Stop();
+        sw.ElapsedMilliseconds.ShouldBeLessThan(800);
+    }
+
+    [Fact]
     public void Missing_profile_reads_null()
     {
         var d = Drs();

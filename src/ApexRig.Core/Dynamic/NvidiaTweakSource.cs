@@ -15,6 +15,9 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
     public const string Category = "NVIDIA driver settings";
     public const int MaxProfileName = 2047;
 
+    /// <summary>Requests are kept (they may be applied and journaled), so their number is bounded.</summary>
+    public const int MaxRequests = 500;
+
     /// <summary>On-disk form of one request. Value null = reset to the driver default.</summary>
     public sealed record PersistedRequest(string Profile, uint SettingId, uint? Value);
 
@@ -35,7 +38,8 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
         _names = names.ToDictionary(n => n.Id);
         _store = store;
         foreach (var e in store?.Load<PersistedRequest>() ?? [])
-            if (IsValidProfileName(e.Profile)) _requests[(e.Profile, e.SettingId)] = e.Value;   // untrusted file: re-validate
+            if (_requests.Count < MaxRequests && IsValidProfileName(e.Profile))
+                _requests[(e.Profile, e.SettingId)] = e.Value;   // untrusted file: re-validate and cap
     }
 
     public static string IdFor(string profile, uint settingId) =>
@@ -87,6 +91,9 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
         {
             var matches = value is { } v ? current.Value == v : !current.IsSet;
             if (matches && !_requests.ContainsKey((profile, id))) return;   // nothing to change, nothing changed before
+            if (!_requests.ContainsKey((profile, id)) && _requests.Count >= MaxRequests)
+                throw new InvalidOperationException($"ApexRig is already tracking too many NVIDIA changes ({MaxRequests}). " +
+                    "Apply or undo some first.");
             _requests[(profile, id)] = value;   // kept once made: it may already be applied and journaled
             Persist();
         }
