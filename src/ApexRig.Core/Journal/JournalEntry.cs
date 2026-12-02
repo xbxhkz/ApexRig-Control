@@ -2,7 +2,9 @@ using ApexRig.Core.Engine;
 
 namespace ApexRig.Core.Journal;
 
-public enum JournalKind { BatchStarted, Before, Applied, Failed, Reverted, BatchCompleted, RestorePoint, OwnBackupAcknowledged }
+public enum JournalKind { BatchStarted, Before, Applied, Failed, Reverted, BatchCompleted, RestorePoint, OwnBackupAcknowledged,
+    /// <summary>A change made outside the tweak engine (e.g. an NVIDIA driver install): shown in History, never revertible.</summary>
+    Note }
 
 /// <param name="Target">"machine" or the user SID the change targets.</param>
 /// <param name="Detail">

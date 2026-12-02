@@ -152,4 +152,26 @@ public sealed class HistoryViewModelTests : IDisposable
         _w.State.Refresh();
         vm.Batches.Single().Kind.ShouldBe("Reset");
     }
+
+    [Fact]
+    public void Driver_note_is_listed_and_never_revertible()
+    {
+        var vm = Vm(Safe("a.a"));
+        var batch = Guid.NewGuid();
+        var at = DateTimeOffset.UtcNow;
+        void Log(JournalKind k, string? d) => _w.Journal.Append(new JournalEntry(batch, at, k, null, JournalEntry.MachineTarget, null, null, d));
+        Log(JournalKind.BatchStarted, "NVIDIA driver 621.47");
+        Log(JournalKind.RestorePoint, "Created");
+        Log(JournalKind.Note, "NVIDIA driver 621.47 installed (slim; removed: Display.NvApp). If something goes wrong: …");
+        Log(JournalKind.BatchCompleted, null);
+        _w.State.Refresh();
+
+        var row = vm.Batches.ShouldHaveSingleItem();
+        row.Kind.ShouldBe("Driver");
+        row.Titles.ShouldStartWith("NVIDIA driver 621.47 installed (slim");
+        row.RestorePointText.ShouldBe("Restore point created");
+        row.CanRevert.ShouldBeFalse();
+        row.Incomplete.ShouldBeFalse();
+        vm.CanRevertAll.ShouldBeFalse();
+    }
 }

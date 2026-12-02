@@ -20,8 +20,8 @@ public sealed class BatchExecutor(
     IActionHandler handler, IJournal journal, IRestorePoints restorePoints, IShellControl shell,
     InteractiveUser? user, TimeProvider time)
 {
-    public const string FrequencyValueName = "SystemRestorePointCreationFrequency";
-    public const string FrequencyKeyPath = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\SystemRestore";
+    public const string FrequencyValueName = RestorePointGate.FrequencyValueName;
+    public const string FrequencyKeyPath = RestorePointGate.FrequencyKeyPath;
 
     public BatchResult Execute(BatchPlan plan, RestorePointChoice choice)
     {
@@ -35,7 +35,7 @@ public sealed class BatchExecutor(
         Log(JournalKind.BatchStarted, detail: $"{plan.Changes.Count} change(s)");
 
         var rp = CreateRestorePoint(plan, choice, batch, Log);
-        Log(JournalKind.RestorePoint, detail: rp.Detail is null ? rp.Outcome.ToString() : $"{rp.Outcome}: {rp.Detail}");
+        Log(JournalKind.RestorePoint, detail: RestorePointGate.Describe(rp));
 
         if (rp.Outcome != RestorePointOutcome.Created && plan.HighestTier == Tier.Critical && choice != RestorePointChoice.OwnBackup)
         {
@@ -68,39 +68,9 @@ public sealed class BatchExecutor(
 
     private delegate void LogFn(JournalKind k, string? tweak = null, string? target = null, int? idx = null, ActionSnapshot? snap = null, string? detail = null);
 
-    private RestorePointResult CreateRestorePoint(BatchPlan plan, RestorePointChoice choice, Guid batch, LogFn log)
-    {
-        var description = $"ApexRig-Control: before {plan.Changes.Count} change(s)";
-        try
-        {
-            switch (choice)
-            {
-                case RestorePointChoice.EnableSystemRestore:
-                    restorePoints.EnableOnSystemDrive();
-                    return restorePoints.TryCreate(description);
-
-                case RestorePointChoice.LiftLimitOnce:
-                    var original = restorePoints.GetCreationFrequencyMinutes();
-                    var snap = new RegistrySnapshot(RegHive.Machine, FrequencyKeyPath, FrequencyValueName,
-                        original is { } m ? new RegistryValue(RegKind.DWord, (uint)m) : null);
-                    log(JournalKind.Before, snap: snap, detail: FrequencyValueName);
-                    restorePoints.SetCreationFrequencyMinutes(0);
-                    try { return restorePoints.TryCreate(description); }
-                    finally
-                    {
-                        restorePoints.SetCreationFrequencyMinutes(original);
-                        log(JournalKind.Reverted, idx: null, detail: batch.ToString());
-                    }
-
-                default:
-                    return restorePoints.TryCreate(description);
-            }
-        }
-        catch (Exception ex)
-        {
-            return new RestorePointResult(RestorePointOutcome.Failed, ex.Message);
-        }
-    }
+    private RestorePointResult CreateRestorePoint(BatchPlan plan, RestorePointChoice choice, Guid batch, LogFn log) =>
+        RestorePointGate.Create(restorePoints, choice, $"ApexRig-Control: before {plan.Changes.Count} change(s)", batch,
+            (kind, snap, detail) => log(kind, snap: snap, detail: detail));
 
     private ItemResult Apply(TweakDefinition t, LogFn log)
     {

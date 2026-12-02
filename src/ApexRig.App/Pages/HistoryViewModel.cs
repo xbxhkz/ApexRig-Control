@@ -67,14 +67,16 @@ public sealed partial class HistoryViewModel : ObservableObject
         foreach (var (id, at, tweakIds) in JournalQueries.Batches(all))
         {
             var entries = all.Where(e => e.BatchId == id).ToList();
-            if (tweakIds.Count == 0) continue; // e.g. a batch blocked before any change
+            var notes = entries.Where(e => e.Kind == JournalKind.Note && e.Detail is not null).Select(e => e.Detail!).ToList();
+            if (tweakIds.Count == 0 && notes.Count == 0) continue; // e.g. a batch blocked before any change
             var applied = entries.Any(e => e.Kind == JournalKind.Before && e.TweakId is not null);
             var rp = entries.LastOrDefault(e => e.Kind == JournalKind.RestorePoint)?.Detail ?? "";
             Batches.Add(new BatchRow(
                 id, at,
-                entries.Any(e => e.Kind == JournalKind.Applied && e.Detail == BatchExecutor.ResetDetail) ? "Reset"
+                notes.Count > 0 && tweakIds.Count == 0 ? "Driver"    // recorded only; undone through Windows, not here
+                    : entries.Any(e => e.Kind == JournalKind.Applied && e.Detail == BatchExecutor.ResetDetail) ? "Reset"
                     : applied ? "Applied" : "Undo",
-                string.Join(", ", tweakIds.Select(t => _state.Catalog.Find(t)?.Title ?? t)),
+                string.Join(", ", tweakIds.Select(t => _state.Catalog.Find(t)?.Title ?? t).Concat(notes)),
                 rp.StartsWith(nameof(Core.Platform.RestorePointOutcome.Created), StringComparison.Ordinal)
                     ? "Restore point created"
                     : $"No restore point ({rp})",
