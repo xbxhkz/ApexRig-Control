@@ -78,6 +78,16 @@ public class NvidiaDrsTests
     }
 
     [Fact]
+    public void Available_settings_report_their_real_type()
+    {
+        // Review I2: unset text settings must not be treated as numbers.
+        var all = Drs().AvailableSettings().ToDictionary(s => s.Id);
+        all[0x10354FF8].Type.ShouldBe(NvidiaSettingType.String);   // CUDA_EXCLUDED_GPUS: a GPU-id list
+        all[FrlFps].Type.ShouldBe(NvidiaSettingType.Dword);
+        all.Values.Count(s => s.Type == NvidiaSettingType.Dword).ShouldBeGreaterThan(80);
+    }
+
+    [Fact]
     public void Missing_profile_reads_null()
     {
         var d = Drs();

@@ -24,6 +24,7 @@ public sealed partial class NvidiaViewModel : ObservableObject
     private readonly Dictionary<uint, NvidiaSettingName> _names;
     private readonly IFileDialogs _dialogs;
     private Dictionary<uint, string> _driverNames = [];
+    private Dictionary<uint, NvidiaSettingType> _availableTypes = [];
     private List<NvidiaSettingRow> _allRows = [];
 
     public NvidiaViewModel(CatalogState state, INvidiaDrs drs, NvidiaTweakSource source, ChangeSet pending, SettingsStore settings,
@@ -46,7 +47,9 @@ public sealed partial class NvidiaViewModel : ObservableObject
             try
             {
                 GlobalProfile = drs.GlobalProfileName();
-                _driverNames = drs.AvailableSettings().GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First().Name);
+                var available = drs.AvailableSettings().GroupBy(s => s.Id).Select(g => g.First()).ToList();
+                _driverNames = available.ToDictionary(s => s.Id, s => s.Name);
+                _availableTypes = available.ToDictionary(s => s.Id, s => s.Type);
             }
             catch (InvalidOperationException ex) { IsAvailable = false; UnavailableReason = ex.Message; }
         }
@@ -142,7 +145,10 @@ public sealed partial class NvidiaViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Warning = $"Couldn't read the file: {ex.Message}"; return; }
 
-        var known = new HashSet<uint>(_curated.Keys.Concat(_names.Keys).Concat(_driverNames.Keys));
+        // Only settings known to be numbers: the driver says DWORD, or ApexRig has value labels for a hidden setting.
+        var known = new HashSet<uint>(_availableTypes.Where(kv => kv.Value == NvidiaSettingType.Dword).Select(kv => kv.Key)
+            .Concat(_curated.Values.Where(c => c.Values.Count > 0 && !_availableTypes.ContainsKey(c.Id)).Select(c => c.Id))
+            .Concat(_names.Values.Where(n => n.Values.Count > 0 && !_availableTypes.ContainsKey(n.Id)).Select(n => n.Id)));
         var result = NvidiaProfileExport.Import(json, known.Contains);
         if (result.Error is not null) { Warning = result.Error; return; }
         var profile = result.Profile!;
@@ -276,7 +282,8 @@ public sealed partial class NvidiaViewModel : ObservableObject
         var options = labels.Select(l => new ValueOption(l.Value, l.Label)).ToList();
         string Text(uint v) => options.FirstOrDefault(o => o.Value == v)?.Label ?? $"0x{v:X8}";
 
-        var type = setting?.Type ?? NvidiaSettingType.Dword;
+        // Rows exist only for the driver's public settings and settings the profile has, so the type is always known.
+        var type = setting?.Type ?? _availableTypes.GetValueOrDefault(id, NvidiaSettingType.Binary);
         var current = setting is null ? "Not set (driver default)"
             : type != NvidiaSettingType.Dword ? "(text value)"
             : Text(setting.Value ?? 0);

@@ -14,7 +14,9 @@ public sealed record NvidiaProfile(string Name, bool IsPredefined, int AppCount,
 public sealed record NvidiaSetting(uint Id, string? DriverName, NvidiaSettingType Type, uint? Value, uint? DefaultValue,
     bool IsSet, NvidiaValueSource Source);
 
-public sealed record NvidiaAvailableSetting(uint Id, string Name, IReadOnlyList<uint> ValidValues);
+/// <param name="Type">The setting's real type; only Dword settings are editable.</param>
+public sealed record NvidiaAvailableSetting(uint Id, string Name, IReadOnlyList<uint> ValidValues,
+    NvidiaSettingType Type = NvidiaSettingType.Dword);
 
 /// <summary>
 /// NVIDIA driver profile settings (NvAPI DRS). Profiles are addressed by name. Only DWORD settings are writable.

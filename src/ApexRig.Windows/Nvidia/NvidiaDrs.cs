@@ -83,14 +83,21 @@ public sealed unsafe class NvidiaDrs : INvidiaDrs
         var ids = new uint[8192];
         uint count = (uint)ids.Length;
         fixed (uint* p = ids) Check(api.EnumAvailableSettingIds(p, &count), "EnumAvailableSettingIds");
+        count = Math.Min(count, (uint)ids.Length);
         var name = stackalloc char[2048];
         var list = new List<NvidiaAvailableSetting>((int)count);
-        for (var i = 0; i < count; i++)
+        var values = (DrsSettingValues*)NativeMemory.AllocZeroed((nuint)sizeof(DrsSettingValues));
+        try
         {
-            new Span<char>(name, 2048).Clear();
-            if (api.GetSettingNameFromId(ids[i], name) != NvApi.Ok) continue;
-            list.Add(new NvidiaAvailableSetting(ids[i], new string(name).TrimEnd('\0'), []));
+            for (var i = 0; i < count; i++)
+            {
+                new Span<char>(name, 2048).Clear();
+                if (api.GetSettingNameFromId(ids[i], name) != NvApi.Ok) continue;
+                var (type, valid) = TypeAndValues(api, ids[i], values);
+                list.Add(new NvidiaAvailableSetting(ids[i], new string(name).TrimEnd('\0'), valid, type));
+            }
         }
+        finally { NativeMemory.Free(values); }
         return (IReadOnlyList<NvidiaAvailableSetting>)list;
     });
 
@@ -121,6 +128,21 @@ public sealed unsafe class NvidiaDrs : INvidiaDrs
         if (rc != NvApi.SettingNotFound) Check(rc, "DeleteProfileSetting");   // already not set = nothing to do
         return 0;
     });
+
+    /// <summary>The driver's type for a setting; a failed lookup is treated as not editable (Binary), never as a number.</summary>
+    private static (NvidiaSettingType, IReadOnlyList<uint>) TypeAndValues(NvApi api, uint id, DrsSettingValues* v)
+    {
+        new Span<byte>(v, sizeof(DrsSettingValues)).Clear();
+        v->version = DrsSettingValues.Version;
+        uint max = DrsSettingValues.MaxValues;
+        if (api.EnumAvailableSettingValues(id, &max, v) != NvApi.Ok) return (NvidiaSettingType.Binary, []);
+        var type = v->settingType switch { 0 => NvidiaSettingType.Dword, 1 => NvidiaSettingType.Binary, _ => NvidiaSettingType.String };
+        if (type != NvidiaSettingType.Dword) return (type, []);
+        var n = Math.Min(v->numSettingValues, (uint)DrsSettingValues.MaxValues);
+        var valid = new List<uint>((int)n);
+        for (var k = 0; k < n; k++) valid.Add(*(uint*)(v->settingValues + k * DrsSettingValues.UnionSize));
+        return (type, valid);
+    }
 
     private T Session<T>(bool save, Func<NvApi, nint, T> work)
     {

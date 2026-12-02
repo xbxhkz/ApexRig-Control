@@ -29,6 +29,7 @@ internal sealed unsafe class NvApi
     public delegate* unmanaged[Cdecl]<nint, nint, uint, int> DeleteProfileSetting;
     public delegate* unmanaged[Cdecl]<uint*, uint*, int> EnumAvailableSettingIds;
     public delegate* unmanaged[Cdecl]<uint, char*, int> GetSettingNameFromId;
+    public delegate* unmanaged[Cdecl]<uint, uint*, DrsSettingValues*, int> EnumAvailableSettingValues;
 
     private NvApi() { }
 
@@ -65,6 +66,7 @@ internal sealed unsafe class NvApi
             DeleteProfileSetting = (delegate* unmanaged[Cdecl]<nint, nint, uint, int>)F(0xE4A26362, "DRS_DeleteProfileSetting"),
             EnumAvailableSettingIds = (delegate* unmanaged[Cdecl]<uint*, uint*, int>)F(0xF020614A, "DRS_EnumAvailableSettingIds"),
             GetSettingNameFromId = (delegate* unmanaged[Cdecl]<uint, char*, int>)F(0xD61CBE6E, "DRS_GetSettingNameFromId"),
+            EnumAvailableSettingValues = (delegate* unmanaged[Cdecl]<uint, uint*, DrsSettingValues*, int>)F(0x2EC39F90, "DRS_EnumAvailableSettingValues"),
         };
         if (missing.Count > 0) { reason = "this NVIDIA driver lacks: " + string.Join(", ", missing); return null; }
         var rc = api.Initialize();
@@ -102,4 +104,20 @@ internal unsafe struct DrsSetting
     public fixed byte currentValue[4100];
 
     public static uint Version => (uint)sizeof(DrsSetting) | (1u << 16);
+}
+
+/// <summary>NVDRS_SETTING_VALUES v1: type, default and up to 100 valid values (each a 4100-byte union).</summary>
+[StructLayout(LayoutKind.Sequential, Pack = 8)]
+internal unsafe struct DrsSettingValues
+{
+    public const int MaxValues = 100;
+    public const int UnionSize = 4100;
+
+    public uint version;
+    public uint numSettingValues;
+    public int settingType;
+    public fixed byte defaultValue[UnionSize];
+    public fixed byte settingValues[UnionSize * MaxValues];
+
+    public static uint Version => (uint)sizeof(DrsSettingValues) | (1u << 16);
 }

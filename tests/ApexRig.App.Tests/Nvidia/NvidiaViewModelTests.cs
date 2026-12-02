@@ -144,6 +144,33 @@ public sealed class NvidiaViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Unset_text_setting_row_not_editable()
+    {
+        Advanced();
+        _nv.Available.Add(new NvidiaAvailableSetting(0x10354FF8, "List of Universal GPU ids", [], NvidiaSettingType.String));
+        Row(Vm(), 0x10354FF8).IsEditable.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Import_skips_text_settings()
+    {
+        Advanced();
+        _nv.Available.Add(new NvidiaAvailableSetting(0x10354FF8, "List of Universal GPU ids", [], NvidiaSettingType.String));
+        var file = Path.Combine(Path.GetTempPath(), $"apexrig-nv-import-{Guid.NewGuid():N}.json");
+        File.WriteAllText(file, """
+            {"format":"apexrig-nvidia-profile","version":1,"profile":"Base Profile","settings":[{"id":"0x10354FF8","value":1}]}
+            """);
+        try
+        {
+            _files.OpenResult = file;
+            var vm = Vm();
+            await vm.ImportCommand.ExecuteAsync(null);
+            _w.Set.Items.ShouldBeEmpty();
+        }
+        finally { File.Delete(file); }
+    }
+
+    [Fact]
     public void Typed_value_accepts_hex_and_decimal_and_rejects_junk()
     {
         Advanced();

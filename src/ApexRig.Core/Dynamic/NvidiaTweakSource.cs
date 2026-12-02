@@ -25,7 +25,7 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
     // Exact, case-sensitive profile names: the driver has distinct profiles such as 'Kenshi' and 'kenshi'.
     private readonly Dictionary<(string Profile, uint Id), uint?> _requests = [];
     private readonly Lock _gate = new();
-    private Dictionary<uint, string>? _driverNames;
+    private Dictionary<uint, NvidiaAvailableSetting>? _available;
 
     public NvidiaTweakSource(INvidiaDrs drs, IReadOnlyList<NvidiaCuratedSetting> curated, IReadOnlyList<NvidiaSettingName> names,
         DynamicRequestFile? store = null)
@@ -78,8 +78,10 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
         if (!IsValidProfileName(profile))
             throw new ArgumentException($"Profile names must be 1–{MaxProfileName} characters without control characters.", nameof(profile));
         var current = _drs.Read(profile, id) ?? throw new InvalidOperationException($"There's no NVIDIA profile named '{profile}'.");
-        if (_drs.Settings(profile).FirstOrDefault(s => s.Id == id) is { Type: not NvidiaSettingType.Dword })
-            throw new ArgumentException("Only number (DWORD) settings can be changed.", nameof(id));
+        if (TypeOf(profile, id) is not NvidiaSettingType.Dword and var type)
+            throw new ArgumentException(type is null
+                ? $"ApexRig can't tell what kind of setting 0x{id:X8} is, so it won't change it."
+                : "Only number (DWORD) settings can be changed; this one holds text or data.", nameof(id));
 
         lock (_gate)
         {
@@ -111,10 +113,23 @@ public sealed class NvidiaTweakSource : IDynamicTweakSource
             Actions: [value is { } val ? new NvidiaSettingAction(profile, id, val) : new NvidiaUnsetAction(profile, id)]);
     }
 
-    private string? DriverName(uint id)
+    private string? DriverName(uint id) => Available().GetValueOrDefault(id)?.Name;
+
+    private Dictionary<uint, NvidiaAvailableSetting> Available()
     {
-        _driverNames ??= _drs.AvailableSettings().GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First().Name);
-        return _driverNames.GetValueOrDefault(id);
+        lock (_gate) return _available ??= _drs.AvailableSettings().GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.First());
+    }
+
+    /// <summary>
+    /// A setting's real type: from the profile when it sets it, else from the driver's list of public settings, else
+    /// DWORD only when ApexRig knows value labels for it (hidden numeric settings). Otherwise unknown → not editable.
+    /// </summary>
+    public NvidiaSettingType? TypeOf(string profile, uint id)
+    {
+        if (_drs.Settings(profile).FirstOrDefault(s => s.Id == id) is { } set) return set.Type;
+        if (Available().GetValueOrDefault(id) is { } avail) return avail.Type;
+        var labelled = _curated.GetValueOrDefault(id)?.Values.Count > 0 || _names.GetValueOrDefault(id)?.Values.Count > 0;
+        return labelled ? NvidiaSettingType.Dword : null;
     }
 
 }

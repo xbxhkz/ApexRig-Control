@@ -120,6 +120,20 @@ public sealed class NvidiaTweakSourceTests : IDisposable
     }
 
     [Fact]
+    public void Unset_text_setting_rejected()
+    {
+        // Review I2: a text setting the profile doesn't set must not be staged as a number.
+        _nv.Available.Add(new NvidiaAvailableSetting(0x10354FF8, "List of Universal GPU ids", [], NvidiaSettingType.String));
+        Should.Throw<ArgumentException>(() => Source().Request(G, 0x10354FF8, 1));
+    }
+
+    [Fact]
+    public void Unset_setting_of_unknown_type_rejected()
+    {
+        Should.Throw<ArgumentException>(() => Source().Request(G, Mystery, 1));
+    }
+
+    [Fact]
     public void Persisted_hostile_entries_dropped()
     {
         File.WriteAllText(Path.Combine(_dir, "nvidia-requests.json"),
@@ -151,6 +165,7 @@ public sealed class NvidiaTweakSourceTests : IDisposable
         s.Request(G, Pstate, 5);
         s.Request(G, 0x00ABCDEF, 2);
         s.Request(G, Hidden, 1);
+        _nv.Write(G, Mystery, 3);   // known DWORD only because the profile sets it
         s.Request(G, Mystery, 9);
         var titles = s.Generate().ToDictionary(t => t.Actions[0] switch { NvidiaSettingAction a => a.SettingId, NvidiaUnsetAction u => u.SettingId, _ => 0u }, t => t.Title);
         titles[Pstate].ShouldBe("Base Profile: Power management mode → Optimal performance");
