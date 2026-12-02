@@ -91,5 +91,5 @@ public class UpdateCheckerTests
     }
 
     [Fact]
-    public void Update_check_is_disabled_in_this_build() => ReleaseInfo.UpdateCheckEnabled.ShouldBeFalse();
+    public void Update_check_is_enabled_now_the_repo_is_public() => ReleaseInfo.UpdateCheckEnabled.ShouldBeTrue();
 }

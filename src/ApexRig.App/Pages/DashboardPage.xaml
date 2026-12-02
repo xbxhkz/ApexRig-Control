@@ -13,27 +13,35 @@
                         Message="A previous apply was interrupted. Open History &amp; Restore to review and revert it."
                         IsOpen="{Binding HasIncompleteChanges}" />
 
-            <!-- Opt-in update check (only when the build enables it). -->
-            <ui:InfoBar Title="Updates" Severity="Informational" IsClosable="False" Margin="0,0,0,16"
-                        Message="Check GitHub for new versions when ApexRig starts? It only looks up the latest version number; nothing is downloaded."
-                        IsOpen="{Binding Updates.ShowPrompt, Mode=OneWay}">
-                <ui:InfoBar.Content>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <!-- Opt-in update check (only when the build enables it). Glass cards, not InfoBars: this WPF-UI
+                 InfoBar doesn't render extra content, so its buttons would be invisible. -->
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16" Padding="20,14"
+                    Visibility="{Binding Updates.ShowPrompt, Converter={StaticResource VisibleWhen}}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                         <ui:Button Content="Turn on" Appearance="Primary" Margin="0,0,8,0" Command="{Binding Updates.TurnOnCommand}" />
                         <ui:Button Content="No thanks" Command="{Binding Updates.DeclineCommand}" />
                     </StackPanel>
-                </ui:InfoBar.Content>
-            </ui:InfoBar>
-            <ui:InfoBar Title="New version" Severity="Success" IsClosable="False" Margin="0,0,0,16"
-                        Message="{Binding Updates.NewVersionText, Mode=OneWay}"
-                        IsOpen="{Binding Updates.NewVersionText, Mode=OneWay, Converter={StaticResource NotNullBool}}">
-                <ui:InfoBar.Content>
-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Check for updates?" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock TextWrapping="Wrap" Margin="0,2,0,0" Foreground="{StaticResource TextSecondaryBrush}"
+                                   Text="ApexRig can check GitHub for a new version when it starts. It only looks up the latest version number; nothing is downloaded. You can change this in Settings." />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16" Padding="20,14" BorderBrush="{StaticResource PositiveBrush}"
+                    Visibility="{Binding Updates.NewVersionText, Converter={StaticResource VisibleWhen}}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0">
                         <ui:Button Content="View release" Appearance="Primary" Margin="0,0,8,0" Command="{Binding Updates.ViewReleaseCommand}" />
                         <ui:Button Content="Dismiss" Command="{Binding Updates.DismissCommand}" />
                     </StackPanel>
-                </ui:InfoBar.Content>
-            </ui:InfoBar>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="New version" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="{Binding Updates.NewVersionText}" Margin="0,2,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                    </StackPanel>
+                </DockPanel>
+            </Border>
 
             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16" Padding="20,18" motion:Motion.HoverLift="True">
                 <Grid>

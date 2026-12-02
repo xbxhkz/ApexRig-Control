@@ -52,7 +52,7 @@ public static class Hosting
         s.AddSingleton(sp => new UpdateService(sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<ApexRig.Core.Updates.IUpdateChecker>(),
             ApexRig.Core.Updates.ReleaseInfo.UpdateCheckEnabled,
             ApexRig.Core.Updates.ReleaseVersion.TryParse(AppInfo.Version, out var v) ? v! : new ApexRig.Core.Updates.ReleaseVersion(0, 0, 0, null),
-            uri => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.ToString()) { UseShellExecute = true })));
+            BrowserLauncher.Open));
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.MsiTweakSource(sp.GetRequiredService<IDeviceInventory>(),
             ApexRig.Core.Dynamic.MsiReference.LoadEmbedded(),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "msi-requests.json"))));
