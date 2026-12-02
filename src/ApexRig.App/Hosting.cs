@@ -65,7 +65,7 @@ public static class Hosting
         s.AddSingleton<IDialogService>(sp => sp.GetRequiredService<DialogService>());
         s.AddSingleton<ApplyFlow>();
         s.AddSingleton(sp => new PendingBarViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<ChangeSet>(),
-            sp.GetRequiredService<SettingsStore>(), () => sp.GetRequiredService<ApplyFlow>().RunAsync()));
+            sp.GetRequiredService<SettingsStore>(), () => sp.GetRequiredService<ApplyFlow>().RunAsync(sp.GetRequiredService<ChangeSet>())));
         PageRegistrations.Add(s);
         s.AddSingleton<MainWindowViewModel>();
         s.AddSingleton<MainWindow>();

@@ -23,14 +23,13 @@ public sealed partial class HistoryViewModel : ObservableObject
 {
     private readonly CatalogState _state;
     private readonly RevertService _revert;
-    private readonly ChangeSet _set;
-    private readonly Func<Task> _runApply;
+    private readonly Func<ChangeSet, Task> _runApply;
 
-    public HistoryViewModel(CatalogState state, RevertService revert, ChangeSet set, Func<Task> runApply)
+    /// <param name="runApply">Runs the apply flow on a separate change set (never the shared Pending set).</param>
+    public HistoryViewModel(CatalogState state, RevertService revert, Func<ChangeSet, Task> runApply)
     {
         _state = state;
         _revert = revert;
-        _set = set;
         _runApply = runApply;
         state.Refreshed += (_, _) => Update();
         Update();
@@ -47,15 +46,13 @@ public sealed partial class HistoryViewModel : ObservableObject
     private async Task RevertBatch(BatchRow? row)
     {
         if (row is null) return;
-        _set.ReplaceWith(_revert.RevertBatch(row.BatchId).Items);
-        await _runApply();
+        await _runApply(_revert.RevertBatch(row.BatchId));
     }
 
     [RelayCommand]
     private async Task RevertAll()
     {
-        _set.ReplaceWith(_revert.RevertAll().Items);
-        await _runApply();
+        await _runApply(_revert.RevertAll());
     }
 
     private void Update()

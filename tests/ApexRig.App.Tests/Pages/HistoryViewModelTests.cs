@@ -23,10 +23,10 @@ public sealed class HistoryViewModelTests : IDisposable
         return Create();
     }
 
-    private HistoryViewModel Create() => new(_w.State, new RevertService(_w.Journal), _w.Set, () =>
+    private HistoryViewModel Create() => new(_w.State, new RevertService(_w.Journal), set =>
     {
         _flowRuns++;
-        _stagedAtRun = _w.Set.Items.ToDictionary();
+        _stagedAtRun = set.Items.ToDictionary();
         return Task.CompletedTask;
     });
 
@@ -104,7 +104,7 @@ public sealed class HistoryViewModelTests : IDisposable
         var vm = Vm(Safe("a.a"));
         vm.CorruptLinesSkipped.ShouldBe(0);
         var w = new CorruptJournalWorld();
-        var vm2 = new HistoryViewModel(w.State, new RevertService(w.Journal), new ChangeSet(), () => Task.CompletedTask);
+        var vm2 = new HistoryViewModel(w.State, new RevertService(w.Journal), _ => Task.CompletedTask);
         vm2.CorruptLinesSkipped.ShouldBe(2);
         vm2.CorruptText.ShouldContain("2");
     }
@@ -127,5 +127,16 @@ public sealed class HistoryViewModelTests : IDisposable
             public void Append(JournalEntry e) { }
             public JournalReadResult ReadAll() => new([], 2);
         }
+    }
+
+    [Fact]
+    public async Task History_revert_does_not_touch_pending()
+    {
+        var vm = Vm(Safe("a.a"), Safe("p.p"));
+        Apply("a.a");
+        _w.Set.Set("p.p", ChangeKind.Apply);   // something staged on the Tweaks page
+        await vm.RevertAllCommand.ExecuteAsync(null);
+        _stagedAtRun!.Keys.ShouldBe(["a.a"]);
+        _w.Set.Items.ShouldBe(new Dictionary<string, ChangeKind> { ["p.p"] = ChangeKind.Apply });
     }
 }

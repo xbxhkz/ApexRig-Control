@@ -16,7 +16,7 @@ public static class PageRegistrations
         s.AddSingleton<TweaksViewModel>();
         s.AddSingleton<TweaksPage>();
         s.AddSingleton(sp => new HistoryViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<RevertService>(),
-            sp.GetRequiredService<ChangeSet>(), () => sp.GetRequiredService<ApplyFlow>().RunAsync()));
+            set => sp.GetRequiredService<ApplyFlow>().RunAsync(set)));
         s.AddSingleton<HistoryPage>();
         s.AddSingleton<PresetsPage>();
         s.AddSingleton<ImpactPage>();

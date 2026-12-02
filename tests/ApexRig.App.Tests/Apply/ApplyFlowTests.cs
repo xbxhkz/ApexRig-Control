@@ -35,7 +35,7 @@ public sealed class ApplyFlowTests : IDisposable
     {
         _w.Dispose();
         _w = new TestWorld(tweaks);
-        return new ApplyFlow(_w.State, _w.Executor(), _d, _w.Set);
+        return new ApplyFlow(_w.State, _w.Executor(), _d);
     }
 
     private bool IsSet(string id) => _w.Reg.Read(RegHive.Machine, TestWorld.P, id) is not null;
@@ -46,7 +46,7 @@ public sealed class ApplyFlowTests : IDisposable
         var flow = Flow(Safe("a.a"));
         _w.Set.Set("a.a", ChangeKind.Apply);
         _d.ReviewAnswer = false;
-        (await flow.RunAsync()).ShouldBeNull();
+        (await flow.RunAsync(_w.Set)).ShouldBeNull();
         IsSet("a.a").ShouldBeFalse();
         _w.Journal.Entries.ShouldBeEmpty();
         _w.Set.Items.Count.ShouldBe(1);
@@ -56,7 +56,7 @@ public sealed class ApplyFlowTests : IDisposable
     public async Task Empty_changeset_does_nothing()
     {
         var flow = Flow(Safe("a.a"));
-        (await flow.RunAsync()).ShouldBeNull();
+        (await flow.RunAsync(_w.Set)).ShouldBeNull();
         _d.Calls.ShouldBeEmpty();
     }
 
@@ -65,7 +65,7 @@ public sealed class ApplyFlowTests : IDisposable
     {
         var flow = Flow(Safe("a.a"));
         _w.Set.Set("a.a", ChangeKind.Apply);
-        var r = await flow.RunAsync();
+        var r = await flow.RunAsync(_w.Set);
         r!.Outcome.ShouldBe(BatchOutcome.Completed);
         _d.Calls.ShouldBe(["review", "result"]);
         IsSet("a.a").ShouldBeTrue();
@@ -80,7 +80,7 @@ public sealed class ApplyFlowTests : IDisposable
         _w.Set.Set("a.a", ChangeKind.Apply);
         _w.Set.Set("c.c", ChangeKind.Apply);
         _d.CriticalAnswer = false;
-        (await flow.RunAsync()).ShouldBeNull();
+        (await flow.RunAsync(_w.Set)).ShouldBeNull();
         _d.Calls.ShouldBe(["review", "critical:1"]);
         IsSet("c.c").ShouldBeFalse();
         IsSet("a.a").ShouldBeFalse();
@@ -93,7 +93,7 @@ public sealed class ApplyFlowTests : IDisposable
         _w.RestorePoints.DefaultOutcome = RestorePointOutcome.RateLimited;
         _w.Set.Set("c.c", ChangeKind.Apply);
         _d.BlockedAnswers.Enqueue(RestorePointChoice.OwnBackup);
-        var r = await flow.RunAsync();
+        var r = await flow.RunAsync(_w.Set);
         r!.Outcome.ShouldBe(BatchOutcome.Completed);
         _d.Calls.ShouldBe(["review", "critical:1", "blocked:RateLimited", "result"]);
         IsSet("c.c").ShouldBeTrue();
@@ -105,7 +105,7 @@ public sealed class ApplyFlowTests : IDisposable
         var flow = Flow(Critical("c.c"));
         _w.RestorePoints.DefaultOutcome = RestorePointOutcome.Disabled;
         _w.Set.Set("c.c", ChangeKind.Apply);
-        (await flow.RunAsync()).ShouldBeNull();
+        (await flow.RunAsync(_w.Set)).ShouldBeNull();
         _w.Set.Items.Keys.ShouldBe(["c.c"]);
         IsSet("c.c").ShouldBeFalse();
         _d.Calls.ShouldNotContain("result");
@@ -119,7 +119,7 @@ public sealed class ApplyFlowTests : IDisposable
         _w.Set.Set("c.c", ChangeKind.Apply);
         _d.BlockedAnswers.Enqueue(RestorePointChoice.LiftLimitOnce); // fake stays rate-limited
         _d.BlockedAnswers.Enqueue(RestorePointChoice.OwnBackup);
-        (await flow.RunAsync())!.Outcome.ShouldBe(BatchOutcome.Completed);
+        (await flow.RunAsync(_w.Set))!.Outcome.ShouldBe(BatchOutcome.Completed);
         _d.Calls.Count(c => c.StartsWith("blocked")).ShouldBe(2);
     }
 
@@ -130,7 +130,7 @@ public sealed class ApplyFlowTests : IDisposable
         _w.Reg.WriteFault = (_, _, n) => n == "bad.bad" ? new UnauthorizedAccessException("denied") : null;
         _w.Set.Set("bad.bad", ChangeKind.Apply);
         _w.Set.Set("ok.ok", ChangeKind.Apply);
-        var r = await flow.RunAsync();
+        var r = await flow.RunAsync(_w.Set);
         r!.Outcome.ShouldBe(BatchOutcome.CompletedWithErrors);
         _w.Set.Items.Keys.ShouldBe(["bad.bad"]);
     }
@@ -142,7 +142,49 @@ public sealed class ApplyFlowTests : IDisposable
         _w.MarkApplied("a.a");
         _w.State.Refresh();
         _w.Set.Set("b.b", ChangeKind.Apply);
-        (await flow.RunAsync()).ShouldBeNull();
+        (await flow.RunAsync(_w.Set)).ShouldBeNull();
         _w.Journal.Entries.ShouldBeEmpty();
+    }
+
+    // Review Focus 1 — a preset (or any separate batch) never touches the shared Pending set.
+    [Fact]
+    public async Task Preset_run_leaves_pending_changeset_untouched()
+    {
+        var flow = Flow(Safe("a.a"), Safe("b.b"), Safe("x.x"));
+        _w.MarkApplied("x.x");
+        _w.State.Refresh();
+        _w.Set.Set("x.x", ChangeKind.Revert);   // user's staged revert in Pending
+
+        var preset = new ChangeSet();
+        preset.Set("a.a", ChangeKind.Apply);
+        preset.Set("b.b", ChangeKind.Apply);
+        var r = await flow.RunAsync(preset);
+
+        r!.Items.Select(i => i.TweakId).OrderBy(x => x).ShouldBe(["a.a", "b.b"]);
+        _w.Set.Items.ShouldBe(new Dictionary<string, ChangeKind> { ["x.x"] = ChangeKind.Revert });
+        IsSet("x.x").ShouldBeTrue(); // the staged revert did not run
+    }
+
+    [Fact]
+    public async Task Cancelled_preset_run_leaves_pending_untouched()
+    {
+        var flow = Flow(Safe("a.a"), Safe("x.x"));
+        _w.Set.Set("x.x", ChangeKind.Apply);
+        _d.ReviewAnswer = false;
+        var preset = new ChangeSet();
+        preset.Set("a.a", ChangeKind.Apply);
+        (await flow.RunAsync(preset)).ShouldBeNull();
+        _w.Set.Items.Keys.ShouldBe(["x.x"]);
+    }
+
+    [Fact]
+    public async Task Failed_preset_items_are_not_moved_into_pending()
+    {
+        var flow = Flow(Safe("bad.bad"), Safe("x.x"));
+        _w.Reg.WriteFault = (_, _, n) => n == "bad.bad" ? new UnauthorizedAccessException("denied") : null;
+        var preset = new ChangeSet();
+        preset.Set("bad.bad", ChangeKind.Apply);
+        (await flow.RunAsync(preset))!.Outcome.ShouldBe(BatchOutcome.CompletedWithErrors);
+        _w.Set.Items.ShouldBeEmpty();
     }
 }

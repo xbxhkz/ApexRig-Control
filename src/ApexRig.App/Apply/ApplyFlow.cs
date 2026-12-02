@@ -19,13 +19,21 @@ public interface IDialogService
     Task ShowResult(BatchResult result);
 }
 
-/// <summary>Review → (Critical confirm) → execute → (restore-point resolution) → result → refresh.</summary>
-public sealed class ApplyFlow(CatalogState state, BatchExecutor executor, IDialogService dialogs, ChangeSet set)
+/// <summary>
+/// Review → (Critical confirm) → execute → (restore-point resolution) → result → refresh, for the change set
+/// it is given. The Pending bar passes the shared set; presets, Windows Defaults and History pass their own,
+/// so those batches never pick up — or disturb — what the user has staged (Phase 2 spec §7.4).
+/// </summary>
+public sealed class ApplyFlow(CatalogState state, BatchExecutor executor, IDialogService dialogs)
 {
     private int _running;
 
+    /// <summary>
+    /// Applies <paramref name="set"/>. Afterwards, items that applied or were skipped are removed from it and
+    /// failed items stay, so a set the user can see (Pending) keeps them for a retry.
+    /// </summary>
     /// <returns>null when nothing was applied (empty, cancelled, blocked).</returns>
-    public async Task<BatchResult?> RunAsync()
+    public async Task<BatchResult?> RunAsync(ChangeSet set)
     {
         if (set.Items.Count == 0) return null;
         if (Interlocked.Exchange(ref _running, 1) == 1) return null;
