@@ -67,6 +67,7 @@ public partial class App : Application
         MainWindow = window;
         window.Show();
         await _host.Services.GetRequiredService<CatalogState>().RefreshAsync();
+        await _host.Services.GetRequiredService<UpdateService>().CheckOnStartupAsync(CancellationToken.None);
     }
 
     protected override void OnExit(ExitEventArgs e)

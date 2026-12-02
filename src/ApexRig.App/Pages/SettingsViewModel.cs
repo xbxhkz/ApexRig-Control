@@ -10,8 +10,9 @@ public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly SettingsStore _settings;
 
-    public SettingsViewModel(SettingsStore settings, DataPaths paths)
+    public SettingsViewModel(SettingsStore settings, DataPaths paths, UpdateService updates)
     {
+        Updates = updates;
         _settings = settings;
         Animation = AnimationModes.Single(o => o.Mode == settings.Current.Animations);
         DataLocation = paths.Root;
@@ -19,6 +20,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     public string VersionText { get; } = AppInfo.DisplayText;
+    public UpdateService Updates { get; }
 
     public IReadOnlyList<AnimationOption> AnimationModes { get; } =
     [

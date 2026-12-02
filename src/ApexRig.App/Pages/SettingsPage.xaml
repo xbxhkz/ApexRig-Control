@@ -36,6 +36,9 @@
                                Text="ApexRig-Control is free (MIT). Source on GitHub. It sends no telemetry and makes no network connections unless you turn on the update check." />
                     <TextBlock Style="{StaticResource BodyText}" Margin="0,8,0,0" FontSize="12"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" Text="{Binding VersionText}" />
+                    <CheckBox Content="Check GitHub for new versions when ApexRig starts" Margin="0,10,0,0"
+                              IsChecked="{Binding Updates.IsOn}"
+                              Visibility="{Binding Updates.ShowSettingsToggle, Converter={StaticResource VisibleWhen}}" />
                 </StackPanel>
             </Border>
         </StackPanel>

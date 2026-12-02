@@ -12,8 +12,9 @@ public sealed partial class DashboardViewModel : ObservableObject
 {
     private readonly CatalogState _state;
 
-    public DashboardViewModel(CatalogState state, WindowsInfo windows, UserContext user, DataPaths paths)
+    public DashboardViewModel(CatalogState state, WindowsInfo windows, UserContext user, DataPaths paths, UpdateService updates)
     {
+        Updates = updates;
         _state = state;
         WindowsText = $"Windows 11 {windows.DisplayVersion} (build {windows.Build}) · {windows.Edition}";
         UserText = user.User?.AccountName ?? "No signed-in user found — per-user tweaks are disabled";
@@ -33,6 +34,7 @@ public sealed partial class DashboardViewModel : ObservableObject
         return $"Hello, {name}";
     }
 
+    public UpdateService Updates { get; }
     public string Greeting { get; }
     public string WindowsText { get; }
     public string UserText { get; }

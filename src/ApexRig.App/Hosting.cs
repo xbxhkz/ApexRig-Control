@@ -47,6 +47,12 @@ public static class Hosting
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "power-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.PowerTweakSource>());
         s.AddSingleton<IDeviceInventory, DeviceInventory>();
+        // Opt-in update check: hidden and never called while ReleaseInfo.UpdateCheckEnabled is false (private repo).
+        s.AddSingleton<ApexRig.Core.Updates.IUpdateChecker>(_ => new ApexRig.Core.Updates.GitHubUpdateChecker(new System.Net.Http.HttpClientHandler()));
+        s.AddSingleton(sp => new UpdateService(sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<ApexRig.Core.Updates.IUpdateChecker>(),
+            ApexRig.Core.Updates.ReleaseInfo.UpdateCheckEnabled,
+            ApexRig.Core.Updates.ReleaseVersion.TryParse(AppInfo.Version, out var v) ? v! : new ApexRig.Core.Updates.ReleaseVersion(0, 0, 0, null),
+            uri => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(uri.ToString()) { UseShellExecute = true })));
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.MsiTweakSource(sp.GetRequiredService<IDeviceInventory>(),
             ApexRig.Core.Dynamic.MsiReference.LoadEmbedded(),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "msi-requests.json"))));
