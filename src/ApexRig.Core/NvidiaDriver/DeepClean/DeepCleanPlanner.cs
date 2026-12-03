@@ -27,19 +27,20 @@ public static partial class DeepCleanPlanner
     private const string UserKey = @"Software\NVIDIA Corporation";
     private static readonly string[] UserLocalFolders = ["NVIDIA", "NVIDIA Corporation"];
 
-    [GeneratedRegex(@"^oem[0-9]+\.inf$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^oem[0-9]+\.inf\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OemInf();
 
-    [GeneratedRegex(@"^S-1-[0-9]+(-[0-9]+)+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^S-1-[0-9]+(-[0-9]+)+\z", RegexOptions.CultureInvariant)]
     private static partial Regex Sid();
 
-    [GeneratedRegex(@"^[A-Za-z0-9_.\-]+$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^[A-Za-z0-9_.\-]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex PackageName();
 
     public static DeepCleanPlan Plan(DeepCleanInventory inv, string programFiles, string programFilesX86, string programData)
     {
         // Dependents first, the display driver itself last.
-        var packages = inv.Packages.Where(p => p is not null && PackageName().IsMatch(p)).Distinct(StringComparer.Ordinal)
+        var packages = inv.Packages.Where(p => p is not null && PackageName().IsMatch(p) && p.Trim('.').Length > 0)   // no "." / ".."
+            .Distinct(StringComparer.Ordinal)
             .OrderBy(p => p.Equals(PackageComponents.DisplayDriver, StringComparison.Ordinal)).ToList();
 
         var devices = inv.Devices.Where(IsNvidiaDevice).Select(d => d.InstanceId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -52,8 +53,8 @@ public static partial class DeepCleanPlanner
         var folders = new List<string>();
         void AddFolder(string? root, string name)
         {
-            if (string.IsNullOrWhiteSpace(root) || !Path.IsPathFullyQualified(root)) return;
-            var full = Path.GetFullPath(Path.Combine(root, name));   // resolves any ".." in a profile path
+            if (!DrivePath.TryFull(root, out var rootFull)) return;
+            var full = Path.GetFullPath(Path.Combine(rootFull, name));
             if (!folders.Contains(full, StringComparer.OrdinalIgnoreCase)) folders.Add(full);
         }
         AddFolder(programFiles, "NVIDIA Corporation");
@@ -64,8 +65,7 @@ public static partial class DeepCleanPlanner
         var keys = new List<string>(MachineKeys);
         foreach (var profile in inv.UserProfiles.Where(p => p is not null))
         {
-            if (profile.ProfilePath is { } root && !root.StartsWith(@"\\", StringComparison.Ordinal))
-                foreach (var name in UserLocalFolders) AddFolder(root, Path.Combine("AppData", "Local", name));
+            foreach (var name in UserLocalFolders) AddFolder(profile.ProfilePath, Path.Combine("AppData", "Local", name));
             if (profile.Sid is { } sid && Sid().IsMatch(sid))
             {
                 var key = $@"HKU\{sid}\{UserKey}";
@@ -78,7 +78,16 @@ public static partial class DeepCleanPlanner
 
     private static bool IsNvidiaDevice(PnpDevice? d) =>
         d is { InstanceId: { } id, Class: { } cls } && DeviceClasses.Contains(cls)
-        && (id.Contains("VEN_10DE", StringComparison.OrdinalIgnoreCase) || id.StartsWith(@"ACPI\NVDA", StringComparison.OrdinalIgnoreCase));
+        && (HasNvidiaVendorToken(id) || id.StartsWith(@"ACPI\NVDA", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary><c>VEN_10DE</c> as a whole <c>&amp;</c>-separated token of the device-id part (between the first and
+    /// second <c>\</c>), never in the instance suffix (e.g. a USB serial number).</summary>
+    private static bool HasNvidiaVendorToken(string instanceId)
+    {
+        var parts = instanceId.Split('\\');
+        return parts.Length >= 2
+            && parts[1].Split('&').Any(t => t.Equals("VEN_10DE", StringComparison.OrdinalIgnoreCase));
+    }
 
     private static bool IsNvidiaDriver(StoreDriver? d) =>
         d is { PublishedName: { } name, Provider: { } provider, Class: { } cls }

@@ -83,6 +83,12 @@ public sealed class DeepCleanStateTests : IDisposable
             ("null list", j => j["Keep"] = null),
             ("null list item", j => j["NotRemoved"] = new JsonArray("oem1.inf", null)),
             ("null work folder", j => j["WorkFolder"] = null),
+            ("nt prefix work folder", j => j["WorkFolder"] = @"\??\" + _work),
+            ("nt prefix extracted", j => j["ExtractedPath"] = @"\??\" + Path.Combine(_work, "621.47")),
+            ("nt prefix escape", j => j["StagedExe"] = @"\??\" + Path.Combine(_work, "..", "..", "Users", "Public", "x.exe")),
+            ("device prefix", j => j["StagedExe"] = @"\\?\" + Path.Combine(_work, "ApexRig.exe")),
+            ("leading separator", j => j["StagedExe"] = @"\" + Path.Combine(_work, "ApexRig.exe")[3..]),
+            ("combined flags stage", j => j["Stage"] = "Failed, Done"),
         };
 
         foreach (var (name, edit) in cases)
@@ -95,6 +101,34 @@ public sealed class DeepCleanStateTests : IDisposable
         File.WriteAllText(_file, "{ not json");
         Read(out var bad).ShouldBeNull();
         bad.ShouldNotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public void Work_folder_must_be_the_state_files_own_folder()
+    {
+        var other = Path.Combine(Path.GetTempPath(), "apexrig-public-" + Guid.NewGuid().ToString("N"));
+        Tamper(j =>
+        {
+            j["WorkFolder"] = other;
+            j["ExtractedPath"] = Path.Combine(other, "621.47");
+            j["StagedExe"] = Path.Combine(other, "x.exe");
+        });
+
+        Read(out var error).ShouldBeNull();
+        error.ShouldNotBeNullOrWhiteSpace();
+
+        Tamper(j => j["WorkFolder"] = _work.ToUpperInvariant() + Path.DirectorySeparatorChar);
+        Read(out var ok).ShouldNotBeNull(ok);
+    }
+
+    [Fact]
+    public void Nt_prefixed_installed_exe_is_not_accepted()
+    {
+        var installed = Path.Combine(Path.GetTempPath(), "Program Files", "ApexRig", "ApexRig.exe");
+        DeepCleanStateFile.Write(_file, State() with { StagedExe = @"\??\" + installed });
+
+        DeepCleanStateFile.Read(_file, out _, installedExe: @"\??\" + installed).ShouldBeNull();
+        DeepCleanStateFile.Read(_file, out _, installedExe: installed).ShouldBeNull();
     }
 
     [Fact]

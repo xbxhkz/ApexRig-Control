@@ -72,7 +72,7 @@ public static class DeepCleanStateFile
             return null;
         }
 
-        error = state is null ? "The deep-clean state file is empty." : Validate(state, installedExe);
+        error = state is null ? "The deep-clean state file is empty." : Validate(state, path, installedExe);
         return error is null ? state : null;
     }
 
@@ -86,18 +86,27 @@ public static class DeepCleanStateFile
         var full = Path.GetFullPath(path);
         Directory.CreateDirectory(Path.GetDirectoryName(full)!);
         var tmp = full + ".tmp";
-        File.WriteAllBytes(tmp, bytes);
+        using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            stream.Write(bytes);
+            stream.Flush(flushToDisk: true);   // on disk before it replaces the old state (a power cut is expected here)
+        }
         File.Move(tmp, full, overwrite: true);
     }
 
-    private static string? Validate(DeepCleanState s, string? installedExe)
+    private static string? Validate(DeepCleanState s, string statePath, string? installedExe)
     {
         if (s.Version != CurrentVersion) return $"Unsupported deep-clean state version {s.Version}.";
+        if (!Enum.IsDefined(s.Stage)) return "The deep-clean state has an unknown stage.";
         if (s.BatchId == Guid.Empty) return "The deep-clean state has no batch id.";
         if (string.IsNullOrWhiteSpace(s.ReleaseVersion)) return "The deep-clean state has no release version.";
         if (s.Keep.Any(k => k is null) || s.NotRemoved.Any(k => k is null)) return "The deep-clean state has an empty list entry.";
 
-        if (!TryFullPath(s.WorkFolder, out var work)) return "The deep-clean work folder isn't a local full path.";
+        if (!DrivePath.TryFull(s.WorkFolder, out var work)) return "The deep-clean work folder isn't a local full path.";
+        // The work folder is the one the state file sits in, never one the file names for itself.
+        if (!DrivePath.TryFull(statePath, out var stateFull)
+            || !Path.TrimEndingDirectorySeparator(work).Equals(Path.GetDirectoryName(stateFull), StringComparison.OrdinalIgnoreCase))
+            return "The deep-clean work folder isn't the folder holding the state file.";
         var workRoot = Path.TrimEndingDirectorySeparator(work) + Path.DirectorySeparatorChar;
         if (!IsInside(s.ExtractedPath, workRoot)) return "The extracted package isn't inside the deep-clean work folder.";
         if (!IsInside(s.StagedExe, workRoot) && !IsInstalledExe(s.StagedExe, installedExe))
@@ -106,21 +115,27 @@ public static class DeepCleanStateFile
     }
 
     private static bool IsInstalledExe(string exe, string? installedExe) =>
-        installedExe is not null && TryFullPath(exe, out var a) && TryFullPath(installedExe, out var b)
+        installedExe is not null && DrivePath.TryFull(exe, out var a) && DrivePath.TryFull(installedExe, out var b)
         && a.Equals(b, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Strictly below <paramref name="root"/> (which ends with a separator) after resolving <c>..</c>.</summary>
     private static bool IsInside(string path, string root) =>
-        TryFullPath(path, out var full) && full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && full.Length > root.Length;
+        DrivePath.TryFull(path, out var full) && full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && full.Length > root.Length;
+}
 
-    /// <summary>A drive-letter full path (no relative, UNC or device paths), normalised.</summary>
-    private static bool TryFullPath(string? path, out string full)
+/// <summary>
+/// Only plain drive-letter paths (<c>C:\…</c>): no relative, rooted-without-drive, UNC, device (<c>\\?\</c>, <c>\\.\</c>)
+/// or NT (<c>\??\</c>) forms, which <see cref="Path.GetFullPath(string)"/> would not normalise.
+/// </summary>
+internal static class DrivePath
+{
+    /// <param name="full">The normalised path (<c>..</c> resolved) when accepted.</param>
+    public static bool TryFull(string? path, out string full)
     {
         full = "";
-        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path)) return false;
-        if (path.StartsWith(@"\\", StringComparison.Ordinal) || path.StartsWith("//", StringComparison.Ordinal)) return false;
+        if (path is not { Length: >= 3 } || !char.IsAsciiLetter(path[0]) || path[1] != ':' || path[2] is not ('\\' or '/')) return false;
         try { full = Path.GetFullPath(path); }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
-        return true;
+        return full.Length >= 3 && char.IsAsciiLetter(full[0]) && full[1] == ':' && full[2] == '\\';
     }
 }

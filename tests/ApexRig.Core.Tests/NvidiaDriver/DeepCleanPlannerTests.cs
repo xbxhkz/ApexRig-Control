@@ -37,6 +37,7 @@ public sealed class DeepCleanPlannerTests
             new("oem26.inf", "NVIDIA", "Display", "CN=O=NVIDIA Corporation, O=Evil Corp, C=US"),
             new("oem27.inf", "NVIDIA", "Display", "NVIDIA Corporation"),           // a bare name is not a signer subject
             new("..\\oem28.inf", "NVIDIA", "Display", NvSigner),
+            new("oem29.inf\n", "NVIDIA", "Display", NvSigner),                    // anchors must not allow a trailing newline
         ]));
 
         plan.Drivers.ShouldBe(["oem12.inf", "oem13.inf", "oem14.inf", "oem15.inf", "oem16.inf"]);
@@ -56,6 +57,10 @@ public sealed class DeepCleanPlannerTests
             new(@"ROOT\BasicDisplay\0000", "Display"),                               // Microsoft basic display
             new(@"USB\VID_046D&PID_C52B\5&1", "USB"),
             new(@"ROOT\ACPI\NVDA0820", "System"),                                    // ACPI\NVDA must be the start
+            new(@"USB\VID_046D&PID_C52B\VEN_10DE", "USB"),                          // VEN_10DE only in the device-id part
+            new(@"USB\VID_046D&PID_C52B\5&1&VEN_10DE", "USB"),
+            new(@"PCI\VEN_10DEAD&DEV_1\4&0", "Display"),                            // must be a whole token
+            new(@"PCI\DEV_1&XVEN_10DE\4&0", "Display"),
         ]));
 
         plan.Devices.ShouldBe(
@@ -93,6 +98,7 @@ public sealed class DeepCleanPlannerTests
             new("S-1-5-21-1004336348-1177238915-682003330-1002", @"D:\Profiles\Sam"),
             new("S-1-5-21-1-2-3-1003", "relative\\path"),                // not a full path: skipped
             new("not-a-sid", @"C:\Users\Odd"),                          // bad SID: folders kept, no hive key
+            new("S-1-5-21-9-9-9-1004\n", @"\??\C:\Users\Nt"),           // trailing-newline SID, NT-prefixed path: both skipped
         ]));
 
         plan.Folders.ShouldBe(
@@ -121,7 +127,8 @@ public sealed class DeepCleanPlannerTests
     [Fact]
     public void Packages_are_nvidia_names_with_display_driver_last()
     {
-        var plan = Plan(Inventory(packages: ["Display.Driver", "HDAudio.Driver", "Display.NView", "bad name; del", "HDAudio.Driver"]));
+        var plan = Plan(Inventory(packages: ["Display.Driver", "HDAudio.Driver", "Display.NView", "bad name; del", "HDAudio.Driver",
+            ".", "..", "...", "PhysX\n"]));
 
         plan.Packages.ShouldBe(["HDAudio.Driver", "Display.NView", "Display.Driver"]);
     }
