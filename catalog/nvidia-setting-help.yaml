@@ -214,7 +214,8 @@
     Whether the driver offers Vulkan ray tracing to this game. Disabling it hides ray tracing support from the game.
 - id: 0x000F00FF
   summary: >
-    Upper limit on the Resizable BAR memory window for this game. Only matters when Resizable BAR is forced on.
+    Upper limit on the Resizable BAR memory window for this game. Only matters when Resizable BAR is active for the
+    game.
 
 # --- SLI and multiple GPUs ---
 - id: 0x1033CED1
