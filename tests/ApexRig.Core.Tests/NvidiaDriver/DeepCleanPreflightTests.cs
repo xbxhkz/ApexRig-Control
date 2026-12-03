@@ -188,13 +188,44 @@ public sealed class DeepCleanPreflightTests : IDisposable
         if (failing != "restart") _calls.ShouldNotContain("restart");
     }
 
-    [Fact]
-    public void Undo_failure_is_reported_with_the_way_out_of_safe_mode()
+    [Theory]
+    [InlineData("safeboot.enable")]
+    [InlineData("journal BatchStarted")]
+    [InlineData("restart")]
+    public void Safe_mode_that_cannot_be_cleared_keeps_the_service_and_state(string failing)
     {
-        _platform.Throw = "restart";
+        // Safe Mode stays on for the next boot: the service (whose first action is switching it off) and its state must
+        // stay too, or the PC would keep starting in Safe Mode with nothing to get it out and no banner.
+        _safeBoot.Throw = _platform.Throw = _journal.Throw = failing;
         _safeBoot.ClearThrows = true;
         var ex = Should.Throw<InvalidOperationException>(() => Launch());
+
         ex.Message.ShouldContain("bcdedit /deletevalue {current} safeboot");
+        ex.Message.ShouldContain("Abandon");
+        _calls.ShouldNotContain("service.unregister");
+        _calls.IndexOf("safeboot.clear").ShouldBeGreaterThan(_calls.IndexOf(failing));
+        _service.IsRegistered.ShouldBeTrue();
+        File.Exists(StatePath).ShouldBeTrue();
+        File.Exists(StagedCopy).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Undo_clears_safe_mode_before_removing_the_service()
+    {
+        _platform.Throw = "restart";
+        Should.Throw<InvalidOperationException>(() => Launch());
+        _calls.IndexOf("safeboot.clear").ShouldBeLessThan(_calls.IndexOf("service.unregister"));
+    }
+
+    [Fact]
+    public void Register_failure_before_safe_mode_was_touched_still_removes_everything()
+    {
+        _service.Throw = "service.register";
+        _safeBoot.ClearThrows = true;   // Safe Mode was never switched on by this run
+        Should.Throw<InvalidOperationException>(() => Launch());
+        _calls.ShouldContain("service.unregister");
+        _service.IsRegistered.ShouldBeFalse();
+        File.Exists(StatePath).ShouldBeFalse();
     }
 
     [Fact]

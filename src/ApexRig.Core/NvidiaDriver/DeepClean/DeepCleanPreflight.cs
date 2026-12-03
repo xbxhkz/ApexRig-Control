@@ -116,9 +116,11 @@ public sealed class DeepCleanPreflight(
 
         // 3. Service → Safe Mode → journal → restart; any failure undoes the service and Safe Mode.
         var batchStarted = false;
+        var safeBootTouched = false;
         try
         {
             service.Register(staged, statePath);
+            safeBootTouched = true;   // set before the call: a failing bcdedit may still have switched it on
             safeBoot.EnableMinimal();
             Journal(state.BatchId, JournalKind.BatchStarted, $"NVIDIA driver {plan.Release.Version} (deep clean)");
             batchStarted = true;
@@ -129,17 +131,27 @@ public sealed class DeepCleanPreflight(
         }
         catch (Exception ex)
         {
+            // Safe Mode off FIRST. If it can't be switched off, the next boot is Safe Mode: the service (whose first action
+            // is switching it off) and its state stay, so that boot gets out of Safe Mode and ApexRig's banner can still
+            // abandon it. Only a Safe Mode this run never touched lets the service go regardless.
             var problems = new List<string>();
-            Undo("removing the deep-clean service", service.Unregister, problems);
-            var safeBootLeft = !Undo("switching Safe Mode off", safeBoot.Clear, problems);
-            RemoveStaged(statePath, staged, copy);
+            var safeBootLeft = !Undo("switching Safe Mode off", safeBoot.Clear, problems) && safeBootTouched;
+            if (!safeBootLeft)
+            {
+                Undo("removing the deep-clean service", service.Unregister, problems);
+                RemoveStaged(statePath, staged, copy);
+            }
             if (batchStarted)
                 Undo("journaling", () => Journal(state.BatchId, JournalKind.BatchCompleted, $"failed: deep clean couldn't start: {ex.Message}"),
                     problems);
             throw new InvalidOperationException(
                 $"The deep clean couldn't start: {ex.Message} Your current driver hasn't been changed." +
                 (problems.Count == 0 ? "" : $" Undoing it also failed ({string.Join("; ", problems)}).") +
-                (safeBootLeft ? " " + LeaveSafeMode : "") +
+                (safeBootLeft
+                    ? " Safe Mode couldn't be switched off, so the deep-clean service was left in place: at the next restart it " +
+                      "switches Safe Mode off and carries on with the deep clean. To stop it instead, choose Abandon on ApexRig's " +
+                      "Driver tab before restarting. " + LeaveSafeMode
+                    : "") +
                 (suspended ? $" BitLocker stays suspended until {BitLockerRestarts} restarts have passed." : ""), ex);
         }
     }

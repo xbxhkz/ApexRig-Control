@@ -420,9 +420,15 @@ public sealed partial class DriverViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanAbandonDeepClean))]
-    private Task AbandonDeepClean()
+    private async Task AbandonDeepClean()
     {
-        if (_deep is null || _dcStatePath is null || IsRunning) return Task.CompletedTask;
+        if (_deep is null || _dcStatePath is null || IsRunning) return;
+        if (!await _dialogs.Ask("Abandon the deep clean?",
+                "ApexRig makes sure Windows starts normally and removes the deep-clean service; nothing more is removed or " +
+                "installed. If the deep clean already removed NVIDIA's drivers, Windows stays on its basic display driver " +
+                "(low resolution, no games) until a driver is installed: use this tab to install one.",
+                "Abandon"))
+            return;
         var path = _dcStatePath;
         var state = DeepCleanStateFile.Read(path, out _, _deep.InstalledExe);
         try
@@ -430,30 +436,39 @@ public sealed partial class DriverViewModel : ObservableObject
             _deep.SafeBoot.Clear();
             _deep.Service.Unregister();
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex)   // includes a Windows tool that couldn't even start (Win32Exception)
         {
             ResultText = $"The deep clean couldn't be abandoned: {ex.Message} {DeepCleanPreflight.LeaveSafeMode}";
             ResultIsError = true;
             ResultIsSuccess = false;
-            return Task.CompletedTask;
+            return;
         }
-        if (state is not null) MergePortableJournal(state, clearHistory: false);
+        if (state is not null && MergePortableJournal(state, clearHistory: false) is { } problem)
+        {
+            ResultText = $"The deep clean is abandoned: Windows starts normally and the deep-clean service is removed. {problem}";
+            ResultIsError = true;
+            ResultIsSuccess = false;
+            return;   // the state stays, so the merge is tried again
+        }
         TryDelete(path);
         if (state is not null && _deep.Portable && IsInside(state.StagedExe, state.WorkFolder)) TryDelete(state.StagedExe);
         AppendLog("Deep clean abandoned: Windows starts normally and the deep-clean service is removed.");
         CheckDeepCleanState();
-        return Task.CompletedTask;
     }
 
-    /// <summary>A finished deep clean's result, shown once: its journal is merged (portable) and the state file deleted.</summary>
+    /// <summary>
+    /// A finished deep clean's result. Shown once: the state file is deleted, but only after its journal is safely in
+    /// History (otherwise it is kept and the merge is tried again the next time).
+    /// </summary>
     private void ShowDeepCleanResult(DeepCleanState state, string path)
     {
         var ok = state.Stage == DeepCleanStage.Done;
-        MergePortableJournal(state, clearHistory: ok);
-        ResultText = state.Message ?? (ok ? $"NVIDIA driver {state.ReleaseVersion} is installed after a deep clean." : "The deep clean stopped.");
+        var problem = MergePortableJournal(state, clearHistory: ok);
+        ResultText = (state.Message ?? (ok ? $"NVIDIA driver {state.ReleaseVersion} is installed after a deep clean." : "The deep clean stopped.")) +
+                     (problem is null ? "" : " " + problem);
         ResultIsSuccess = ok;
         ResultIsError = !ok;
-        TryDelete(path);
+        if (problem is null) TryDelete(path);
         DeepCleanBanner = null;
         HasUnfinishedDeepClean = CanFinishDeepClean = CanAbandonDeepClean = false;
         _dcStatePath = null;
@@ -461,32 +476,40 @@ public sealed partial class DriverViewModel : ObservableObject
 
     /// <summary>
     /// A portable copy's service journaled beside the state (<see cref="DeepCleanServiceHost.PortableJournalName"/>): its
-    /// entries go into ApexRig's journal (skipping ones already there), then the file is deleted. A portable build's History
-    /// is then cleared of NVIDIA changes as an installed build's service already did (the service couldn't reach this journal).
+    /// entries go into ApexRig's journal (skipping ones already there, so a retry after a partial merge adds only the rest),
+    /// then the file is deleted. A portable build's History is then cleared of NVIDIA changes as an installed build's
+    /// service already did (the service couldn't reach this journal).
     /// </summary>
-    private void MergePortableJournal(DeepCleanState state, bool clearHistory)
+    /// <returns>null when done; otherwise what to tell the user (the state must then be kept for a retry).</returns>
+    private string? MergePortableJournal(DeepCleanState state, bool clearHistory)
     {
-        if (_deep is null) return;
+        if (_deep is null) return null;
         var file = Path.Combine(state.WorkFolder, DeepCleanServiceHost.PortableJournalName);
         IReadOnlyList<JournalEntry> merged = [];
         try
         {
             if (File.Exists(file))
             {
-                var have = _deep.Journal.ReadAll().Entries.Select(e => (e.BatchId, e.Kind, e.At)).ToHashSet();
+                var have = _deep.Journal.ReadAll().Entries.Select(Key).ToHashSet();
                 merged = new FileJournal(file).ReadAll().Entries;
-                foreach (var e in merged.Where(e => !have.Contains((e.BatchId, e.Kind, e.At))))
+                foreach (var e in merged.Where(e => !have.Contains(Key(e))))
                     _deep.Journal.Append(e);
-                File.Delete(file);
             }
             if (clearHistory && _deep.Portable
                 && !merged.Any(e => e.Kind == JournalKind.BatchStarted && e.Detail == NvidiaHistory.ClearedDetail))
                 NvidiaHistory.ClearProfileChanges(_deep.Journal, _deep.Time);
+            if (File.Exists(file)) File.Delete(file);
+            return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+                                       or InvalidOperationException)
         {
             AppendLog($"The deep clean's journal couldn't be merged into History: {ex.Message}");
+            return $"Its steps couldn't be added to History yet ({ex.Message}); ApexRig tries again the next time this tab opens.";
         }
+
+        static (Guid, JournalKind, DateTimeOffset, string?, int?, string?) Key(JournalEntry e) =>
+            (e.BatchId, e.Kind, e.At, e.TweakId, e.ActionIndex, e.Detail);
     }
 
     private static bool IsInside(string file, string folder)
@@ -610,7 +633,7 @@ public sealed partial class DriverViewModel : ObservableObject
         var drive = DeepCleanPreflight.SystemDrive;
         bool on;
         try { on = _deep!.BitLocker.IsProtected(drive); }
-        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
+        catch (Exception ex)   // includes WMI/COM failures (Win32Exception, ManagementException)
         {
             ResultText = $"BitLocker's status couldn't be read ({ex.Message}), so the deep clean didn't start. Nothing was changed.";
             ResultIsError = true;

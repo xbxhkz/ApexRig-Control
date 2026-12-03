@@ -319,10 +319,23 @@ public sealed class DriverBuildPipeline(
     {
         const DriverStep step = DriverStep.DeepClean;
         Report(step, "Preparing the deep clean: the PC restarts into Safe Mode next");
+        // Checked again: the download and restore point can take minutes (the charger may have come out meanwhile).
+        PreflightRefusal refusal;
+        try { refusal = deepClean!.Preflight.Check(); }
+        catch (Exception ex)
+        {
+            log(JournalKind.BatchCompleted, null, $"stopped: deep clean checks failed: {ex.Message}");
+            return Fail(step, $"The deep clean's checks couldn't run: {ex.Message} {Untouched}");
+        }
+        if (refusal != PreflightRefusal.None)
+        {
+            log(JournalKind.BatchCompleted, null, "stopped: " + DeepCleanPreflight.Describe(refusal));
+            return Fail(step, DeepCleanPreflight.Describe(refusal) + " " + Untouched);
+        }
         log(JournalKind.BatchCompleted, null, "handed over to the deep clean");
         DeepCleanState? staged;
-        try { staged = deepClean!.Preflight.Launch(plan, extracted, () => plan.SuspendBitLocker, deepClean.AppExe, deepClean.Portable); }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        try { staged = deepClean.Preflight.Launch(plan, extracted, () => plan.SuspendBitLocker, deepClean.AppExe, deepClean.Portable); }
+        catch (Exception ex)
         {
             return Fail(step, ex.Message.Contains(Untouched, StringComparison.Ordinal) ? ex.Message : $"{ex.Message} {Untouched}");
         }

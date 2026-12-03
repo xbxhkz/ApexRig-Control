@@ -548,6 +548,32 @@ public sealed class DriverBuildPipelineTests : IDisposable
     }
 
     [Fact]
+    public async Task Deep_clean_checked_again_at_hand_over()
+    {
+        // Plugged in when it started; on battery by the time the (long) download and restore point are done.
+        var deep = new FakeDeepClean();
+        deep.Refusals.Enqueue(PreflightRefusal.None);
+        deep.Refusals.Enqueue(PreflightRefusal.OnBattery);
+        var r = await DeepPipeline(deep).RunAsync(Clean() with { DeepClean = true }, TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeFalse();
+        r.Message.ShouldContain("battery");
+        deep.Checks.ShouldBe(2);
+        deep.Launched.ShouldBeEmpty();
+        _installer.Calls.ShouldBeEmpty();
+        _journal.Entries.Single(e => e.Kind == JournalKind.BatchCompleted).Detail.ShouldNotBeNull().ShouldContain("battery");
+    }
+
+    [Fact]
+    public async Task Deep_clean_launch_throwing_anything_is_reported()
+    {
+        var deep = new FakeDeepClean { Throw = new ArgumentException("Not a drive letter: ?:") };
+        var r = await DeepPipeline(deep).RunAsync(Clean() with { DeepClean = true }, TestContext.Current.CancellationToken);
+        r.Success.ShouldBeFalse();
+        r.Message.ShouldContain("Not a drive letter");
+    }
+
+    [Fact]
     public async Task Deep_clean_bitlocker_declined_installs_nothing()
     {
         var deep = new FakeDeepClean { Decline = true };
@@ -587,11 +613,18 @@ public sealed class DriverBuildPipelineTests : IDisposable
     private sealed class FakeDeepClean : IDeepCleanPreflight
     {
         public PreflightRefusal Refusal;
+        /// <summary>Answers for successive checks; <see cref="Refusal"/> once empty.</summary>
+        public Queue<PreflightRefusal> Refusals { get; } = new();
+        public int Checks;
         public bool Decline;
         public Exception? Throw;
         public List<(DriverPlan Plan, string Extracted, bool BitLockerAnswer, string AppExe, bool Portable)> Launched { get; } = [];
 
-        public PreflightRefusal Check() => Refusal;
+        public PreflightRefusal Check()
+        {
+            Checks++;
+            return Refusals.Count > 0 ? Refusals.Dequeue() : Refusal;
+        }
 
         public DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable)
         {

@@ -290,6 +290,11 @@ public sealed class DriverViewModelTests : IDisposable
     private readonly string _dcRoot = Directory.CreateTempSubdirectory("apexrig-dcvm").FullName;
     private readonly List<string> _dcCalls = [];
     private readonly MemoryJournal _journal = new();
+    private readonly FlakyJournal _appJournal;
+
+    public DriverViewModelTests() => _appJournal = new FlakyJournal(_journal);
+    private Exception? _clearThrows;
+    private Exception? _bitLockerThrows;
     private bool _bitLockerOn;
     private bool _serviceRunning;
     private string DcWork => Path.Combine(_dcRoot, "ApexRig-NvidiaDriver", "621.47");
@@ -298,11 +303,11 @@ public sealed class DriverViewModelTests : IDisposable
 
     private DeepCleanSupport Support(bool enabled = true, bool portable = true)
     {
-        var safeBoot = new DcSafeBoot(_dcCalls);
+        var safeBoot = new DcSafeBoot(_dcCalls, () => _clearThrows);
         var service = new DcService(_dcCalls);
         var installer = new DcInstaller(_dcCalls);
         return new DeepCleanSupport(enabled, Path.Combine(_dcRoot, "app", "ApexRig-Control.exe"), portable,
-            new DcBitLocker(() => _bitLockerOn), safeBoot, service, _journal, TimeProvider.System,
+            new DcBitLocker(() => _bitLockerThrows is { } ex ? throw ex : _bitLockerOn), safeBoot, service, _appJournal, TimeProvider.System,
             () => new DeepCleanRunner(safeBoot, service, new DcPlatform(_dcCalls), installer, new DcSignature(), new DcCaches(), _journal,
                 TimeProvider.System),
             () => _serviceRunning);
@@ -404,6 +409,20 @@ public sealed class DriverViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Unreadable_bitlocker_status_runs_nothing()
+    {
+        _bitLockerThrows = new System.ComponentModel.Win32Exception(5, "Access is denied");
+        Advanced();
+        var vm = DeepVm();
+        await vm.LoadReleasesCommand.ExecuteAsync(null);
+        vm.DeepClean = true;
+        await vm.BuildCommand.ExecuteAsync(null);
+        _pipeline.Plans.ShouldBeEmpty();
+        vm.ResultIsError.ShouldBeTrue();
+        vm.ResultText.ShouldContain("BitLocker");
+    }
+
+    [Fact]
     public async Task Unprotected_drive_is_not_asked_about_bitlocker()
     {
         Advanced();
@@ -471,6 +490,61 @@ public sealed class DriverViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Declining_abandon_does_nothing()
+    {
+        WriteDcState(DeepCleanStage.DevicesRemoved);
+        var vm = DeepVm();
+        _dialogs.AskAnswer = false;
+        await vm.AbandonDeepCleanCommand.ExecuteAsync(null);
+
+        _dialogs.LastAsk.ShouldNotBeNull().ShouldContain("basic display driver");
+        _dcCalls.ShouldBeEmpty();
+        File.Exists(DcState).ShouldBeTrue();
+        vm.HasUnfinishedDeepClean.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Abandon_when_a_windows_tool_cannot_start_keeps_the_state()
+    {
+        WriteDcState(DeepCleanStage.Staged);
+        _clearThrows = new System.ComponentModel.Win32Exception(2, "bcdedit.exe couldn't be started");
+        var vm = DeepVm();
+        await vm.AbandonDeepCleanCommand.ExecuteAsync(null);
+
+        vm.ResultIsError.ShouldBeTrue();
+        vm.ResultText.ShouldContain("bcdedit /deletevalue {current} safeboot");
+        _dcCalls.ShouldNotContain("unregister");
+        File.Exists(DcState).ShouldBeTrue();
+        vm.HasUnfinishedDeepClean.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Merge_failure_keeps_the_state_and_retries_without_duplicates()
+    {
+        WriteDcState(DeepCleanStage.Done, "done");
+        var at = DateTimeOffset.UtcNow;
+        var portableFile = Path.Combine(DcWork, DeepCleanServiceHost.PortableJournalName);
+        var portable = new FileJournal(portableFile);
+        // Two notes written in the same instant: only their Detail tells them apart.
+        portable.Append(new JournalEntry(DcBatch, at, JournalKind.Note, null, JournalEntry.MachineTarget, null, null, "Deep clean: removing NVIDIA devices"));
+        portable.Append(new JournalEntry(DcBatch, at, JournalKind.Note, null, JournalEntry.MachineTarget, null, null, "Deep clean: deleting NVIDIA driver packages"));
+        _appJournal.AppendsLeft = 1;   // the first note gets in, then the journal is busy
+
+        var vm = DeepVm();
+        vm.ResultText.ShouldContain("History");
+        File.Exists(DcState).ShouldBeTrue();        // shown again next time
+        File.Exists(portableFile).ShouldBeTrue();
+        _journal.Entries.Count(e => e.BatchId == DcBatch).ShouldBe(1);
+
+        _appJournal.AppendsLeft = null;
+        DeepVm();
+        File.Exists(DcState).ShouldBeFalse();
+        File.Exists(portableFile).ShouldBeFalse();
+        _journal.Entries.Where(e => e.BatchId == DcBatch).Select(e => e.Detail)
+            .ShouldBe(["Deep clean: removing NVIDIA devices", "Deep clean: deleting NVIDIA driver packages"]);
+    }
+
+    [Fact]
     public void Finished_state_shows_result_once()
     {
         WriteDcState(DeepCleanStage.Done, "NVIDIA driver 621.47 is installed after a deep clean.");
@@ -530,11 +604,31 @@ public sealed class DriverViewModelTests : IDisposable
         public bool SuspendForRestarts(string drive, int count) => throw new InvalidOperationException("never suspended by the view model");
     }
 
-    private sealed class DcSafeBoot(List<string> calls) : ISafeBoot
+    private sealed class DcSafeBoot(List<string> calls, Func<Exception?> clearThrows) : ISafeBoot
     {
         public bool IsSafeMode => false;
         public void EnableMinimal() => calls.Add("safeboot.enable");
-        public void Clear() => calls.Add("safeboot.clear");
+
+        public void Clear()
+        {
+            calls.Add("safeboot.clear");
+            if (clearThrows() is { } ex) throw ex;
+        }
+    }
+
+    /// <summary>The app journal; can fail every append after the first <see cref="AppendsLeft"/>.</summary>
+    private sealed class FlakyJournal(MemoryJournal inner) : IJournal
+    {
+        public int? AppendsLeft;
+
+        public void Append(JournalEntry e)
+        {
+            if (AppendsLeft is 0) throw new IOException("journal.jsonl is in use by another process");
+            if (AppendsLeft is { } n) AppendsLeft = n - 1;
+            inner.Append(e);
+        }
+
+        public JournalReadResult ReadAll() => inner.ReadAll();
     }
 
     private sealed class DcService(List<string> calls) : IDeepCleanService
