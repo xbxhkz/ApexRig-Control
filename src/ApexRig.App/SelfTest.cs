@@ -71,6 +71,7 @@ public static class SelfTest
             : PowerSettingsReference.LoadEmbedded().Count == 0 ? "no power settings reference"
             : MsiReference.LoadEmbedded().Count == 0 ? "no MSI reference"
             : ApexRig.Core.NvidiaDriver.ComponentReference.LoadEmbedded().Count == 0 ? "no NVIDIA driver component reference"
+            : ApexRig.Core.Nvidia.NvidiaSettingHelp.LoadEmbedded().Count == 0 ? "no NVIDIA setting help"
             : null));
         steps.Add(("natives", nativeProbe));
         steps.Add(("7za", () => SevenZipProbe(paths.Root)));

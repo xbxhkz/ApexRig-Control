@@ -141,7 +141,7 @@ public class AppInfoTests
     }
 
     [Fact]
-    public void Running_assembly_reports_project_version() => AppInfo.Version.ShouldBe("0.6.0");
+    public void Running_assembly_reports_project_version() => AppInfo.Version.ShouldBe("0.7.0");
 }
 
 public class ExeDirectoryTests
