@@ -36,3 +36,8 @@ Both approved by the owner on 2026-12-02.
   overwrites it) vs fetching descriptions online (rejected: no network content in the catalog).
 - **Validation:** unknown keys rejected with line numbers (like the other YAML references); ids must be unique; a
   catalog test checks every curated setting and every setting in the names table resolves to some text.
+
+- **Owner addition (2026-12-02):** each summary first says what the thing *is* in plain words (e.g. what ambient
+  occlusion is), then what the setting changes and the usual trade-off; up to 300 characters; Explore shows up to
+  three lines (full text in the tooltip). Help entries may also cover the 24 curated settings (a help entry wins over
+  the curated description). Undocumented settings keep the shared line.
