@@ -30,14 +30,6 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        // The deep-clean boot service (LocalSystem, before sign-in): no window, no host, no catalog.
-        if (DeepCleanServiceHost.StatePathFrom(e.Args) is { } deepCleanState)
-        {
-            if (deepCleanState.Length > 0) System.ServiceProcess.ServiceBase.Run(new DeepCleanServiceHost(deepCleanState));
-            Shutdown(deepCleanState.Length > 0 ? 0 : 1);
-            return;
-        }
-
         TweakCatalog catalog;
         try
         {

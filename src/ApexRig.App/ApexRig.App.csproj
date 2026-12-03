@@ -9,6 +9,8 @@
     <!-- Always elevated: never honour DOTNET_STARTUP_HOOKS (a per-user env var could inject code). -->
     <StartupHookSupport>false</StartupHookSupport>
     <ApplicationIcon>Resources\ApexRig.ico</ApplicationIcon>
+    <!-- Program.Main: the deep-clean boot service never constructs the WPF App. -->
+    <StartupObject>ApexRig.App.Program</StartupObject>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="WPF-UI" />
