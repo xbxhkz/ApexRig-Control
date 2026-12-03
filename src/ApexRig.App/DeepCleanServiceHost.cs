@@ -74,17 +74,7 @@ internal sealed class DeepCleanServiceHost : ServiceBase
     {
         try
         {
-            var exe = Environment.ProcessPath ?? throw new InvalidOperationException("ApexRig's exe path is unknown.");
-            var journalPath = JournalPath(exe, _statePath, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
-            var journalDir = Path.GetDirectoryName(journalPath)!;
-            if (!Path.GetFileName(journalPath).Equals(PortableJournalName, StringComparison.Ordinal)) SecureDirectory.EnsureAdminOnly(journalDir);
-
-            var installer = new DriverInstaller();
-            var runner = new DeepCleanRunner(new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(installer), installer,
-                new NvidiaSignature(), new ShaderCaches(new InteractiveUserResolver()), new FileJournal(journalPath), TimeProvider.System,
-                installedExe: exe);
-            runner.Diagnostic += Log;
-            await runner.RunAsync(_statePath, _cts.Token);
+            await RunServiceAsync(new SafeBoot(), BuildRunner, () => new DeepCleanPlatform(new DriverInstaller()).Restart(), Log, _cts.Token);
         }
         catch (Exception ex)
         {
@@ -99,6 +89,55 @@ internal sealed class DeepCleanServiceHost : ServiceBase
                 catch (InvalidOperationException) { }
             }
         }
+    }
+
+    /// <summary>
+    /// The service's order of work. Its FIRST action is switching Safe Mode off (idempotent), before the journal folder,
+    /// the Windows implementations or anything else that could throw: whatever fails afterwards, the next boot is a
+    /// normal one. If the runner can't even be built in Safe Mode, the PC restarts into normal Windows (only when Safe
+    /// Mode really was switched off: otherwise it would boot straight back into it).
+    /// </summary>
+    /// <param name="build">Builds the runner; returns its run.</param>
+    internal static async Task RunServiceAsync(ISafeBoot safeBoot, Func<Func<CancellationToken, Task>> build, Action restart,
+        Action<string> log, CancellationToken ct)
+    {
+        var cleared = false;
+        try
+        {
+            safeBoot.Clear();
+            cleared = true;
+        }
+        catch (Exception ex) { log($"Switching Safe Mode off failed: {ex.Message}"); }
+
+        Func<CancellationToken, Task> run;
+        try { run = build(); }
+        catch (Exception ex)
+        {
+            log($"The deep clean couldn't start: {ex}");
+            if (!cleared) return;
+            try
+            {
+                if (safeBoot.IsSafeMode) restart();
+            }
+            catch (Exception rex) { log($"Restarting into normal Windows failed: {rex.Message}"); }
+            return;
+        }
+        await run(ct);
+    }
+
+    private Func<CancellationToken, Task> BuildRunner()
+    {
+        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("ApexRig's exe path is unknown.");
+        var journalPath = JournalPath(exe, _statePath, Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+        var journalDir = Path.GetDirectoryName(journalPath)!;
+        if (!Path.GetFileName(journalPath).Equals(PortableJournalName, StringComparison.Ordinal)) SecureDirectory.EnsureAdminOnly(journalDir);
+
+        var installer = new DriverInstaller();
+        var runner = new DeepCleanRunner(new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(installer), installer,
+            new NvidiaSignature(), new ShaderCaches(new InteractiveUserResolver()), new FileJournal(journalPath), TimeProvider.System,
+            installedExe: exe);
+        runner.Diagnostic += Log;
+        return ct => runner.RunAsync(_statePath, ct);
     }
 
     /// <summary>Appends to <see cref="LogName"/> beside the state file (the admin-only work folder); never throws.</summary>

@@ -25,7 +25,8 @@ public sealed class DeepCleanRunner(
     private const string Recovery =
         "Roll Back Driver is no longer available: recovery is the restore point made before the deep clean, or ApexRig's Driver tab.";
 
-    /// <summary>What went wrong where nothing can be shown (the service logs it to the event log).</summary>
+    /// <summary>What went wrong where nothing can be shown (the service appends it to <c>deep-clean.log</c> beside the
+    /// state file).</summary>
     public event Action<string>? Diagnostic;
 
     private sealed record Step(DeepCleanStage From, DeepCleanStage To, string Note, Func<List<string>, Task> Run);
@@ -42,9 +43,11 @@ public sealed class DeepCleanRunner(
             return;
         }
 
-        var safeMode = safeBoot.IsSafeMode;
         // 1. First action, whatever the stage: the next restart is a normal one.
         var safeBootLeft = !Try("switching Safe Mode off", safeBoot.Clear);
+        // Unreadable counts as Safe Mode: removal still happens, but nothing is installed until a boot known to be normal.
+        var safeMode = true;
+        Try("checking for Safe Mode", () => { safeMode = safeBoot.IsSafeMode; });
         if (safeBootLeft && safeMode)
         {
             // Restarting now would come back to Safe Mode: do nothing, keep the service for the next attempt.
@@ -60,11 +63,13 @@ public sealed class DeepCleanRunner(
         }
         if (safeMode && state.Stage >= DeepCleanStage.Installing) return;   // a Safe Mode boot the user chose: install in normal Windows
 
+        var notRemoved = state.NotRemoved.ToList();
         try
         {
-            var notRemoved = state.NotRemoved.ToList();
-            DeepCleanPlan? plan = null;
-            DeepCleanPlan Plan() => plan ??= DeepCleanPlanner.Plan(platform.Inventory(),
+            notRemoved = state.NotRemoved.ToList();
+            // A fresh inventory before each step: an earlier step (or a restart) may have removed or renumbered things,
+            // e.g. NVIDIA's uninstallers free oemNN.inf names that Windows reuses for other packages.
+            DeepCleanPlan Plan() => DeepCleanPlanner.Plan(platform.Inventory(),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
                 Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
@@ -140,6 +145,15 @@ public sealed class DeepCleanRunner(
             Report($"Deep clean failed in Safe Mode: {ex.Message}");
             Try("restarting into normal Windows", platform.Restart);
         }
+        catch (Exception ex)
+        {
+            // Normal Windows: record the failure and remove the service, so NVIDIA's installer isn't re-run at every boot.
+            Report($"Deep clean failed: {ex}");
+            var failed = state;
+            Try("recording the failure", () => Save(ref failed, statePath, DeepCleanStage.Failed, notRemoved,
+                $"The deep clean stopped: {ex.Message} {BasicDisplay}"));
+            FinishCleanup(failed);
+        }
     }
 
     private async Task InstallAsync(DeepCleanState state, string statePath, List<string> notRemoved, bool safeBootLeft)
@@ -194,12 +208,14 @@ public sealed class DeepCleanRunner(
             (code == 1 ? " Restart Windows to finish." : ""));
     }
 
+    /// <summary>The state file first (it is the source of truth), then the journal (best effort), then clean-up.</summary>
     private void Finish(ref DeepCleanState state, string statePath, List<string> notRemoved, bool success, string note, string message)
     {
-        Note(state.BatchId, note);
-        journal.Append(new JournalEntry(state.BatchId, time.GetUtcNow(), JournalKind.BatchCompleted, null, JournalEntry.MachineTarget,
-            null, null, success ? null : "failed: deep clean install"));
         Save(ref state, statePath, success ? DeepCleanStage.Done : DeepCleanStage.Failed, notRemoved, message);
+        var batch = state.BatchId;
+        Note(batch, note);
+        Try("journaling the deep clean's end", () => journal.Append(new JournalEntry(batch, time.GetUtcNow(), JournalKind.BatchCompleted,
+            null, JournalEntry.MachineTarget, null, null, success ? null : "failed: deep clean install")));
         FinishCleanup(state);
     }
 
@@ -225,8 +241,10 @@ public sealed class DeepCleanRunner(
         if (note is not null) Note(state.BatchId, note);
     }
 
+    /// <summary>Best effort: a journal that can't be written (e.g. held open by the app) never stops the deep clean.</summary>
     private void Note(Guid batch, string detail) =>
-        journal.Append(new JournalEntry(batch, time.GetUtcNow(), JournalKind.Note, null, JournalEntry.MachineTarget, null, null, detail));
+        Try("journaling a step", () => journal.Append(new JournalEntry(batch, time.GetUtcNow(), JournalKind.Note, null,
+            JournalEntry.MachineTarget, null, null, detail)));
 
     /// <returns>false when it threw (logged, never rethrown).</returns>
     private bool Try(string what, Action action)

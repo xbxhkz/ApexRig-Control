@@ -38,8 +38,8 @@ public sealed class DeepCleanRunnerTests : IDisposable
 
     private string StagedExe => Path.Combine(_work, "ApexRig-Control.exe");
 
-    private DeepCleanRunner Runner(string? installedExe = null) =>
-        new(_safeBoot, _service, _platform, _installer, _signature, _caches, _journal, TimeProvider.System, installedExe);
+    private DeepCleanRunner Runner(string? installedExe = null, IJournal? journal = null) =>
+        new(_safeBoot, _service, _platform, _installer, _signature, _caches, journal ?? _journal, TimeProvider.System, installedExe);
 
     private void WriteState(DeepCleanStage stage, string? stagedExe = null) =>
         DeepCleanStateFile.Write(_statePath, new DeepCleanState(1, Batch, "621.47", ["Display.Driver"], _work,
@@ -64,8 +64,10 @@ public sealed class DeepCleanRunnerTests : IDisposable
 
         _calls[0].ShouldBe("safeboot.clear");
         _calls.ShouldNotContain("safeboot.enable");
+        _safeBoot.ReadBeforeClear.ShouldBeFalse();
+        // A fresh inventory before each step: what an earlier step removed (or renumbered) is never acted on stale.
         _calls.ShouldBe(["safeboot.clear", "inventory", "uninstall Display.NvApp", "uninstall Display.Driver",
-            @"device.remove PCI\VEN_10DE&DEV_2C19\1", "driver.delete oem5.inf", "leftovers", "restart"]);
+            "inventory", @"device.remove PCI\VEN_10DE&DEV_2C19\1", "inventory", "driver.delete oem5.inf", "inventory", "leftovers", "restart"]);
         State().Stage.ShouldBe(DeepCleanStage.Installing);   // the normal boot that follows installs
         _calls.ShouldNotContain("service.unregister");      // the service runs again after the restart
         Notes.ShouldAllBe(n => n.BatchId == Batch && n.TweakId == null);
@@ -323,6 +325,78 @@ public sealed class DeepCleanRunnerTests : IDisposable
     }
 
     [Fact]
+    public async Task Unreadable_safe_mode_is_treated_as_safe_mode()
+    {
+        _safeBoot.ReadThrows = true;
+        WriteState(DeepCleanStage.DriverStoreCleaned);
+
+        await Run();
+
+        _calls.ShouldBe(["safeboot.clear", "inventory", "leftovers", "restart"]);   // never installs while unsure
+        _safeBoot.ReadBeforeClear.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Stale_driver_number_is_never_deleted()
+    {
+        // NVIDIA's uninstallers free oem5.inf, and Windows reuses the number for someone else's package.
+        _platform.InventoryAt = n => n == 1 ? null : new DeepCleanInventory([], [], [new StoreDriver("oem5.inf", "Intel Corporation", "Display",
+            "CN=Intel, O=Intel Corporation")], [], []);
+        WriteState(DeepCleanStage.Staged);
+
+        await Run();
+
+        _calls.ShouldContain("uninstall Display.Driver");
+        _calls.ShouldNotContain("driver.delete oem5.inf");
+        State().Stage.ShouldBe(DeepCleanStage.Done);
+    }
+
+    [Fact]
+    public async Task Journal_failure_in_normal_windows_never_rethrows()
+    {
+        WriteState(DeepCleanStage.Staged);
+
+        await Runner(journal: new ThrowingJournal()).RunAsync(_statePath, TestContext.Current.CancellationToken);   // must not throw
+
+        State().Stage.ShouldBe(DeepCleanStage.Done);   // the state file is the source of truth; Notes are best effort
+        _calls.ShouldContain("install clean");
+        _calls.ShouldContain("service.unregister");
+        _calls[^1].ShouldBe("deleteOnReboot " + StagedExe);
+    }
+
+    [Fact]
+    public async Task Installer_throwing_records_failed_and_cleans_up()
+    {
+        _installer.Throw = new InvalidOperationException("setup.exe vanished");
+        WriteState(DeepCleanStage.Installing);
+
+        await Run();   // must not throw
+
+        var s = State();
+        s.Stage.ShouldBe(DeepCleanStage.Failed);
+        s.Message!.ShouldContain("setup.exe vanished");
+        s.Message!.ShouldContain("basic display driver");
+        _calls.ShouldContain("service.unregister");             // never re-runs NVIDIA's installer at every boot
+        _calls[^1].ShouldBe("deleteOnReboot " + StagedExe);
+    }
+
+    [Fact]
+    public async Task State_write_failure_in_normal_windows_still_removes_the_service()
+    {
+        FileStream? held = null;
+        _installer.OnInstall = () => held = new FileStream(_statePath, FileMode.Open, FileAccess.Read, FileShare.None);
+        WriteState(DeepCleanStage.Installing);
+        try
+        {
+            await Run();   // must not throw
+        }
+        finally { held?.Dispose(); }
+
+        _calls.ShouldContain("service.unregister");
+        _calls.ShouldNotContain("safeboot.enable");
+    }
+
+    [Fact]
     public async Task Safe_mode_with_install_stage_waits_for_normal_windows()
     {
         _safeBoot.IsSafeMode = true;
@@ -338,14 +412,26 @@ public sealed class DeepCleanRunnerTests : IDisposable
 
     private sealed class FakeSafeBoot(List<string> calls) : ISafeBoot
     {
-        public bool IsSafeMode { get; set; }
-        public bool ClearThrows;
+        private bool _safeMode, _cleared;
+        public bool ClearThrows, ReadThrows, ReadBeforeClear;
+
+        public bool IsSafeMode
+        {
+            get
+            {
+                if (!_cleared) ReadBeforeClear = true;
+                if (ReadThrows) throw new InvalidOperationException("registry unreadable");
+                return _safeMode;
+            }
+            set => _safeMode = value;
+        }
 
         public void EnableMinimal() => calls.Add("safeboot.enable");
 
         public void Clear()
         {
             calls.Add("safeboot.clear");
+            _cleared = true;
             if (ClearThrows) throw new InvalidOperationException("bcdedit failed");
         }
     }
@@ -366,11 +452,15 @@ public sealed class DeepCleanRunnerTests : IDisposable
     {
         public bool FailDevices, FailDrivers, PowerCutOnDriverDelete, ThrowOnDriverDelete;
         public Action? OnLeftovers;
+        /// <summary>Inventory for the n-th call (1-based); null = the default one.</summary>
+        public Func<int, DeepCleanInventory?>? InventoryAt;
+        private int _inventories;
         public List<string> Locked { get; } = [];
 
         public DeepCleanInventory Inventory()
         {
             calls.Add("inventory");
+            if (InventoryAt?.Invoke(++_inventories) is { } custom) return custom;
             return new DeepCleanInventory(["Display.Driver", "Display.NvApp"],
                 [new PnpDevice(@"PCI\VEN_10DE&DEV_2C19\1", "Display"), new PnpDevice(@"PCI\VEN_8086&DEV_1\1", "Display")],
                 [new StoreDriver("oem5.inf", "NVIDIA", "Display", "CN=NVIDIA Corporation, O=NVIDIA Corporation, C=US"),
@@ -408,11 +498,15 @@ public sealed class DeepCleanRunnerTests : IDisposable
         public int ExitCode;
         public Queue<int> ExitCodes { get; } = new();
         public HashSet<string> FailUninstall { get; } = [];
+        public Exception? Throw;
+        public Action? OnInstall;
         public string LogFolder => @"C:\ProgramData\NVIDIA";
 
         public Task<int> InstallAsync(string root, bool clean, CancellationToken ct)
         {
             calls.Add(clean ? "install clean" : "install");
+            OnInstall?.Invoke();
+            if (Throw is not null) throw Throw;
             return Task.FromResult(ExitCodes.Count > 0 ? ExitCodes.Dequeue() : ExitCode);
         }
 
@@ -423,6 +517,12 @@ public sealed class DeepCleanRunnerTests : IDisposable
             calls.Add("uninstall " + package);
             return Task.FromResult(!FailUninstall.Contains(package));
         }
+    }
+
+    private sealed class ThrowingJournal : IJournal
+    {
+        public void Append(JournalEntry e) => throw new IOException("journal.jsonl is in use by another process");
+        public JournalReadResult ReadAll() => throw new IOException("journal.jsonl is in use by another process");
     }
 
     private sealed class FakeSignature : INvidiaSignature

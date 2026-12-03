@@ -9,18 +9,11 @@ namespace ApexRig.Windows.NvidiaDriver.DeepClean;
 /// <summary>The deep clean's Windows side: inventory, device and driver-store removal, leftovers, restart.</summary>
 public sealed partial class DeepCleanPlatform(IDriverInstaller installer) : IDeepCleanPlatform
 {
-    private const string ProfileList = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
-
     public DeepCleanInventory Inventory()
     {
         using var services = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
-        using var profiles = Registry.LocalMachine.OpenSubKey(ProfileList);
-        var users = (profiles?.GetSubKeyNames() ?? [])
-            .Select(sid => ShaderCaches.ProfilePath(sid) is { } path ? new UserProfile(sid, path) : null)
-            .OfType<UserProfile>()
-            .ToList();
         return new DeepCleanInventory(installer.InstalledPackages(), DeviceRemover.List(), new DriverStore().List(),
-            services?.GetSubKeyNames() ?? [], users);
+            services?.GetSubKeyNames() ?? [], new WindowsLeftoverEffects().Profiles());
     }
 
     public bool RemoveDevice(string id) => DeviceRemover.Remove(id);

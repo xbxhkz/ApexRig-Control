@@ -5,87 +5,119 @@ using Microsoft.Win32;
 
 namespace ApexRig.Windows.NvidiaDriver.DeepClean;
 
+/// <summary>What <see cref="NvidiaLeftovers"/> does to the PC (a seam so its allowlist checks are testable).</summary>
+public interface ILeftoverEffects
+{
+    /// <summary>The PC's user profiles (from <c>ProfileList</c>).</summary>
+    IReadOnlyList<UserProfile> Profiles();
+    bool ServiceExists(string name);
+    /// <summary>The driver store lists packages, none of them an NVIDIA display driver.</summary>
+    bool NoNvidiaDisplayPackageLeft();
+    /// <returns>true when it's gone or marked for deletion.</returns>
+    bool DeleteService(string name);
+    /// <returns>What was left (in use, locked, a link).</returns>
+    IReadOnlyList<string> DeleteFolder(string folder);
+    /// <param name="path">Below <c>HKLM</c> (64-bit view).</param>
+    bool DeleteMachineKey(string path);
+    /// <returns>null when the user's hive isn't loaded (never loaded for this).</returns>
+    bool? DeleteUserKey(string sid, string path);
+}
+
 /// <summary>
-/// NVIDIA's leftover services, folders and registry keys. Every entry of the plan is checked against the fixed
-/// allowlist again before anything is deleted; folders are deleted without following links; locked files are left and
-/// reported.
+/// NVIDIA's leftover services, folders and registry keys. Every entry of the plan must be one the planner itself would
+/// list for this PC (its fixed allowlist, over the PC's own profiles) before anything is deleted; folders are deleted
+/// without following links; locked files are left and reported.
 /// </summary>
 public static partial class NvidiaLeftovers
 {
     public const string DisplayService = "nvlddmkm";
-    private static readonly TimeSpan StopWait = TimeSpan.FromSeconds(30);
 
-    private static readonly string[] MachineKeys = [@"SOFTWARE\NVIDIA Corporation", @"SOFTWARE\WOW6432Node\NVIDIA Corporation"];
-
-    [GeneratedRegex(@"^HKU\\(?<sid>S-1-[0-9]+(-[0-9]+)+)\\Software\\NVIDIA Corporation\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^HKU\\(?<sid>S-1-[0-9]+(-[0-9]+)+)\\(?<path>Software\\NVIDIA Corporation)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UserKey();
 
-    /// <returns>What couldn't be removed.</returns>
-    public static IReadOnlyList<string> Remove(DeepCleanPlan plan)
+    /// <returns>What couldn't be removed or was left on purpose.</returns>
+    public static IReadOnlyList<string> Remove(DeepCleanPlan plan) =>
+        Remove(plan, new WindowsLeftoverEffects(), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+
+    public static IReadOnlyList<string> Remove(DeepCleanPlan plan, ILeftoverEffects fx, string programFiles, string programFilesX86,
+        string programData)
     {
         var left = new List<string>();
+        // What the planner lists for this PC's real profiles: the only folders and keys that may go.
+        var allowed = DeepCleanPlanner.Plan(new DeepCleanInventory([], [], [], [], fx.Profiles()), programFiles, programFilesX86, programData);
+        var allowedFolders = allowed.Folders.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var allowedKeys = allowed.RegistryKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         foreach (var name in plan.Services.Where(s => DeepCleanPlanner.AllowedServices.Contains(s, StringComparer.OrdinalIgnoreCase)))
-            if (!DeleteService(name)) left.Add($"Service {name}");
+            if (!fx.DeleteService(name)) left.Add($"Service {name}");
 
         // The display driver's own service key, only once no NVIDIA display driver package is left (spec §5.2 step 5).
-        if (ServiceExists(DisplayService) && NoNvidiaDisplayPackageLeft() && !DeleteService(DisplayService)) left.Add($"Service {DisplayService}");
+        if (fx.ServiceExists(DisplayService) && fx.NoNvidiaDisplayPackageLeft() && !fx.DeleteService(DisplayService))
+            left.Add($"Service {DisplayService}");
 
-        var pf = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        var pfx86 = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
-        var pd = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
         foreach (var folder in plan.Folders)
         {
-            if (!IsAllowedFolder(folder, pf, pfx86, pd))
+            if (Full(folder) is not { } full || !allowedFolders.Contains(full))
             {
                 left.Add($"{folder} (not on the allowlist, left alone)");
                 continue;
             }
-            var skipped = new List<string>();
-            try { ShaderCaches.DeleteFolder(folder, skipped); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped.Add(folder); }
-            if (skipped.Count > 0) left.Add($"{folder} ({skipped.Count} item{(skipped.Count == 1 ? "" : "s")} in use, locked or a link)");
+            var skipped = fx.DeleteFolder(full);
+            if (skipped.Count > 0) left.Add($"{full} ({skipped.Count} item{(skipped.Count == 1 ? "" : "s")} in use, locked or a link)");
         }
 
-        using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
         foreach (var key in plan.RegistryKeys)
         {
-            if (key.StartsWith(@"HKLM\", StringComparison.OrdinalIgnoreCase)
-                && MachineKeys.FirstOrDefault(k => k.Equals(key[5..], StringComparison.OrdinalIgnoreCase)) is { } machine)
+            if (!allowedKeys.Contains(key)) left.Add($"{key} (not on the allowlist, left alone)");
+            else if (key.StartsWith(@"HKLM\", StringComparison.OrdinalIgnoreCase))
             {
-                if (!DeleteTree(hklm, machine)) left.Add(key);
+                if (!fx.DeleteMachineKey(key[5..])) left.Add(key);
             }
             else if (UserKey().Match(key) is { Success: true } m)
             {
-                // Only hives that are loaded now (a signed-in user's); hives are never loaded for this.
-                using var hive = Registry.Users.OpenSubKey(m.Groups["sid"].Value);
-                if (hive is not null && !DeleteTree(hive, @"Software\NVIDIA Corporation")) left.Add(key);
+                switch (fx.DeleteUserKey(m.Groups["sid"].Value, m.Groups["path"].Value))
+                {
+                    case null: left.Add($"{key} (that user's NVIDIA settings were left in place: the user wasn't signed in)"); break;
+                    case false: left.Add(key); break;
+                }
             }
             else left.Add($"{key} (not on the allowlist, left alone)");
         }
         return left;
     }
 
-    /// <summary>A folder the planner may name: <c>NVIDIA Corporation</c> under Program Files (x86) / ProgramData,
-    /// <c>NVIDIA</c> under ProgramData, or either under a profile's <c>AppData\Local</c>.</summary>
-    public static bool IsAllowedFolder(string folder, string programFiles, string programFilesX86, string programData)
+    private static string? Full(string folder)
     {
-        if (!Path.IsPathFullyQualified(folder) || folder.StartsWith(@"\\", StringComparison.Ordinal)) return false;
-        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        var name = Path.GetFileName(full);
-        var parent = Path.GetDirectoryName(full);
-        if (parent is null) return false;
-        bool Is(string a, string b) => Path.TrimEndingDirectorySeparator(a).Equals(Path.TrimEndingDirectorySeparator(b), StringComparison.OrdinalIgnoreCase);
+        if (folder.Length < 3 || !char.IsAsciiLetter(folder[0]) || folder[1] != ':' || folder[2] != '\\') return null;
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+}
 
-        if (name.Equals("NVIDIA Corporation", StringComparison.OrdinalIgnoreCase)
-            && (Is(parent, programFiles) || Is(parent, programFilesX86) || Is(parent, programData)))
-            return true;
-        if (name.Equals("NVIDIA", StringComparison.OrdinalIgnoreCase) && Is(parent, programData)) return true;
-        return (name.Equals("NVIDIA", StringComparison.OrdinalIgnoreCase) || name.Equals("NVIDIA Corporation", StringComparison.OrdinalIgnoreCase))
-               && parent.EndsWith(@"\AppData\Local", StringComparison.OrdinalIgnoreCase);
+/// <summary>The real effects: <c>sc</c>, the driver store, link-safe folder deletion, the registry.</summary>
+public sealed class WindowsLeftoverEffects : ILeftoverEffects
+{
+    private const string ProfileList = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
+    private static readonly TimeSpan StopWait = TimeSpan.FromSeconds(30);
+
+    public IReadOnlyList<UserProfile> Profiles()
+    {
+        using var profiles = Registry.LocalMachine.OpenSubKey(ProfileList);
+        return (profiles?.GetSubKeyNames() ?? [])
+            .Select(sid => ShaderCaches.ProfilePath(sid) is { } path ? new UserProfile(sid, path) : null)
+            .OfType<UserProfile>()
+            .ToList();
     }
 
-    private static bool NoNvidiaDisplayPackageLeft()
+    public bool ServiceExists(string name)
+    {
+        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}");
+        return key is not null;
+    }
+
+    public bool NoNvidiaDisplayPackageLeft()
     {
         IReadOnlyList<StoreDriver> all;
         try { all = DriverStore.ListRaw(); }
@@ -94,15 +126,8 @@ public static partial class NvidiaLeftovers
         return all.Count > 0 && !all.Any(d => DriverStore.IsNvidiaProvider(d.Provider) && d.Class.Equals("Display", StringComparison.OrdinalIgnoreCase));
     }
 
-    private static bool ServiceExists(string name)
-    {
-        using var key = Registry.LocalMachine.OpenSubKey($@"SYSTEM\CurrentControlSet\Services\{name}");
-        return key is not null;
-    }
-
     /// <summary>Stops the service (waiting a little), then deletes it with <c>sc delete</c>.</summary>
-    /// <returns>true when it's gone or marked for deletion.</returns>
-    private static bool DeleteService(string name)
+    public bool DeleteService(string name)
     {
         try
         {
@@ -116,6 +141,34 @@ public static partial class NvidiaLeftovers
         }
         var r = SystemTools.Run("sc.exe", "delete", name);
         return r.ExitCode is 0 or 1060 /* doesn't exist */ or 1072 /* already marked for deletion */;
+    }
+
+    public IReadOnlyList<string> DeleteFolder(string folder)
+    {
+        var skipped = new List<string>();
+        try { ShaderCaches.DeleteFolder(folder, skipped); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { skipped.Add(folder); }
+        return skipped;
+    }
+
+    public bool DeleteMachineKey(string path)
+    {
+        using var hklm = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        return DeleteTree(hklm, path);
+    }
+
+    public bool? DeleteUserKey(string sid, string path) => DeleteUserTree(Registry.Users, sid, path);
+
+    /// <summary>Deletes <paramref name="path"/> in the user's hive under <paramref name="users"/>, if that hive is loaded.</summary>
+    /// <returns>null when the hive isn't loaded; false when the delete failed.</returns>
+    public static bool? DeleteUserTree(RegistryKey users, string sid, string path)
+    {
+        RegistryKey? hive;
+        // Writable: DeleteSubKeyTree on a key opened read-only always throws.
+        try { hive = users.OpenSubKey(sid, writable: true); }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return false; }
+        if (hive is null) return null;
+        using (hive) return DeleteTree(hive, path);
     }
 
     private static bool DeleteTree(RegistryKey root, string path)

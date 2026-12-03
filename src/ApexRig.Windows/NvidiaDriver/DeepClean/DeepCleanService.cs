@@ -27,9 +27,32 @@ public sealed partial class DeepCleanService : IDeepCleanService
         return $"\"{stagedExe}\" {Switch} \"{statePath}\"";
     }
 
+    /// <summary>
+    /// Why the service mustn't run these files as LocalSystem, or null when it may: the state file's folder must be a
+    /// trusted admin-only folder (<see cref="SecureDirectory.IsTrusted"/>) and the exe must sit in it (the portable copy),
+    /// or be ApexRig's own installed exe under Program Files.
+    /// </summary>
+    public static string? TrustProblem(string stagedExe, string statePath, string? installedExe, string programFiles,
+        Func<string, bool> isTrustedFolder)
+    {
+        if (!Path.IsPathFullyQualified(stagedExe) || !Path.IsPathFullyQualified(statePath)) return "The deep-clean paths aren't full paths.";
+        var exe = Path.GetFullPath(stagedExe);
+        var stateDir = Path.GetDirectoryName(Path.GetFullPath(statePath));
+        if (stateDir is null || !isTrustedFolder(stateDir)) return "The deep-clean work folder isn't an admin-only folder.";
+        if (string.Equals(Path.GetDirectoryName(exe), stateDir, StringComparison.OrdinalIgnoreCase)) return null;
+        var pf = Path.TrimEndingDirectorySeparator(Path.GetFullPath(programFiles)) + Path.DirectorySeparatorChar;
+        if (installedExe is not null && exe.Equals(Path.GetFullPath(installedExe), StringComparison.OrdinalIgnoreCase)
+            && exe.StartsWith(pf, StringComparison.OrdinalIgnoreCase))
+            return null;
+        return "ApexRig's exe for the deep clean is neither in the admin-only work folder nor the installed copy in Program Files.";
+    }
+
     public void Register(string stagedExe, string statePath)
     {
         var binary = BinaryPath(stagedExe, statePath);
+        if (TrustProblem(stagedExe, statePath, Environment.ProcessPath, Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
+                d => Directory.Exists(d) && SecureDirectory.IsTrusted(new DirectoryInfo(d))) is { } problem)
+            throw new InvalidOperationException(problem);
         var scm = OpenSCManager(null, null, ScManagerConnect | ScManagerCreateService);
         if (scm == 0) throw Fail("open the Service Control Manager");
         try
