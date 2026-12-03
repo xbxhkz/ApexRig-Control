@@ -71,9 +71,12 @@ public sealed partial class HistoryViewModel : ObservableObject
             if (tweakIds.Count == 0 && notes.Count == 0) continue; // e.g. a batch blocked before any change
             var applied = entries.Any(e => e.Kind == JournalKind.Before && e.TweakId is not null);
             var rp = entries.LastOrDefault(e => e.Kind == JournalKind.RestorePoint)?.Detail ?? "";
+            var cleared = entries.Any(e => e.Kind == JournalKind.BatchStarted &&
+                                           e.Detail?.StartsWith("NVIDIA clean install", StringComparison.Ordinal) == true);
             Batches.Add(new BatchRow(
                 id, at,
-                notes.Count > 0 && tweakIds.Count == 0 ? "Driver"    // recorded only; undone through Windows, not here
+                cleared ? "Cleared by clean install"   // the driver reset these settings; nothing left to undo
+                    : notes.Count > 0 && tweakIds.Count == 0 ? "Driver"    // recorded only; undone through Windows, not here
                     : entries.Any(e => e.Kind == JournalKind.Applied && e.Detail == BatchExecutor.ResetDetail) ? "Reset"
                     : applied ? "Applied" : "Undo",
                 string.Join(", ", tweakIds.Select(t => _state.Catalog.Find(t)?.Title ?? t).Concat(notes)),
@@ -82,7 +85,7 @@ public sealed partial class HistoryViewModel : ObservableObject
                     : $"No restore point ({rp})",
                 entries.Any(e => e.Kind == JournalKind.OwnBackupAcknowledged),
                 incomplete.Contains(id),
-                applied && tweakIds.Any(t => revertibleByTweak.TryGetValue(t, out var b) && b.Contains(id))));
+                !cleared && applied && tweakIds.Any(t => revertibleByTweak.TryGetValue(t, out var b) && b.Contains(id))));
         }
 
         HasIncomplete = incomplete.Count > 0;

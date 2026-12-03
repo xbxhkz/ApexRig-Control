@@ -164,6 +164,39 @@ public sealed class DriverViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Install_type_defaults_to_clean()
+    {
+        var vm = Vm();
+        vm.InstallType.ShouldBe(DriverInstallType.Clean);
+    }
+
+    [Fact]
+    public async Task Plan_carries_install_type()
+    {
+        var vm = await Ready();
+        await vm.BuildCommand.ExecuteAsync(null);
+        _pipeline.Plans[0].InstallType.ShouldBe(DriverInstallType.Clean);
+
+        vm.InstallType = DriverInstallType.KeepSettings;
+        await vm.BuildCommand.ExecuteAsync(null);
+        _pipeline.Plans[1].InstallType.ShouldBe(DriverInstallType.KeepSettings);
+    }
+
+    [Fact]
+    public async Task Clean_steps_are_listed_only_for_clean_install()
+    {
+        var vm = await Ready();
+        await vm.BuildCommand.ExecuteAsync(null);
+        vm.Steps.Select(s => s.Step).ShouldContain(DriverStep.RemoveOld);
+        vm.Steps.Select(s => s.Step).ShouldContain(DriverStep.ClearCaches);
+
+        vm.InstallType = DriverInstallType.KeepSettings;
+        await vm.BuildCommand.ExecuteAsync(null);
+        vm.Steps.Select(s => s.Step).ShouldNotContain(DriverStep.RemoveOld);
+        vm.Steps.Select(s => s.Step).ShouldNotContain(DriverStep.ClearCaches);
+    }
+
+    [Fact]
     public async Task Declining_critical_confirmation_runs_nothing()
     {
         _dialogs.CriticalAnswer = false;

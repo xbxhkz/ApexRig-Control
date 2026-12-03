@@ -392,7 +392,7 @@ public sealed class DriverBuildPipelineTests : IDisposable
         HistoryCleared.ShouldBeTrue();
         Revertible(NvidiaTweak).ShouldBe(0);
         Revertible("power.x").ShouldBe(1);
-        r.Message.ShouldContain("in use");                                // the locked cache file
+        r.Message.ShouldContain("couldn't be removed and was left in place");   // the locked cache file
     }
 
     [Fact]
@@ -444,6 +444,20 @@ public sealed class DriverBuildPipelineTests : IDisposable
         Revertible(NvidiaTweak).ShouldBe(1);
         r.Message.ShouldContain("couldn't be reset");
         Notes.ShouldHaveSingleItem().Detail!.ShouldNotContain("reset to defaults");
+    }
+
+    [Fact]
+    public async Task Drs_reset_exception_never_fails_the_install()
+    {
+        SeedProfileChanges();
+        _defaults.Throw = new DllNotFoundException("nvapi64.dll");
+        _installer.ExitCodes.Enqueue(5);
+        _installer.ExitCodes.Enqueue(0);
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        HistoryCleared.ShouldBeFalse();
+        r.Message.ShouldContain("couldn't be reset");
     }
 
     [Fact]
@@ -595,10 +609,12 @@ public sealed class DriverBuildPipelineTests : IDisposable
         public int Calls;
         public List<string>? Log;
         public bool Result = true;
+        public Exception? Throw;
 
         public bool RestoreAllDefaults()
         {
             Calls++;
+            if (Throw is not null) throw Throw;
             Log?.Add("defaults");
             return Result;
         }

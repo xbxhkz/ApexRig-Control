@@ -245,6 +245,24 @@ public sealed partial class DriverViewModel : ObservableObject
     [ObservableProperty] public partial string ResultText { get; private set; } = "";
     [ObservableProperty] public partial bool ResultIsError { get; private set; }
 
+    [ObservableProperty] public partial DriverInstallType InstallType { get; set; } = DriverInstallType.Clean;
+    public bool IsCleanInstall
+    {
+        get => InstallType == DriverInstallType.Clean;
+        set { if (value) InstallType = DriverInstallType.Clean; }
+    }
+    public bool IsKeepSettings
+    {
+        get => InstallType == DriverInstallType.KeepSettings;
+        set { if (value) InstallType = DriverInstallType.KeepSettings; }
+    }
+
+    partial void OnInstallTypeChanged(DriverInstallType value)
+    {
+        OnPropertyChanged(nameof(IsCleanInstall));
+        OnPropertyChanged(nameof(IsKeepSettings));
+    }
+
     [ObservableProperty] public partial bool IsAdvanced { get; private set; }
     [ObservableProperty] public partial bool ResultIsSuccess { get; private set; }
 
@@ -258,7 +276,8 @@ public sealed partial class DriverViewModel : ObservableObject
     private async Task Build()
     {
         if (!CanBuild || SelectedRelease is null) return;
-        var plan = new DriverPlan(SelectedRelease.Release, Keep, Path.Combine(WorkFolder, SelectedRelease.Version), RestorePointChoice.Default);
+        var plan = new DriverPlan(SelectedRelease.Release, Keep, Path.Combine(WorkFolder, SelectedRelease.Version), RestorePointChoice.Default,
+            InstallType);
         CanFallback = false;
         await Run(plan, fallback: false);
     }
@@ -341,7 +360,10 @@ public sealed partial class DriverViewModel : ObservableObject
     private void ResetSteps(bool fallback)
     {
         Steps.Clear();
-        foreach (var (step, title) in StepTitles.Where(s => fallback ? s.Step is not (DriverStep.Strip or DriverStep.Validate) : s.Step != DriverStep.Uninstall))
+        var clean = (_lastPlan?.InstallType ?? InstallType) == DriverInstallType.Clean;
+        foreach (var (step, title) in StepTitles.Where(s =>
+                     (fallback ? s.Step is not (DriverStep.Strip or DriverStep.Validate) : s.Step != DriverStep.Uninstall)
+                     && (clean || s.Step is not (DriverStep.RemoveOld or DriverStep.ClearCaches))))
             Steps.Add(new DriverStepRow(step, title));
     }
 
@@ -354,9 +376,11 @@ public sealed partial class DriverViewModel : ObservableObject
         (DriverStep.Strip, "Remove unchecked components"),
         (DriverStep.Validate, "Check the slimmed package"),
         (DriverStep.RestorePoint, "Create a restore point"),
+        (DriverStep.RemoveOld, "Remove old NVIDIA extras"),
         (DriverStep.Reverify, "Re-check the installer's signature"),
         (DriverStep.Install, "Install"),
         (DriverStep.Uninstall, "Remove unchecked components"),
+        (DriverStep.ClearCaches, "Clear shader caches"),
     ];
 
     private void OnProgress(DriverStep step, string text)

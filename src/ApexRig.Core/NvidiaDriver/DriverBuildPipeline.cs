@@ -321,7 +321,7 @@ public sealed class DriverBuildPipeline(
     private bool TryRestoreDefaults()
     {
         try { return defaults.RestoreAllDefaults(); }
-        catch (InvalidOperationException) { return false; }   // the driver is installed: never turn this into a failed install
+        catch (Exception) { return false; }   // the driver is installed: a reset failure (even a missing nvapi64.dll) never turns it into a failed install
     }
 
     /// <returns>Text for the result message (empty when there's nothing to say).</returns>
@@ -335,7 +335,7 @@ public sealed class DriverBuildPipeline(
         }
         var msg = "";
         if (r.UserCachesSkipped) msg += " Your own shader caches weren't cleared because no signed-in user was found (games rebuild them anyway).";
-        if (r.Skipped.Count > 0) msg += $" {r.Skipped.Count} shader cache file{(r.Skipped.Count == 1 ? " was" : "s were")} in use and left in place.";
+        if (r.Skipped.Count > 0) msg += $" {r.Skipped.Count} shader cache file{(r.Skipped.Count == 1 ? "" : "s")} couldn't be removed and {(r.Skipped.Count == 1 ? "was" : "were")} left in place.";
         return msg;
     }
 

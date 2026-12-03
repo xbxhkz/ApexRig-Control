@@ -277,6 +277,12 @@
                         <ui:InfoBar Title="Advanced mode needed" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
                                     Message="Installing a driver needs Advanced mode (the switch at the top right)."
                                     IsOpen="{Binding IsAdvanced, Converter={StaticResource Not}}" />
+                        <StackPanel Margin="0,0,0,12" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}">
+                            <RadioButton GroupName="DriverInstallType" IsChecked="{Binding IsCleanInstall}"
+                                         Content="Clean install — removes old NVIDIA extras, settings and shader caches (recommended)" />
+                            <RadioButton GroupName="DriverInstallType" IsChecked="{Binding IsKeepSettings}"
+                                         Content="Keep my settings — upgrade over the current driver" />
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                             <ui:Button Content="Download and install" Appearance="Caution" Icon="{ui:SymbolIcon ArrowDownload24}"
                                        Command="{Binding BuildCommand}" IsEnabled="{Binding CanBuild}" Margin="0,0,8,0" />
