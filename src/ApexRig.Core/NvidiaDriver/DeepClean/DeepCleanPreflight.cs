@@ -136,10 +136,13 @@ public sealed class DeepCleanPreflight(
             // abandon it. Only a Safe Mode this run never touched lets the service go regardless.
             var problems = new List<string>();
             var safeBootLeft = !Undo("switching Safe Mode off", safeBoot.Clear, problems) && safeBootTouched;
+            // The state goes only with the service: an auto-start service left without its state would be an orphan the
+            // Driver tab can't show (no banner, no Abandon).
+            var serviceLeft = false;
             if (!safeBootLeft)
             {
-                Undo("removing the deep-clean service", service.Unregister, problems);
-                RemoveStaged(statePath, staged, copy);
+                if (Undo("removing the deep-clean service", service.Unregister, problems)) RemoveStaged(statePath, staged, copy);
+                else serviceLeft = true;
             }
             if (batchStarted)
                 Undo("journaling", () => Journal(state.BatchId, JournalKind.BatchCompleted, $"failed: deep clean couldn't start: {ex.Message}"),
@@ -151,6 +154,11 @@ public sealed class DeepCleanPreflight(
                     ? " Safe Mode couldn't be switched off, so the deep-clean service was left in place: at the next restart it " +
                       "switches Safe Mode off and carries on with the deep clean. To stop it instead, choose Abandon on ApexRig's " +
                       "Driver tab before restarting. " + LeaveSafeMode
+                    : "") +
+                (serviceLeft
+                    ? " The deep-clean service couldn't be removed, so it was left in place with its state: at the next restart " +
+                      "it carries on with the deep clean (in normal Windows). To stop it instead, choose Abandon on ApexRig's " +
+                      "Driver tab before restarting."
                     : "") +
                 (suspended ? $" BitLocker stays suspended until {BitLockerRestarts} restarts have passed." : ""), ex);
         }

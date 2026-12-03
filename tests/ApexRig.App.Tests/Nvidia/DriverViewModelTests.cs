@@ -396,6 +396,33 @@ public sealed class DriverViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task Launch_undo_that_keeps_the_state_shows_the_banner_at_once()
+    {
+        // Launch couldn't switch Safe Mode off while undoing, so it kept the service and the state (and failed).
+        _pipeline.OnRun = plan =>
+        {
+            Directory.CreateDirectory(Path.Combine(plan.WorkFolder, "extracted"));
+            DeepCleanStateFile.Write(Path.Combine(plan.WorkFolder, DeepCleanStateFile.FileName), new DeepCleanState(1, DcBatch, "621.47",
+                ["Display.Driver"], plan.WorkFolder, Path.Combine(plan.WorkFolder, "extracted"), Path.Combine(plan.WorkFolder, "ApexRig-Control.exe"),
+                DeepCleanStage.Staged, false, null, [], DateTimeOffset.UtcNow));
+        };
+        _pipeline.Results.Enqueue(new DriverResult(false, false, false,
+            "The deep clean couldn't start: shutdown failed. Choose Abandon on ApexRig's Driver tab before restarting.", []));
+        Advanced();
+        var vm = DeepVm();
+        await vm.LoadReleasesCommand.ExecuteAsync(null);
+        vm.WorkFolder = Path.Combine(_dcRoot, "ApexRig-NvidiaDriver");
+        vm.DeepClean = true;
+        await vm.BuildCommand.ExecuteAsync(null);
+
+        vm.HasUnfinishedDeepClean.ShouldBeTrue();
+        vm.DeepCleanBanner.ShouldNotBeNull();
+        vm.AbandonDeepCleanCommand.CanExecute(null).ShouldBeTrue();
+        vm.CanBuild.ShouldBeFalse();               // not even a normal install while it is unfinished
+        vm.ResultText.ShouldContain("Abandon");    // the launch failure stays visible
+    }
+
+    [Fact]
     public async Task Bitlocker_declined_runs_nothing()
     {
         _bitLockerOn = true;
@@ -699,10 +726,12 @@ public sealed class DriverViewModelTests : IDisposable
         public List<DriverPlan> FallbackPlans { get; } = [];
         public Queue<DriverResult> Results { get; } = new();
         public bool WaitForCancel;
+        public Action<DriverPlan>? OnRun;
 
         public async Task<DriverResult> RunAsync(DriverPlan plan, CancellationToken ct)
         {
             Plans.Add(plan);
+            OnRun?.Invoke(plan);
             return await Run(ct);
         }
 

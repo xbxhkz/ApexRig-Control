@@ -210,6 +210,21 @@ public sealed class DeepCleanPreflightTests : IDisposable
     }
 
     [Fact]
+    public void Service_that_cannot_be_removed_keeps_the_state()
+    {
+        // Safe Mode is off, but the auto-start service stays: its state must stay too, so the banner offers Abandon.
+        _platform.Throw = "restart";
+        _service.UnregisterThrows = true;
+        var ex = Should.Throw<InvalidOperationException>(() => Launch());
+
+        ex.Message.ShouldContain("Abandon");
+        _safeBoot.On.ShouldBeFalse();
+        _service.IsRegistered.ShouldBeTrue();
+        File.Exists(StatePath).ShouldBeTrue();
+        File.Exists(StagedCopy).ShouldBeTrue();
+    }
+
+    [Fact]
     public void Undo_clears_safe_mode_before_removing_the_service()
     {
         _platform.Throw = "restart";
@@ -277,6 +292,7 @@ public sealed class DeepCleanPreflightTests : IDisposable
     private sealed class FakeService(List<string> calls) : IDeepCleanService
     {
         public string? Throw;
+        public bool UnregisterThrows;
         public Action<string, string>? OnRegister;
         public (string Exe, string State)? Registered { get; private set; }
         public bool IsRegistered { get; private set; }
@@ -293,6 +309,7 @@ public sealed class DeepCleanPreflightTests : IDisposable
         public void Unregister()
         {
             calls.Add("service.unregister");
+            if (UnregisterThrows) throw new InvalidOperationException("Couldn't delete the deep-clean service");
             IsRegistered = false;
         }
     }

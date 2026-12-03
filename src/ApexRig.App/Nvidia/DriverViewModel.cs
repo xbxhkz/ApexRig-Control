@@ -311,6 +311,7 @@ public sealed partial class DriverViewModel : ObservableObject
     {
         if (value) DeepClean = false;
         OnPropertyChanged(nameof(CanDeepClean));
+        UpdateCanBuild();
     }
 
     private string? _dcStatePath;
@@ -533,7 +534,9 @@ public sealed partial class DriverViewModel : ObservableObject
 
     partial void OnIsAdvancedChanged(bool value) => UpdateCanBuild();
 
-    private void UpdateCanBuild() => CanBuild = IsAdvanced && IsAvailable && SelectedRelease is not null && HasEnoughSpace && !IsRunning;
+    /// <remarks>Not while an earlier deep clean is unfinished (its service may still be registered): finish or abandon it first.</remarks>
+    private void UpdateCanBuild() => CanBuild = IsAdvanced && IsAvailable && SelectedRelease is not null && HasEnoughSpace && !IsRunning
+                                                && !HasUnfinishedDeepClean;
 
     partial void OnIsRunningChanged(bool value)
     {
@@ -623,6 +626,9 @@ public sealed partial class DriverViewModel : ObservableObject
             CanDeleteWorkFolder = true;   // even after a failure the download can be removed (a missing folder is fine)
             _cts.Dispose();
             _cts = null;
+            // A launch whose undo had to keep the service and state (Safe Mode couldn't be switched off): the banner and its
+            // Abandon button now, not only at the next start.
+            if (plan.DeepClean) CheckDeepCleanState();
         }
     }
 
