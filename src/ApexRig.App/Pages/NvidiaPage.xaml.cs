@@ -25,6 +25,7 @@ public partial class NvidiaPage : Page
         if (e.Source != Tabs) return;
         if (Tabs.SelectedItem == DriverTab)
         {
+            _driver.TabOpened();   // deep clean off every time; an earlier deep clean's state looked at again
             // NVIDIA's driver service is only asked when the Driver tab is opened.
             if (_driver.IsAvailable && _driver.Releases.Count == 0 && !_driver.IsLoading) _driver.LoadReleasesCommand.Execute(null);
             return;

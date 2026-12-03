@@ -1,0 +1,173 @@
+using System.Reflection;
+using ApexRig.Core.Catalog;
+using ApexRig.Core.Journal;
+using ApexRig.Core.Platform;
+
+namespace ApexRig.Core.NvidiaDriver.DeepClean;
+
+/// <summary>Why a deep clean won't start (spec §5.2 preflight).</summary>
+public enum PreflightRefusal { None, OnBattery, RestartPending, BitLockerDeclined }
+
+/// <summary>Checks and hand-over of a deep clean, as <see cref="DriverBuildPipeline"/> uses them.</summary>
+public interface IDeepCleanPreflight
+{
+    PreflightRefusal Check();
+
+    /// <returns>The staged state, or null when the user declined suspending BitLocker (nothing was changed).</returns>
+    DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable);
+}
+
+/// <summary>What <see cref="DriverBuildPipeline"/> needs to hand a deep clean over to the boot service.</summary>
+/// <param name="AppExe">ApexRig's running exe.</param>
+/// <param name="Portable">Portable build: the exe is copied into the admin-only work folder; installed builds run the
+/// Program Files exe in place.</param>
+public sealed record DeepCleanLaunch(IDeepCleanPreflight Preflight, string AppExe, bool Portable);
+
+/// <summary>
+/// Deep clean, normal Windows side (spec §5.2): refuses on battery or with a restart already pending, then — after the
+/// pipeline has validated the package and made the restore point — suspends BitLocker (only with the user's agreement),
+/// stages ApexRig's exe and the state file in the admin-only work folder, registers the boot service, switches Safe Mode
+/// on, journals the hand-over and restarts. A failure from the registration on undoes the service and Safe Mode, so the
+/// PC never restarts into a deep clean that wasn't fully set up.
+/// </summary>
+/// <param name="secureFolder">Makes the work folder admin-only (<c>SecureDirectory.EnsureAdminOnly</c>) before staging.</param>
+public sealed class DeepCleanPreflight(
+    ILiveConditions conditions, IPendingRestart pendingRestart, IBitLocker bitLocker, ISafeBoot safeBoot, IDeepCleanService service,
+    IDeepCleanPlatform platform, IJournal journal, Action<string> secureFolder, TimeProvider? time = null) : IDeepCleanPreflight
+{
+    /// <summary>Restarts BitLocker stays suspended for: Safe Mode, then back to normal Windows.</summary>
+    public const int BitLockerRestarts = 2;
+
+    /// <summary>How to get out of Safe Mode by hand (shown wherever the deep clean is confirmed).</summary>
+    public const string LeaveSafeMode =
+        "If the PC keeps starting in Safe Mode: run bcdedit /deletevalue {current} safeboot in an administrator Command Prompt, " +
+        "or open msconfig → Boot and untick Safe boot.";
+
+    private readonly TimeProvider _time = time ?? TimeProvider.System;
+
+    /// <summary>From the MSBuild property DeepCleanEnabled (default false): the option is hidden unless a build turns it on.</summary>
+    public static bool EnabledInBuild { get; } = string.Equals(
+        typeof(DeepCleanPreflight).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(a => a.Key == "ApexRig.DeepCleanEnabled")?.Value, "true", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Windows' drive, e.g. <c>C:</c>.</summary>
+    public static string SystemDrive => (Path.GetPathRoot(Environment.SystemDirectory) ?? @"C:\").TrimEnd('\\');
+
+    public static string Describe(PreflightRefusal refusal) => refusal switch
+    {
+        PreflightRefusal.OnBattery => "A deep clean needs the PC plugged in: it restarts twice and must not run out of battery half-way. " +
+                                      "Plug the charger in and try again.",
+        PreflightRefusal.RestartPending => "Windows is waiting for a restart (an update or another install). Restart first, then " +
+                                           "start the deep clean.",
+        PreflightRefusal.BitLockerDeclined => "Deep clean cancelled: it needs BitLocker suspended for its two restarts. Nothing was changed.",
+        _ => "",
+    };
+
+    /// <summary>Battery first, then a pending restart. Changes nothing.</summary>
+    public PreflightRefusal Check()
+    {
+        if (conditions.IsTrue(KnownConditions.OnBattery)) return PreflightRefusal.OnBattery;
+        if (pendingRestart.IsPending()) return PreflightRefusal.RestartPending;
+        return PreflightRefusal.None;
+    }
+
+    /// <exception cref="InvalidOperationException">Something couldn't be set up; everything from the registration on was undone.</exception>
+    /// <exception cref="IOException">Staging failed (nothing was registered).</exception>
+    public DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable)
+    {
+        // 0. A portable copy runs on its own from the work folder: it must be the single-file build (a framework-dependent
+        // exe would leave its .dll behind, and the service couldn't start in Safe Mode).
+        var exe = Path.GetFullPath(appExe);
+        if (portable && File.Exists(Path.ChangeExtension(exe, ".dll")))
+            throw new InvalidOperationException("This copy of ApexRig isn't the single-file portable build, so it can't run the deep " +
+                                                "clean across the restarts. Use the installed or the portable release. Nothing was changed.");
+
+        // 1. BitLocker: ask before anything changes; declining changes nothing.
+        var drive = SystemDrive;
+        var suspended = false;
+        if (bitLocker.IsProtected(drive))
+        {
+            if (!askBitLocker()) return null;
+            if (!bitLocker.SuspendForRestarts(drive, BitLockerRestarts))
+                throw new InvalidOperationException($"BitLocker protection on {drive} couldn't be suspended, so the deep clean didn't start. " +
+                                                    "Nothing was changed.");
+            suspended = true;
+        }
+
+        // 2. Stage in the admin-only work folder (re-secured: the service runs from here as LocalSystem).
+        var work = Path.GetFullPath(plan.WorkFolder);
+        secureFolder(work);
+        var statePath = Path.Combine(work, DeepCleanStateFile.FileName);
+        var staged = portable ? Path.Combine(work, Path.GetFileName(exe)) : exe;
+        var copy = portable && !staged.Equals(exe, StringComparison.OrdinalIgnoreCase);   // already running from the work folder: no copy
+        var state = new DeepCleanState(DeepCleanStateFile.CurrentVersion, Guid.NewGuid(), plan.Release.Version,
+            plan.Keep.Order(StringComparer.Ordinal).ToList(), work, Path.GetFullPath(extracted), staged, DeepCleanStage.Staged, suspended,
+            null, [], _time.GetUtcNow());
+        try
+        {
+            if (copy) File.Copy(exe, staged, overwrite: true);
+            DeepCleanStateFile.Write(statePath, state);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            RemoveStaged(statePath, staged, copy);
+            throw;
+        }
+
+        // 3. Service → Safe Mode → journal → restart; any failure undoes the service and Safe Mode.
+        var batchStarted = false;
+        try
+        {
+            service.Register(staged, statePath);
+            safeBoot.EnableMinimal();
+            Journal(state.BatchId, JournalKind.BatchStarted, $"NVIDIA driver {plan.Release.Version} (deep clean)");
+            batchStarted = true;
+            Journal(state.BatchId, JournalKind.Note, "Deep clean: staged; restarting into Safe Mode" +
+                                                     (suspended ? $" (BitLocker suspended for {BitLockerRestarts} restarts)" : ""));
+            platform.Restart();
+            return state;
+        }
+        catch (Exception ex)
+        {
+            var problems = new List<string>();
+            Undo("removing the deep-clean service", service.Unregister, problems);
+            var safeBootLeft = !Undo("switching Safe Mode off", safeBoot.Clear, problems);
+            RemoveStaged(statePath, staged, copy);
+            if (batchStarted)
+                Undo("journaling", () => Journal(state.BatchId, JournalKind.BatchCompleted, $"failed: deep clean couldn't start: {ex.Message}"),
+                    problems);
+            throw new InvalidOperationException(
+                $"The deep clean couldn't start: {ex.Message} Your current driver hasn't been changed." +
+                (problems.Count == 0 ? "" : $" Undoing it also failed ({string.Join("; ", problems)}).") +
+                (safeBootLeft ? " " + LeaveSafeMode : "") +
+                (suspended ? $" BitLocker stays suspended until {BitLockerRestarts} restarts have passed." : ""), ex);
+        }
+    }
+
+    private void Journal(Guid batch, JournalKind kind, string detail) =>
+        journal.Append(new JournalEntry(batch, _time.GetUtcNow(), kind, null, JournalEntry.MachineTarget, null, null, detail));
+
+    private static bool Undo(string what, Action action, List<string> problems)
+    {
+        try
+        {
+            action();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            problems.Add($"{what}: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Nothing left for a later start to resume (the state file) or run (the portable copy).</summary>
+    private static void RemoveStaged(string statePath, string staged, bool copied)
+    {
+        foreach (var f in copied ? new[] { statePath, statePath + ".tmp", staged } : [statePath, statePath + ".tmp"])
+        {
+            try { File.Delete(f); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
+    }
+}

@@ -10,8 +10,11 @@
     <PlatformTarget>x64</PlatformTarget>
     <!-- Shows the opt-in update check (needs the GitHub repo to be public, which it is since 2026-12-02). -->
     <UpdateCheckEnabled Condition="'$(UpdateCheckEnabled)' == ''">true</UpdateCheckEnabled>
+    <!-- Shows the NVIDIA Driver tab's deep clean option (off until it has been proven on a test machine). -->
+    <DeepCleanEnabled Condition="'$(DeepCleanEnabled)' == ''">false</DeepCleanEnabled>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="ApexRig.UpdateCheckEnabled" Value="$(UpdateCheckEnabled)" />
+    <AssemblyMetadata Include="ApexRig.DeepCleanEnabled" Value="$(DeepCleanEnabled)" />
   </ItemGroup>
 </Project>

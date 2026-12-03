@@ -7,9 +7,11 @@ using ApexRig.App.Tweaks;
 using ApexRig.Core.Catalog;
 using ApexRig.Core.Engine;
 using ApexRig.Core.Journal;
+using ApexRig.Core.NvidiaDriver.DeepClean;
 using ApexRig.Core.Platform;
 using ApexRig.Core.Storage;
 using ApexRig.Windows;
+using ApexRig.Windows.NvidiaDriver.DeepClean;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -25,6 +27,7 @@ public static class Hosting
         else SecureDirectory.EnsureAdminOnly(paths.Root);
 
         var user = new UserContext(new InteractiveUserResolver().Resolve());
+        var appExe = Environment.ProcessPath ?? Path.Combine(exeDir, "ApexRig-Control.exe");
 
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
         var s = builder.Services;
@@ -75,7 +78,24 @@ public static class Hosting
             new ApexRig.Windows.NvidiaDriver.DriverInstaller(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(),
             sp.GetRequiredService<IRestorePoints>(), sp.GetRequiredService<IJournal>(),
             new ApexRig.Windows.NvidiaDriver.ShaderCaches(new InteractiveUserResolver()),
-            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.INvidiaDefaults>(), SecureDirectory.EnsureAdminOnly));
+            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.INvidiaDefaults>(), SecureDirectory.EnsureAdminOnly,
+            deepClean: DeepCleanPreflight.EnabledInBuild
+                ? new DeepCleanLaunch(sp.GetRequiredService<DeepCleanPreflight>(), appExe, paths.IsPortable)
+                : null));
+        // Deep clean (Driver tab): offered only when the build enables it; an earlier deep clean is always finishable.
+        s.AddSingleton(sp => new DeepCleanPreflight(new UncachedConditions(), new PendingRestart(), new BitLockerSuspend(),
+            new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(new ApexRig.Windows.NvidiaDriver.DriverInstaller()),
+            sp.GetRequiredService<IJournal>(), SecureDirectory.EnsureAdminOnly));
+        s.AddSingleton(sp => new ApexRig.App.Nvidia.DeepCleanSupport(DeepCleanPreflight.EnabledInBuild, appExe, paths.IsPortable,
+            new BitLockerSuspend(), new SafeBoot(), new DeepCleanService(), sp.GetRequiredService<IJournal>(), TimeProvider.System,
+            () =>
+            {
+                var installer = new ApexRig.Windows.NvidiaDriver.DriverInstaller();
+                return new DeepCleanRunner(new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(installer), installer,
+                    new ApexRig.Windows.NvidiaDriver.NvidiaSignature(), new ApexRig.Windows.NvidiaDriver.ShaderCaches(new InteractiveUserResolver()),
+                    sp.GetRequiredService<IJournal>(), TimeProvider.System, installedExe: paths.IsPortable ? null : appExe);
+            },
+            DeepCleanServiceRunning));
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());
@@ -108,5 +128,23 @@ public static class Hosting
         s.AddSingleton<MainWindowViewModel>();
         s.AddSingleton<MainWindow>();
         return builder.Build();
+    }
+
+    /// <summary>Live conditions read afresh every time (the shared instance caches until the catalog refreshes, so it could
+    /// still say "plugged in" after the charger came out).</summary>
+    private sealed class UncachedConditions : ILiveConditions
+    {
+        public bool IsTrue(string conditionId) => new LiveConditions().IsTrue(conditionId);
+    }
+
+    /// <summary>The <c>ApexRigDeepClean</c> service is running (or starting/stopping) right now.</summary>
+    private static bool DeepCleanServiceRunning()
+    {
+        try
+        {
+            using var sc = new System.ServiceProcess.ServiceController(DeepCleanService.Name);
+            return sc.Status != System.ServiceProcess.ServiceControllerStatus.Stopped;
+        }
+        catch (InvalidOperationException) { return false; }   // not registered
     }
 }

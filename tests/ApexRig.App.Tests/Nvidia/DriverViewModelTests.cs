@@ -2,7 +2,9 @@ using ApexRig.App.Nvidia;
 using ApexRig.App.Tests.Apply;
 using ApexRig.App.Tests.Presets;
 using ApexRig.Core.Catalog;
+using ApexRig.Core.Journal;
 using ApexRig.Core.NvidiaDriver;
+using ApexRig.Core.NvidiaDriver.DeepClean;
 using ApexRig.Core.Platform;
 using ApexRig.Core.Tests.Fakes;
 
@@ -20,7 +22,11 @@ public sealed class DriverViewModelTests : IDisposable
     private readonly FakeDialogs _dialogs = new();
     private readonly FakeFiles _files = new();
 
-    public void Dispose() => _w.Dispose();
+    public void Dispose()
+    {
+        _w.Dispose();
+        if (Directory.Exists(_dcRoot)) Directory.Delete(_dcRoot, true);
+    }
 
     private DriverViewModel Vm() => new(_w.State, _gpu, _catalog, _pipeline, _devices, _w.Conditions, _disk, _w.Settings, _dialogs, _files);
 
@@ -278,6 +284,292 @@ public sealed class DriverViewModelTests : IDisposable
     }
 
     private static PciDevice Pci(string id, int cls) => new(id, "dev", Guid.Empty, cls, InterruptSupport.Msi, 1, null);
+
+    // ---- deep clean ----
+
+    private readonly string _dcRoot = Directory.CreateTempSubdirectory("apexrig-dcvm").FullName;
+    private readonly List<string> _dcCalls = [];
+    private readonly MemoryJournal _journal = new();
+    private bool _bitLockerOn;
+    private bool _serviceRunning;
+    private string DcWork => Path.Combine(_dcRoot, "ApexRig-NvidiaDriver", "621.47");
+    private string DcState => Path.Combine(DcWork, DeepCleanStateFile.FileName);
+    private static readonly Guid DcBatch = Guid.Parse("6f9619ff-8b86-d011-b42d-00cf4fc964ff");
+
+    private DeepCleanSupport Support(bool enabled = true, bool portable = true)
+    {
+        var safeBoot = new DcSafeBoot(_dcCalls);
+        var service = new DcService(_dcCalls);
+        var installer = new DcInstaller(_dcCalls);
+        return new DeepCleanSupport(enabled, Path.Combine(_dcRoot, "app", "ApexRig-Control.exe"), portable,
+            new DcBitLocker(() => _bitLockerOn), safeBoot, service, _journal, TimeProvider.System,
+            () => new DeepCleanRunner(safeBoot, service, new DcPlatform(_dcCalls), installer, new DcSignature(), new DcCaches(), _journal,
+                TimeProvider.System),
+            () => _serviceRunning);
+    }
+
+    private DriverViewModel DeepVm(bool enabled = true, bool portable = true) =>
+        new(_w.State, _gpu, _catalog, _pipeline, _devices, _w.Conditions, _disk, _w.Settings, _dialogs, _files, Support(enabled, portable));
+
+    private void WriteDcState(DeepCleanStage stage, string? message = null)
+    {
+        Directory.CreateDirectory(Path.Combine(DcWork, "extracted", "NVI2"));
+        DeepCleanStateFile.Write(DcState, new DeepCleanState(1, DcBatch, "621.47", ["Display.Driver"], DcWork, Path.Combine(DcWork, "extracted"),
+            Path.Combine(DcWork, "ApexRig-Control.exe"), stage, false, message, [], DateTimeOffset.UtcNow));
+        _w.Settings.Update(s => s with { DeepCleanFolder = DcWork });
+    }
+
+    [Fact]
+    public void Deep_clean_off_every_time_tab_loads()
+    {
+        var vm = DeepVm();
+        vm.DeepClean.ShouldBeFalse();
+        vm.DeepClean = true;
+        vm.DeepClean.ShouldBeTrue();
+        vm.TabOpened();
+        vm.DeepClean.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Deep_clean_needs_clean_install_type()
+    {
+        var vm = DeepVm();
+        vm.InstallType = DriverInstallType.KeepSettings;
+        vm.CanDeepClean.ShouldBeFalse();
+        vm.DeepClean = true;
+        vm.DeepClean.ShouldBeFalse();
+
+        vm.InstallType = DriverInstallType.Clean;
+        vm.CanDeepClean.ShouldBeTrue();
+        vm.DeepClean = true;
+        vm.InstallType = DriverInstallType.KeepSettings;   // switching away turns it off
+        vm.DeepClean.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Deep_clean_hidden_and_unsettable_when_the_build_flag_is_off()
+    {
+        var vm = DeepVm(enabled: false);
+        vm.IsDeepCleanAvailable.ShouldBeFalse();
+        vm.CanDeepClean.ShouldBeFalse();
+        vm.DeepClean = true;
+        vm.DeepClean.ShouldBeFalse();
+
+        Vm().IsDeepCleanAvailable.ShouldBeFalse();   // no deep-clean support wired at all
+        DeepVm().IsDeepCleanAvailable.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Deep_clean_build_confirms_worst_case_and_asks_about_bitlocker()
+    {
+        _bitLockerOn = true;
+        Advanced();
+        var vm = DeepVm();
+        await vm.LoadReleasesCommand.ExecuteAsync(null);
+        vm.DeepClean = true;
+        await vm.BuildCommand.ExecuteAsync(null);
+
+        _dialogs.Calls[0].ShouldBe("critical:1");
+        _dialogs.Calls[1].ShouldStartWith("ask:");
+        _dialogs.LastAsk.ShouldNotBeNull().ShouldContain("BitLocker");
+        _dialogs.LastAsk.ShouldContain("bcdedit /deletevalue {current} safeboot");
+        var critical = _dialogs.Critical.ShouldHaveSingleItem().ShouldHaveSingleItem();
+        var text = string.Join(" ", critical.Breaks.Select(b => b.Detail)) + " " + critical.Recovery;
+        text.ShouldContain("restarts twice");
+        text.ShouldContain("Safe Mode");
+        text.ShouldContain("basic display driver");
+        text.ShouldContain("Roll Back Driver is no longer available");
+        text.ShouldContain("bcdedit /deletevalue {current} safeboot");
+        text.ShouldContain("msconfig");
+
+        var plan = _pipeline.Plans.ShouldHaveSingleItem();
+        plan.DeepClean.ShouldBeTrue();
+        plan.SuspendBitLocker.ShouldBeTrue();
+        _w.Settings.Current.DeepCleanFolder.ShouldBe(plan.WorkFolder);
+        vm.Steps.Select(s => s.Step).ShouldContain(DriverStep.DeepClean);
+        vm.Steps.Select(s => s.Step).ShouldNotContain(DriverStep.Install);
+    }
+
+    [Fact]
+    public async Task Bitlocker_declined_runs_nothing()
+    {
+        _bitLockerOn = true;
+        _dialogs.AskAnswer = false;
+        Advanced();
+        var vm = DeepVm();
+        await vm.LoadReleasesCommand.ExecuteAsync(null);
+        vm.DeepClean = true;
+        await vm.BuildCommand.ExecuteAsync(null);
+        _pipeline.Plans.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Unprotected_drive_is_not_asked_about_bitlocker()
+    {
+        Advanced();
+        var vm = DeepVm();
+        await vm.LoadReleasesCommand.ExecuteAsync(null);
+        vm.DeepClean = true;
+        await vm.BuildCommand.ExecuteAsync(null);
+        _dialogs.Calls.ShouldBe(["critical:1"]);
+        _pipeline.Plans.ShouldHaveSingleItem().SuspendBitLocker.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unfinished_state_shows_banner(bool flagOn)
+    {
+        WriteDcState(DeepCleanStage.DevicesRemoved);
+        var vm = DeepVm(enabled: flagOn);   // an existing deep clean is always finishable, whatever the build flag
+
+        vm.DeepCleanBanner.ShouldNotBeNull().ShouldContain("621.47");
+        vm.HasUnfinishedDeepClean.ShouldBeTrue();
+        vm.FinishDeepCleanCommand.CanExecute(null).ShouldBeTrue();
+        vm.AbandonDeepCleanCommand.CanExecute(null).ShouldBeTrue();
+        File.Exists(DcState).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Unfinished_state_while_the_service_runs_cannot_be_finished_twice()
+    {
+        WriteDcState(DeepCleanStage.Installing);
+        _serviceRunning = true;
+        var vm = DeepVm();
+        vm.DeepCleanBanner.ShouldNotBeNull().ShouldContain("still running");
+        vm.FinishDeepCleanCommand.CanExecute(null).ShouldBeFalse();
+        vm.AbandonDeepCleanCommand.CanExecute(null).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Finish_runs_the_rest_in_this_session_and_shows_the_result()
+    {
+        WriteDcState(DeepCleanStage.DevicesRemoved);
+        var vm = DeepVm();
+        await vm.FinishDeepCleanCommand.ExecuteAsync(null);
+
+        _dcCalls.ShouldContain("install");
+        _dcCalls.ShouldNotContain("register");
+        _dcCalls.ShouldNotContain("restart");
+        vm.ResultIsSuccess.ShouldBeTrue(vm.ResultText);
+        vm.ResultText.ShouldContain("621.47");
+        vm.DeepCleanBanner.ShouldBeNull();
+        File.Exists(DcState).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Abandon_clears_safe_mode_removes_the_service_and_the_state()
+    {
+        WriteDcState(DeepCleanStage.Staged);
+        var vm = DeepVm();
+        await vm.AbandonDeepCleanCommand.ExecuteAsync(null);
+
+        _dcCalls.ShouldBe(["safeboot.clear", "unregister"]);
+        File.Exists(DcState).ShouldBeFalse();
+        vm.DeepCleanBanner.ShouldBeNull();
+        vm.HasUnfinishedDeepClean.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Finished_state_shows_result_once()
+    {
+        WriteDcState(DeepCleanStage.Done, "NVIDIA driver 621.47 is installed after a deep clean.");
+        var vm = DeepVm();
+        vm.ResultText.ShouldBe("NVIDIA driver 621.47 is installed after a deep clean.");
+        vm.ResultIsSuccess.ShouldBeTrue();
+        vm.DeepCleanBanner.ShouldBeNull();
+        File.Exists(DcState).ShouldBeFalse();
+
+        var again = DeepVm();
+        again.ResultText.ShouldBe("");
+    }
+
+    [Fact]
+    public void Failed_state_shows_error()
+    {
+        WriteDcState(DeepCleanStage.Failed, "NVIDIA's installer stopped with code 5.");
+        var vm = DeepVm();
+        vm.ResultIsError.ShouldBeTrue();
+        vm.ResultText.ShouldContain("code 5");
+        File.Exists(DcState).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Portable_journal_is_merged_once_then_history_cleared()
+    {
+        WriteDcState(DeepCleanStage.Done, "done");
+        var at = DateTimeOffset.UtcNow;
+        var started = new JournalEntry(DcBatch, at, JournalKind.BatchStarted, null, JournalEntry.MachineTarget, null, null, "NVIDIA driver 621.47 (deep clean)");
+        var note = new JournalEntry(DcBatch, at.AddSeconds(1), JournalKind.Note, null, JournalEntry.MachineTarget, null, null, "Deep clean: installing the driver");
+        var done = new JournalEntry(DcBatch, at.AddSeconds(2), JournalKind.BatchCompleted, null, JournalEntry.MachineTarget, null, null, null);
+        _journal.Append(started);   // the app journaled the start before the restart
+        var portable = new FileJournal(Path.Combine(DcWork, DeepCleanServiceHost.PortableJournalName));
+        portable.Append(started);
+        portable.Append(note);
+        portable.Append(done);
+        // An NVIDIA profile change that the deep clean reset.
+        var tweakBatch = Guid.NewGuid();
+        _journal.Append(new JournalEntry(tweakBatch, at.AddDays(-1), JournalKind.BatchStarted, null, JournalEntry.MachineTarget, null, null, null));
+        _journal.Append(new JournalEntry(tweakBatch, at.AddDays(-1), JournalKind.Before, "nvidia.0123456789.00a879cf", JournalEntry.MachineTarget, 0,
+            new ApexRig.Core.Engine.NvidiaSnapshot("Base Profile", 0x00a879cf, 1), null));
+        _journal.Append(new JournalEntry(tweakBatch, at.AddDays(-1), JournalKind.BatchCompleted, null, JournalEntry.MachineTarget, null, null, null));
+
+        DeepVm(portable: true);
+
+        _journal.Entries.Count(e => e.BatchId == DcBatch && e.Kind == JournalKind.BatchStarted).ShouldBe(1);
+        _journal.Entries.ShouldContain(e => e.Detail == "Deep clean: installing the driver");
+        _journal.Entries.ShouldContain(e => e.Kind == JournalKind.BatchCompleted && e.BatchId == DcBatch);
+        File.Exists(Path.Combine(DcWork, DeepCleanServiceHost.PortableJournalName)).ShouldBeFalse();
+        _journal.Entries.ShouldContain(e => e.Kind == JournalKind.BatchStarted && e.Detail == NvidiaHistory.ClearedDetail);
+        JournalQueries.RevertibleBefores(_journal.Entries, "nvidia.0123456789.00a879cf").ShouldBeEmpty();
+    }
+
+    private sealed class DcBitLocker(Func<bool> on) : IBitLocker
+    {
+        public bool IsProtected(string drive) => on();
+        public bool SuspendForRestarts(string drive, int count) => throw new InvalidOperationException("never suspended by the view model");
+    }
+
+    private sealed class DcSafeBoot(List<string> calls) : ISafeBoot
+    {
+        public bool IsSafeMode => false;
+        public void EnableMinimal() => calls.Add("safeboot.enable");
+        public void Clear() => calls.Add("safeboot.clear");
+    }
+
+    private sealed class DcService(List<string> calls) : IDeepCleanService
+    {
+        public void Register(string stagedExe, string statePath) => calls.Add("register");
+        public void Unregister() => calls.Add("unregister");
+    }
+
+    private sealed class DcPlatform(List<string> calls) : IDeepCleanPlatform
+    {
+        public DeepCleanInventory Inventory() => new([], [], [], [], []);
+        public bool RemoveDevice(string id) => true;
+        public bool DeleteDriver(string oemInf) => true;
+        public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan) => [];
+        public void Restart() => calls.Add("restart");
+        public void DeleteOnReboot(string path) => calls.Add("deleteOnReboot");
+    }
+
+    private sealed class DcInstaller(List<string> calls) : IDriverInstaller
+    {
+        public string LogFolder => @"C:\ProgramData\NVIDIA";
+        public Task<int> InstallAsync(string root, bool clean, CancellationToken ct) { calls.Add("install"); return Task.FromResult(0); }
+        public IReadOnlyList<string> InstalledPackages() => [];
+        public Task<bool> UninstallAsync(string package, CancellationToken ct) => Task.FromResult(true);
+    }
+
+    private sealed class DcSignature : INvidiaSignature
+    {
+        public bool IsSignedByNvidia(string file) => true;
+    }
+
+    private sealed class DcCaches : IShaderCaches
+    {
+        public CacheClearResult Clear(bool allUsers) => new(0, [], false);
+    }
 
     // ---- fakes ----
 

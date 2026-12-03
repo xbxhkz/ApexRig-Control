@@ -168,6 +168,21 @@ public sealed class DialogService(CatalogLookup lookup) : IDialogService
             Process.Start(new ProcessStartInfo("shutdown.exe", r.Restart == RestartKind.Reboot ? "/r /t 0" : "/l") { CreateNoWindow = true });
     }
 
+    public async Task<bool> Ask(string title, string message, string yes)
+    {
+        var body = new StackPanel();
+        Add(body, Text(message));
+        var dialog = new ContentDialog(Host)
+        {
+            Title = title,
+            Content = Scroll(body),
+            PrimaryButtonText = yes,
+            PrimaryButtonAppearance = ControlAppearance.Caution,
+            CloseButtonText = "Cancel",
+        };
+        return await Show(dialog) == ContentDialogResult.Primary;
+    }
+
     private async Task<ContentDialogResult> Show(ContentDialog d)
     {
         if (Host is null) throw new InvalidOperationException("Dialog host not set");

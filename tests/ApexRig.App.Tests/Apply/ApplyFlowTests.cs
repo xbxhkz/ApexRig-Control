@@ -16,7 +16,16 @@ public sealed class FakeDialogs : IDialogService
     public BatchResult? LastResult { get; private set; }
 
     public Task<bool> ConfirmReview(BatchPlan plan) { Calls.Add("review"); return Task.FromResult(ReviewAnswer && plan.CanExecute); }
-    public Task<bool> ConfirmCritical(IReadOnlyList<TweakDefinition> critical) { Calls.Add($"critical:{critical.Count}"); return Task.FromResult(CriticalAnswer); }
+    public Task<bool> ConfirmCritical(IReadOnlyList<TweakDefinition> critical) { Calls.Add($"critical:{critical.Count}"); Critical.Add(critical); return Task.FromResult(CriticalAnswer); }
+    public List<IReadOnlyList<TweakDefinition>> Critical { get; } = [];
+    public bool AskAnswer { get; set; } = true;
+    public string? LastAsk { get; private set; }
+    public Task<bool> Ask(string title, string message, string yes)
+    {
+        Calls.Add($"ask:{title}");
+        LastAsk = message;
+        return Task.FromResult(AskAnswer);
+    }
     public Task<RestorePointChoice?> ResolveRestorePointBlocked(RestorePointResult r)
     {
         Calls.Add($"blocked:{r.Outcome}");

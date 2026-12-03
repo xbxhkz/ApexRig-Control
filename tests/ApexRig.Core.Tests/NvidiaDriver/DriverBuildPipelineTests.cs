@@ -1,6 +1,7 @@
 using ApexRig.Core.Engine;
 using ApexRig.Core.Journal;
 using ApexRig.Core.NvidiaDriver;
+using ApexRig.Core.NvidiaDriver.DeepClean;
 using ApexRig.Core.Platform;
 using ApexRig.Core.Tests.Fakes;
 
@@ -505,7 +506,102 @@ public sealed class DriverBuildPipelineTests : IDisposable
         r.Message.ShouldContain("no signed-in user");
     }
 
+    // ---- deep clean ----
+
+    private DriverBuildPipeline DeepPipeline(FakeDeepClean deep, bool portable = true)
+    {
+        var p = new DriverBuildPipeline(_download, _signature, _extract, _installer, _disk, _restore, _journal, _caches, _defaults,
+            _secured.Add, deepClean: new DeepCleanLaunch(deep, @"C:\Apps\ApexRig-Control.exe", portable));
+        p.Progress += (step, _) => { if (_steps.Count == 0 || _steps[^1] != step) _steps.Add(step); };
+        return p;
+    }
+
+    [Fact]
+    public async Task Deep_clean_stops_after_restore_point_and_hands_over()
+    {
+        _installer.Installed.Add("Display.NvApp");
+        var deep = new FakeDeepClean();
+        var plan = Clean() with { DeepClean = true, SuspendBitLocker = true };
+        var r = await DeepPipeline(deep).RunAsync(plan, TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        r.RebootNeeded.ShouldBeTrue();
+        deep.Launched.ShouldHaveSingleItem().ShouldBe((plan, DriverBuildPipeline.ExtractedPath(plan), true, @"C:\Apps\ApexRig-Control.exe", true));
+        _steps.ShouldBe([DriverStep.CheckSpace, DriverStep.Download, DriverStep.Verify, DriverStep.Extract, DriverStep.Strip,
+            DriverStep.Validate, DriverStep.RestorePoint, DriverStep.DeepClean, DriverStep.Done]);
+        _installer.Calls.ShouldBeEmpty();   // nothing removed or installed in this Windows session
+        _caches.Calls.ShouldBeEmpty();
+        _restore.Calls.ShouldHaveSingleItem();
+        _journal.Entries.Single(e => e.Kind == JournalKind.BatchCompleted).Detail.ShouldNotBeNull().ShouldContain("deep clean");
+    }
+
+    [Fact]
+    public async Task Deep_clean_refused_before_anything_is_downloaded()
+    {
+        var deep = new FakeDeepClean { Refusal = PreflightRefusal.OnBattery };
+        var r = await DeepPipeline(deep).RunAsync(Clean() with { DeepClean = true }, TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeFalse();
+        r.Message.ShouldContain("battery");
+        _download.Calls.ShouldBe(0);
+        deep.Launched.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Deep_clean_bitlocker_declined_installs_nothing()
+    {
+        var deep = new FakeDeepClean { Decline = true };
+        var r = await DeepPipeline(deep).RunAsync(Clean() with { DeepClean = true }, TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeFalse();
+        r.Message.ShouldContain("BitLocker");
+        _installer.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Deep_clean_launch_failure_is_reported_and_installs_nothing()
+    {
+        var deep = new FakeDeepClean { Throw = new InvalidOperationException("Couldn't create the deep-clean service") };
+        var r = await DeepPipeline(deep).RunAsync(Clean() with { DeepClean = true }, TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeFalse();
+        r.Message.ShouldContain("deep-clean service");
+        _installer.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Deep_clean_needs_clean_install_and_a_launcher()
+    {
+        var keep = await DeepPipeline(new FakeDeepClean()).RunAsync(Plan() with { DeepClean = true }, TestContext.Current.CancellationToken);
+        keep.Success.ShouldBeFalse();
+        var none = await _pipeline.RunAsync(Clean() with { DeepClean = true }, TestContext.Current.CancellationToken);
+        none.Success.ShouldBeFalse();
+        var fallback = await DeepPipeline(new FakeDeepClean()).RunFallbackAsync(Clean() with { DeepClean = true }, TestContext.Current.CancellationToken);
+        fallback.Success.ShouldBeFalse();
+        _download.Calls.ShouldBe(0);
+        _installer.Calls.ShouldBeEmpty();
+    }
+
     // ---- fakes ----
+
+    private sealed class FakeDeepClean : IDeepCleanPreflight
+    {
+        public PreflightRefusal Refusal;
+        public bool Decline;
+        public Exception? Throw;
+        public List<(DriverPlan Plan, string Extracted, bool BitLockerAnswer, string AppExe, bool Portable)> Launched { get; } = [];
+
+        public PreflightRefusal Check() => Refusal;
+
+        public DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable)
+        {
+            Launched.Add((plan, extracted, askBitLocker(), appExe, portable));
+            if (Throw is not null) throw Throw;
+            if (Decline) return null;
+            return new DeepCleanState(1, Guid.NewGuid(), plan.Release.Version, plan.Keep.Order(StringComparer.Ordinal).ToList(),
+                plan.WorkFolder, extracted, appExe, DeepCleanStage.Staged, false, null, [], DateTimeOffset.UtcNow);
+        }
+    }
 
     private sealed class FakeDownloader : IDriverDownloader
     {

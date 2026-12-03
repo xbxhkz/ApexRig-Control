@@ -9,8 +9,9 @@ public enum AnimationMode { FollowWindows, On, Off }
 /// <summary>Whether the user agreed to the opt-in GitHub update check. Missing in older settings files → Unasked.</summary>
 public enum UpdateCheckChoice { Unasked, On, Off }
 
+/// <param name="DeepCleanFolder">Work folder of the last NVIDIA deep clean started (its state file is looked for there).</param>
 public sealed record AppSettings(bool AdvancedMode, bool AdvancedIntroShown, AnimationMode Animations,
-    UpdateCheckChoice UpdateCheck = UpdateCheckChoice.Unasked)
+    UpdateCheckChoice UpdateCheck = UpdateCheckChoice.Unasked, string? DeepCleanFolder = null)
 {
     public static AppSettings Defaults { get; } = new(false, false, AnimationMode.FollowWindows);
 

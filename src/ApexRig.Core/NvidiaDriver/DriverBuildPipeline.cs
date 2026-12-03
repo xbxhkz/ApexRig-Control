@@ -1,17 +1,18 @@
 using ApexRig.Core.Engine;
 using ApexRig.Core.Journal;
+using ApexRig.Core.NvidiaDriver.DeepClean;
 using ApexRig.Core.Platform;
 
 namespace ApexRig.Core.NvidiaDriver;
 
 /// <summary>
 /// Pipeline steps. RemoveOld and ClearCaches only happen in a clean install, Uninstall only in the fallback (which runs
-/// it after Install and before ClearCaches).
+/// it after Install and before ClearCaches). A deep clean stops after RestorePoint with DeepClean (staging and restart).
 /// </summary>
 public enum DriverStep
 {
     CheckSpace, Download, Verify, Extract, Strip, Validate, RestorePoint, RemoveOld, Reverify, Install, ClearCaches, Uninstall,
-    Done, Failed, Cancelled,
+    Done, Failed, Cancelled, DeepClean,
 }
 
 /// <summary>
@@ -24,8 +25,10 @@ public enum DriverInstallType { Clean, KeepSettings }
 /// <param name="Keep">Components to keep, already closed over their requirements (<see cref="PackageComponents.Close"/>).</param>
 /// <param name="WorkFolder">Admin-only folder for the package and its extraction, e.g. <c>D:\ApexRig-NvidiaDriver\621.47</c>.</param>
 /// <param name="DeepClean">Safe Mode removal of every NVIDIA driver first (only with <see cref="DriverInstallType.Clean"/>).</param>
+/// <param name="SuspendBitLocker">The user agreed to suspending BitLocker for the deep clean's restarts (asked before the
+/// run starts; without it a BitLocker-protected PC's deep clean is cancelled).</param>
 public sealed record DriverPlan(DriverRelease Release, IReadOnlySet<string> Keep, string WorkFolder, RestorePointChoice RestorePoint,
-    DriverInstallType InstallType = DriverInstallType.Clean, bool DeepClean = false);
+    DriverInstallType InstallType = DriverInstallType.Clean, bool DeepClean = false, bool SuspendBitLocker = false);
 
 /// <param name="OfferFallback">The slim install was refused: "install everything, then remove the extras" is worth offering.</param>
 /// <param name="RestorePointBlocked">Set when no restore point could be made: ask the user (same choices as Critical
@@ -50,12 +53,14 @@ public interface IDriverBuildPipeline
 /// Download → verify → extract → strip → validate → restore point → [clean: remove old extras] → re-verify → install
 /// → [clean: clear shader caches and History's NVIDIA changes], with a fallback that installs the whole package and then
 /// uninstalls what the user didn't want. Every failure stops before NVIDIA's installer runs and leaves the current driver
-/// alone; only a completed install is journaled.
+/// alone; only a completed install is journaled. A deep clean (<see cref="DriverPlan.DeepClean"/>) runs its preflight
+/// first, stops after the restore point and hands over to the boot service (<see cref="IDeepCleanPreflight.Launch"/>).
 /// </summary>
+/// <param name="deepClean">Null: deep cleans are refused.</param>
 public sealed class DriverBuildPipeline(
     IDriverDownloader downloader, INvidiaSignature signature, IPackageExtractor extractor, IDriverInstaller installer,
     IDiskSpace disk, IRestorePoints restorePoints, IJournal journal, IShaderCaches caches, INvidiaDefaults defaults,
-    Action<string> secureFolder, TimeProvider? time = null)
+    Action<string> secureFolder, TimeProvider? time = null, DeepCleanLaunch? deepClean = null)
     : IDriverBuildPipeline
 {
     public const long MinFreeBytes = 6L * 1024 * 1024 * 1024;
@@ -82,6 +87,20 @@ public sealed class DriverBuildPipeline(
         var package = PackagePath(plan);
         var extracted = ExtractedPath(plan);
         var step = DriverStep.CheckSpace;
+        if (plan.DeepClean)
+        {
+            // Preflight, before anything is downloaded or changed.
+            if (deepClean is null || plan.InstallType != DriverInstallType.Clean || !slim)
+                return Fail(step, "A deep clean only runs as a clean install of the slimmed package. " + Untouched);
+            Report(step, "Checking the PC is ready for a deep clean");
+            PreflightRefusal refusal;
+            try { refusal = deepClean.Preflight.Check(); }
+            catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
+            {
+                return Fail(step, $"The deep clean's checks couldn't run: {ex.Message} {Untouched}");
+            }
+            if (refusal != PreflightRefusal.None) return Fail(step, DeepCleanPreflight.Describe(refusal) + " " + Untouched);
+        }
         try
         {
             // 1. Space (the package already downloaded by an earlier attempt counts towards what's needed).
@@ -170,6 +189,9 @@ public sealed class DriverBuildPipeline(
             }
             if (plan.RestorePoint == RestorePointChoice.OwnBackup)
                 Log(JournalKind.OwnBackupAcknowledged, detail: "I have my own backup — proceed anyway");
+
+            // 7b. Deep clean: nothing is removed or installed in this session. The boot service does it across two restarts.
+            if (plan.DeepClean) return HandOver(plan, extracted, Log);
 
             // 8. Clean install: uninstall old NVIDIA extras the plan doesn't keep (NVIDIA's own clean install leaves e.g. an
             // NVIDIA App from an earlier full install behind). Not cancellable; a failure is reported, not fatal.
@@ -287,6 +309,28 @@ public sealed class DriverBuildPipeline(
             if (step == DriverStep.Extract) TryDeleteFolder(extracted);
             return Fail(step, $"{ex.Message} {Untouched}");
         }
+    }
+
+    /// <summary>
+    /// Stages the deep clean and restarts (in <see cref="IDeepCleanPreflight.Launch"/>). This run's batch (the restore point)
+    /// is completed first: the restart may come before anything after Launch is written. The deep clean journals its own batch.
+    /// </summary>
+    private DriverResult HandOver(DriverPlan plan, string extracted, Action<JournalKind, ActionSnapshot?, string?> log)
+    {
+        const DriverStep step = DriverStep.DeepClean;
+        Report(step, "Preparing the deep clean: the PC restarts into Safe Mode next");
+        log(JournalKind.BatchCompleted, null, "handed over to the deep clean");
+        DeepCleanState? staged;
+        try { staged = deepClean!.Preflight.Launch(plan, extracted, () => plan.SuspendBitLocker, deepClean.AppExe, deepClean.Portable); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return Fail(step, ex.Message.Contains(Untouched, StringComparison.Ordinal) ? ex.Message : $"{ex.Message} {Untouched}");
+        }
+        if (staged is null) return Fail(step, DeepCleanPreflight.Describe(PreflightRefusal.BitLockerDeclined));
+        const string msg = "The deep clean is staged and the PC is restarting into Safe Mode. ApexRig carries on by itself and " +
+                           "shows the result here the next time it opens.";
+        Report(DriverStep.Done, msg);
+        return new DriverResult(true, true, false, msg, []);
     }
 
     /// <summary>
