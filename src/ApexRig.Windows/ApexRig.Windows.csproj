@@ -8,6 +8,7 @@
     <PackageReference Include="System.Management" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" />
     <PackageReference Include="System.Diagnostics.EventLog" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
     <ProjectReference Include="..\ApexRig.Core\ApexRig.Core.csproj" />
   </ItemGroup>
   <ItemGroup>

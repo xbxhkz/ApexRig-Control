@@ -78,6 +78,22 @@ public sealed unsafe partial class ShaderCaches(IInteractiveUserResolver users) 
         return ClearInside(root, root + Path.DirectorySeparatorChar, skipped);
     }
 
+    /// <summary>
+    /// Deletes a folder and everything in it the same link-safe way (deep clean's NVIDIA folders): the folder itself goes
+    /// only when everything inside it did.
+    /// </summary>
+    /// <returns>Files deleted; what was left is added to <paramref name="skipped"/>.</returns>
+    internal static int DeleteFolder(string folder, List<string> skipped)
+    {
+        if (!Directory.Exists(folder)) return 0;
+        var before = skipped.Count;
+        var removed = ClearFolder(folder, skipped);
+        if (skipped.Count != before) return removed;
+        var root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar);
+        if (!Delete(root, Path.GetDirectoryName(root)!.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar)) skipped.Add(folder);
+        return removed;
+    }
+
     private static int ClearInside(string dir, string rootPrefix, List<string> skipped)
     {
         List<string> entries;

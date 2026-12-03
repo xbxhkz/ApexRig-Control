@@ -14,6 +14,7 @@
     <PackageReference Include="WPF-UI" />
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
     <ProjectReference Include="..\ApexRig.Core\ApexRig.Core.csproj" />
     <ProjectReference Include="..\ApexRig.Windows\ApexRig.Windows.csproj" />
   </ItemGroup>

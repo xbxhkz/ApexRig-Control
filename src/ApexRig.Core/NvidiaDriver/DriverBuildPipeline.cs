@@ -193,13 +193,12 @@ public sealed class DriverBuildPipeline(
             // 9. Re-verify what is about to run, as late as possible (the folder could have changed since extraction).
             step = DriverStep.Reverify;
             Report(step, "Checking NVIDIA's signature on the installer");
-            foreach (var exe in new[] { Path.Combine(extracted, "setup.exe"), Path.Combine(extracted, "NVI2", "NVI2.dll") })
-                if (!signature.IsSignedByNvidia(exe))
-                {
-                    Log(JournalKind.BatchCompleted, detail: $"stopped: {Path.GetFileName(exe)} not signed by NVIDIA");
-                    return Fail(step, $"{Path.GetFileName(exe)} in the working folder isn't validly signed by NVIDIA, so it wasn't run. " +
-                                      Untouched + removedFirst);
-                }
+            if (UnsignedInstallerFile(signature, extracted) is { } unsigned)
+            {
+                Log(JournalKind.BatchCompleted, detail: $"stopped: {unsigned} not signed by NVIDIA");
+                return Fail(step, $"{unsigned} in the working folder isn't validly signed by NVIDIA, so it wasn't run. " +
+                                  Untouched + removedFirst);
+            }
 
             // 10. Install. Not cancellable: NVIDIA's installer must never be stopped half-way.
             step = DriverStep.Install;
@@ -300,6 +299,12 @@ public sealed class DriverBuildPipeline(
         UninstallOrder(components ?? [], installed
             .Where(n => n != PackageComponents.DisplayDriver && !keep.Contains(n))
             .ToHashSet(StringComparer.Ordinal));
+
+    /// <summary>Re-checks what NVIDIA's installer runs (<c>setup.exe</c>, <c>NVI2\NVI2.dll</c>) just before it runs.</summary>
+    /// <returns>The first file that isn't validly signed by NVIDIA, or null when both are.</returns>
+    internal static string? UnsignedInstallerFile(INvidiaSignature signature, string extracted) =>
+        new[] { Path.Combine(extracted, "setup.exe"), Path.Combine(extracted, "NVI2", "NVI2.dll") }
+            .Where(f => !signature.IsSignedByNvidia(f)).Select(Path.GetFileName).FirstOrDefault();
 
     /// <summary>Packages to remove ordered so that each comes before anything it requires.</summary>
     internal static IReadOnlyList<string> UninstallOrder(IReadOnlyList<PackageComponent> all, IReadOnlySet<string> remove)
