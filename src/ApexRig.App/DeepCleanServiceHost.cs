@@ -74,7 +74,9 @@ internal sealed class DeepCleanServiceHost : ServiceBase
     {
         try
         {
-            await RunServiceAsync(new SafeBoot(), BuildRunner, () => new DeepCleanPlatform(new DriverInstaller()).Restart(), Log, _cts.Token);
+            await RunServiceAsync(new SafeBoot(), BuildRunner, () => new DeepCleanPlatform(new DriverInstaller()).Restart(), Log, _cts.Token,
+                unregister: new DeepCleanService().Unregister,
+                recordFailure: m => RecordFailure(_statePath, Environment.ProcessPath, m));
         }
         catch (Exception ex)
         {
@@ -94,12 +96,16 @@ internal sealed class DeepCleanServiceHost : ServiceBase
     /// <summary>
     /// The service's order of work. Its FIRST action is switching Safe Mode off (idempotent), before the journal folder,
     /// the Windows implementations or anything else that could throw: whatever fails afterwards, the next boot is a
-    /// normal one. If the runner can't even be built in Safe Mode, the PC restarts into normal Windows (only when Safe
-    /// Mode really was switched off: otherwise it would boot straight back into it).
+    /// normal one. If the runner can't even be built: in Safe Mode the PC restarts into normal Windows, where the service
+    /// runs again; in normal Windows the failure is written to the state file and the service removes itself, so it
+    /// doesn't repeat at every boot. Both only when Safe Mode really was switched off (a restart would otherwise boot
+    /// straight back into it, and the service is the only way out of such a boot).
     /// </summary>
     /// <param name="build">Builds the runner; returns its run.</param>
+    /// <param name="unregister">Removes the service (best effort).</param>
+    /// <param name="recordFailure">Writes a Failed state with this message (best effort).</param>
     internal static async Task RunServiceAsync(ISafeBoot safeBoot, Func<Func<CancellationToken, Task>> build, Action restart,
-        Action<string> log, CancellationToken ct)
+        Action<string> log, CancellationToken ct, Action? unregister = null, Action<string>? recordFailure = null)
     {
         var cleared = false;
         try
@@ -115,14 +121,36 @@ internal sealed class DeepCleanServiceHost : ServiceBase
         {
             log($"The deep clean couldn't start: {ex}");
             if (!cleared) return;
-            try
+            var safeMode = true;   // unreadable counts as Safe Mode, as in the runner
+            try { safeMode = safeBoot.IsSafeMode; }
+            catch (Exception rex) { log($"Checking for Safe Mode failed: {rex.Message}"); }
+            if (safeMode)
             {
-                if (safeBoot.IsSafeMode) restart();
+                try { restart(); }
+                catch (Exception rex) { log($"Restarting into normal Windows failed: {rex.Message}"); }
+                return;
             }
-            catch (Exception rex) { log($"Restarting into normal Windows failed: {rex.Message}"); }
+            try { recordFailure?.Invoke($"The deep clean couldn't start: {ex.Message} {DeepCleanRunner.BasicDisplay}"); }
+            catch (Exception rex) { log($"Recording the failure failed: {rex.Message}"); }
+            try { unregister?.Invoke(); }
+            catch (Exception rex) { log($"Removing the deep-clean service failed: {rex.Message}"); }
             return;
         }
         await run(ct);
+    }
+
+    /// <summary>Marks the deep clean Failed with <paramref name="message"/>, if the state file can be trusted.</summary>
+    /// <returns>false when the state couldn't be read (it is then never rewritten) or written.</returns>
+    internal static bool RecordFailure(string statePath, string? installedExe, string message)
+    {
+        var state = DeepCleanStateFile.Read(statePath, out _, installedExe);
+        if (state is null) return false;
+        try
+        {
+            DeepCleanStateFile.Write(statePath, state with { Stage = DeepCleanStage.Failed, Message = message, UpdatedAt = DateTimeOffset.UtcNow });
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return false; }
     }
 
     private Func<CancellationToken, Task> BuildRunner()

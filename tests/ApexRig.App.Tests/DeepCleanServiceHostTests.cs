@@ -83,4 +83,80 @@ public sealed class DeepCleanServiceHostTests
 
         calls.ShouldBe(["clear", "log", "build", "run"]);   // the runner decides what is safe without Safe Mode cleared
     }
+
+    [Fact]
+    public async Task Build_failure_in_normal_windows_records_failed_and_unregisters()
+    {
+        var calls = new List<string>();
+        string? recorded = null;
+        await DeepCleanServiceHost.RunServiceAsync(new FakeSafeBoot(calls),
+            () => throw new IOException("ProgramData unreadable"), () => calls.Add("restart"), _ => calls.Add("log"), CancellationToken.None,
+            unregister: () => calls.Add("unregister"), recordFailure: m => { calls.Add("record"); recorded = m; });
+
+        calls.ShouldBe(["clear", "log", "read", "record", "unregister"]);   // never repeats at every boot
+        recorded!.ShouldContain("ProgramData unreadable");
+    }
+
+    [Fact]
+    public async Task Build_failure_cleanup_failures_never_rethrow()
+    {
+        var calls = new List<string>();
+        await DeepCleanServiceHost.RunServiceAsync(new FakeSafeBoot(calls),
+            () => throw new IOException("ProgramData unreadable"), () => calls.Add("restart"), _ => calls.Add("log"), CancellationToken.None,
+            unregister: () => { calls.Add("unregister"); throw new InvalidOperationException("SCM refused"); },
+            recordFailure: _ => { calls.Add("record"); throw new IOException("state locked"); });
+
+        calls.ShouldContain("record");
+        calls.ShouldContain("unregister");
+        calls.ShouldNotContain("restart");
+    }
+
+    [Fact]
+    public async Task Build_failure_in_safe_mode_leaves_cleanup_to_normal_windows()
+    {
+        var calls = new List<string>();
+        await DeepCleanServiceHost.RunServiceAsync(new FakeSafeBoot(calls) { SafeMode = true },
+            () => throw new IOException("ProgramData unreadable"), () => calls.Add("restart"), _ => calls.Add("log"), CancellationToken.None,
+            unregister: () => calls.Add("unregister"), recordFailure: _ => calls.Add("record"));
+
+        calls.ShouldBe(["clear", "log", "read", "restart"]);
+    }
+
+    [Fact]
+    public async Task Build_failure_with_safe_mode_still_set_never_unregisters()
+    {
+        var calls = new List<string>();
+        await DeepCleanServiceHost.RunServiceAsync(new FakeSafeBoot(calls) { ClearThrows = true },
+            () => throw new IOException("ProgramData unreadable"), () => calls.Add("restart"), _ => calls.Add("log"), CancellationToken.None,
+            unregister: () => calls.Add("unregister"), recordFailure: _ => calls.Add("record"));
+
+        calls.ShouldNotContain("unregister");   // the service is the only way out of a Safe Mode boot that may still come
+        calls.ShouldNotContain("restart");
+    }
+
+    [Fact]
+    public void Failure_is_recorded_in_the_state_file()
+    {
+        var work = Directory.CreateTempSubdirectory("apexrig-dchost").FullName;
+        try
+        {
+            var statePath = Path.Combine(work, DeepCleanStateFile.FileName);
+            var exe = Path.Combine(work, "ApexRig-Control.exe");
+            DeepCleanStateFile.Write(statePath, new DeepCleanState(1, Guid.NewGuid(), "621.47", ["Display.Driver"], work,
+                Path.Combine(work, "extracted"), exe, DeepCleanStage.PackagesRemoved, false, null, ["oem5.inf"], DateTimeOffset.UtcNow));
+
+            DeepCleanServiceHost.RecordFailure(statePath, exe, "The deep clean couldn't start: ProgramData unreadable").ShouldBeTrue();
+
+            var s = DeepCleanStateFile.Read(statePath, out var error, exe);
+            error.ShouldBeNull();
+            s!.Stage.ShouldBe(DeepCleanStage.Failed);
+            s.Message!.ShouldContain("ProgramData unreadable");
+            s.NotRemoved.ShouldBe(["oem5.inf"]);
+
+            File.WriteAllText(statePath, "{ bad");
+            DeepCleanServiceHost.RecordFailure(statePath, exe, "x").ShouldBeFalse();   // an untrusted state is never rewritten
+            File.ReadAllText(statePath).ShouldBe("{ bad");
+        }
+        finally { Directory.Delete(work, true); }
+    }
 }

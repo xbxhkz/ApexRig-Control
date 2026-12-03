@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.ServiceProcess;
 
 namespace ApexRig.App;
@@ -25,6 +26,13 @@ public static class Program
                 return 1;
         }
 
+        return RunWpf();
+    }
+
+    /// <summary>Kept out of <see cref="Main"/> so JIT-compiling Main never loads WPF types on the service path.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static int RunWpf()
+    {
         var app = new App();
         app.InitializeComponent();
         return app.Run();
