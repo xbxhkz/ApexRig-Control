@@ -171,7 +171,8 @@
   description: >
     Lets the driver spread OpenGL work across CPU cores.
   implications: >
-    Helps some OpenGL games and hurts a few older ones. Auto is right for most. No effect on DirectX or Vulkan games.
+    Helps some OpenGL games and hurts a few older ones. Auto is right for most. Reports differ on whether it affects DirectX or
+    Vulkan games.
 
 - key: triple-buffering
   id: 0x20FDD1F9

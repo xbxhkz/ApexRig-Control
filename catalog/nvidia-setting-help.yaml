@@ -34,7 +34,7 @@
 - id: 0x10835016
   summary: >
     The idle frame rate cap lowers a game's frame rate after a while without mouse or keyboard input, such as a menu
-    left open. It saves power; some games mistake idle for paused and stutter briefly when you resume.
+    left open. It saves power while you're away; no effect while you're playing.
 - id: 0x10835017
   summary: >
     The idle frame rate cap lowers a game's frame rate after a while without input, to save power. This sets how many
@@ -216,8 +216,8 @@
 # --- CPU, power and compute ---
 - id: 0x20C1221E
   summary: >
-    Threaded optimization lets the driver spread its own work across several CPU cores. It affects OpenGL games only:
-    it helps some and hurts a few older ones, so Auto is right for most.
+    Threaded optimization lets the driver spread its own work across several CPU cores. NVIDIA's settings list it as
+    an OpenGL setting; reports differ on whether it affects other games, and Auto is right for most.
 - id: 0x10ECECC9
   summary: >
     CUDA is NVIDIA's system for running non-graphics work, such as AI tools, on the GPU. This sets whether CUDA apps
