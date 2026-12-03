@@ -199,6 +199,23 @@ public sealed class NvidiaViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Explore_rows_carry_help_summary()
+    {
+        const uint ShaderCache = 0x00198FFF;
+        _nv.Values[G][ShaderCache] = 1;
+        var vm = Vm();
+        Row(vm, ShaderCache).Summary.ShouldBe(NvidiaSettingHelp.LoadEmbedded()[ShaderCache]);
+        Row(vm, Pstate).Summary.ShouldBe(NvidiaCurated.LoadEmbedded().Single(c => c.Id == Pstate).Description);
+    }
+
+    [Fact]
+    public void Unknown_setting_gets_undocumented_line()
+    {
+        _nv.Values[G][Mystery] = 9;
+        Row(Vm(), Mystery).Summary.ShouldBe(NvidiaSettingHelp.Undocumented);
+    }
+
+    [Fact]
     public void Unknown_value_shows_hex()
     {
         _nv.Values[G][Mystery] = 9;

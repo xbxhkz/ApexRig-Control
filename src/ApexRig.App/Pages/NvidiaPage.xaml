@@ -98,6 +98,9 @@
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                            Foreground="{StaticResource TextPrimaryBrush}" />
                                             </DockPanel>
+                                            <TextBlock Text="{Binding Summary}" FontSize="12" LineHeight="16" LineStackingStrategy="BlockLineHeight"
+                                                       MaxHeight="32" Margin="0,3,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{StaticResource TextSecondaryBrush}" ToolTip="{Binding Summary}" />
                                             <TextBlock FontSize="12" Margin="0,3,0,4" Foreground="{StaticResource TextSecondaryBrush}">
                                                 <Run Text="Current: " /><Run Text="{Binding CurrentText, Mode=OneWay}" /><Run Text="   ·   Driver default: " /><Run Text="{Binding DefaultText, Mode=OneWay}" />
                                             </TextBlock>

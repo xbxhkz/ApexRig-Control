@@ -297,6 +297,7 @@ public sealed partial class NvidiaViewModel : ObservableObject
             SetByApexRig = _state.Status.TryGetValue(tweakId, out var st) && st.State == TweakState.Applied,
             Options = options,
             IsEditable = CanEdit && type == NvidiaSettingType.Dword,
+            Summary = NvidiaSettingHelp.Summary(id, curated?.Description),
             Description = curated?.Description, Implications = curated?.Implications,
             RecommendedText = curated?.Recommended is { } r ? $"ApexRig suggests: {Text(r)}" : null,
             TierText = curated?.Tier.ToString(),
