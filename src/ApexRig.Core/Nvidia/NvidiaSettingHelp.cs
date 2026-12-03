@@ -9,7 +9,7 @@ public static class NvidiaSettingHelp
     public const string Undocumented =
         "Internal NVIDIA setting with no public description; leave it unless a guide you trust says otherwise.";
 
-    private const int MaxLength = 200;
+    private const int MaxLength = 300;
     private static readonly HashSet<string> Allowed = ["id", "summary"];
     private static readonly Lazy<IReadOnlyDictionary<uint, string>> Embedded = new(LoadEmbedded);
 

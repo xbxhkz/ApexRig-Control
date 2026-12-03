@@ -205,7 +205,21 @@ public sealed class NvidiaViewModelTests : IDisposable
         _nv.Values[G][ShaderCache] = 1;
         var vm = Vm();
         Row(vm, ShaderCache).Summary.ShouldBe(NvidiaSettingHelp.LoadEmbedded()[ShaderCache]);
-        Row(vm, Pstate).Summary.ShouldBe(NvidiaCurated.LoadEmbedded().Single(c => c.Id == Pstate).Description);
+        // Curated settings have concept-first help too, and a help entry wins over the curated description.
+        Row(vm, Pstate).Summary.ShouldBe(NvidiaSettingHelp.LoadEmbedded()[Pstate]);
+    }
+
+    [Fact]
+    public void Explore_summary_shows_up_to_three_lines()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "ApexRig.sln"))) dir = dir.Parent;
+        var xaml = File.ReadAllText(Path.Combine(dir!.FullName, "src", "ApexRig.App", "Pages", "NvidiaPage.xaml"));
+        var start = xaml.IndexOf("<TextBlock Text=\"{Binding Summary}\"", StringComparison.Ordinal);
+        start.ShouldBeGreaterThanOrEqualTo(0);
+        var block = xaml[start..xaml.IndexOf("/>", start, StringComparison.Ordinal)];
+        block.ShouldContain("LineHeight=\"16\"");
+        block.ShouldContain("MaxHeight=\"48\"");   // three lines; the full text is in the tooltip
     }
 
     [Fact]

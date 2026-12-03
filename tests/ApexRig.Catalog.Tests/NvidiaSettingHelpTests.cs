@@ -11,7 +11,7 @@ public class NvidiaSettingHelpTests
     public void Loads_entries()
     {
         Help.Count.ShouldBeGreaterThanOrEqualTo(40);
-        Help.Values.ShouldAllBe(s => !string.IsNullOrWhiteSpace(s) && s.Length <= 200);
+        Help.Values.ShouldAllBe(s => !string.IsNullOrWhiteSpace(s) && s.Length <= 300);
         // Every help entry describes a setting the app knows by id.
         Help.Keys.Where(id => NvidiaSettingNames.Find(id) is null).Select(id => $"0x{id:X8}").ShouldBeEmpty();
 
@@ -46,11 +46,25 @@ public class NvidiaSettingHelpTests
             """)).Message.ShouldContain("duplicate");
 
     [Fact]
-    public void Summary_too_long_rejected() =>
-        Should.Throw<CatalogLoadException>(() => NvidiaSettingHelp.LoadFromYaml("h.yaml", $"""
+    public void Summary_too_long_rejected()
+    {
+        NvidiaSettingHelp.LoadFromYaml("h.yaml", $"""
             - id: 0x00000001
-              summary: '{new string('a', 201)}'
-            """)).Message.ShouldContain("200");
+              summary: '{new string('a', 300)}'
+            """)[1u].Length.ShouldBe(300);
+        var msg = Should.Throw<CatalogLoadException>(() => NvidiaSettingHelp.LoadFromYaml("h.yaml", $"""
+            - id: 0x00000001
+              summary: 'ok'
+            - id: 0x00000002
+              summary: '{new string('a', 301)}'
+            """)).Message;
+        msg.ShouldContain("h.yaml line 3");
+        msg.ShouldContain("300");
+    }
+
+    [Fact]
+    public void Every_curated_setting_has_concept_help() =>
+        NvidiaCurated.LoadEmbedded().Where(c => !Help.ContainsKey(c.Id)).Select(c => c.Key).ShouldBeEmpty();
 
     [Fact]
     public void Every_curated_and_named_setting_has_text()
