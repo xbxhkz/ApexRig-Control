@@ -58,7 +58,9 @@ public static class Hosting
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "msi-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.MsiTweakSource>());
         // NVIDIA driver profile settings (hidden when there's no NVIDIA GPU/driver).
-        s.AddSingleton<INvidiaDrs, ApexRig.Windows.Nvidia.NvidiaDrs>();
+        s.AddSingleton<ApexRig.Windows.Nvidia.NvidiaDrs>();
+        s.AddSingleton<INvidiaDrs>(sp => sp.GetRequiredService<ApexRig.Windows.Nvidia.NvidiaDrs>());
+        s.AddSingleton<ApexRig.Core.NvidiaDriver.INvidiaDefaults>(sp => sp.GetRequiredService<ApexRig.Windows.Nvidia.NvidiaDrs>());
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.NvidiaTweakSource(sp.GetRequiredService<INvidiaDrs>(),
             ApexRig.Core.Nvidia.NvidiaCurated.LoadEmbedded(), ApexRig.Core.Nvidia.NvidiaSettingNames.LoadEmbedded(),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "nvidia-requests.json"))));
@@ -71,7 +73,9 @@ public static class Hosting
             new ApexRig.Windows.NvidiaDriver.DriverDownloader(new System.Net.Http.HttpClientHandler()),
             new ApexRig.Windows.NvidiaDriver.NvidiaSignature(), new ApexRig.Windows.NvidiaDriver.SevenZip(),
             new ApexRig.Windows.NvidiaDriver.DriverInstaller(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(),
-            sp.GetRequiredService<IRestorePoints>(), sp.GetRequiredService<IJournal>(), SecureDirectory.EnsureAdminOnly));
+            sp.GetRequiredService<IRestorePoints>(), sp.GetRequiredService<IJournal>(),
+            new ApexRig.Windows.NvidiaDriver.ShaderCaches(new InteractiveUserResolver()),
+            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.INvidiaDefaults>(), SecureDirectory.EnsureAdminOnly));
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());

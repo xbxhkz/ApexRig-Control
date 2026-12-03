@@ -12,12 +12,13 @@ public sealed class DriverInstaller : IDriverInstaller
 
     public string LogFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "NVIDIA");
 
-    public async Task<int> InstallAsync(string root, CancellationToken ct)
+    public async Task<int> InstallAsync(string root, bool clean, CancellationToken ct)
     {
         var setup = Path.Combine(root, "setup.exe");
         var psi = new ProcessStartInfo(setup) { UseShellExecute = false, WorkingDirectory = root };
         psi.ArgumentList.Add("-s");   // silent
         psi.ArgumentList.Add("-n");   // don't reboot
+        if (clean) psi.ArgumentList.Add("-clean");   // NVIDIA's clean install: driver settings back to defaults
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("Couldn't start NVIDIA's installer.");
         // Never kill the installer mid-way: cancelling only stops waiting for it.
         await p.WaitForExitAsync(ct);

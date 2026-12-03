@@ -1,3 +1,4 @@
+using ApexRig.Core.Engine;
 using ApexRig.Core.Journal;
 using ApexRig.Core.NvidiaDriver;
 using ApexRig.Core.Platform;
@@ -16,6 +17,8 @@ public sealed class DriverBuildPipelineTests : IDisposable
     private readonly FakeDisk _disk = new() { Free = 20 * GB };
     private readonly FakeRestorePoints _restore = new();
     private readonly MemoryJournal _journal = new();
+    private readonly FakeCaches _caches = new();
+    private readonly FakeDefaults _defaults = new();
     private readonly List<string> _secured = [];
     private readonly List<DriverStep> _steps = [];
     private readonly DriverBuildPipeline _pipeline;
@@ -25,7 +28,9 @@ public sealed class DriverBuildPipelineTests : IDisposable
 
     public DriverBuildPipelineTests()
     {
-        _pipeline = new DriverBuildPipeline(_download, _signature, _extract, _installer, _disk, _restore, _journal, _secured.Add);
+        _pipeline = new DriverBuildPipeline(_download, _signature, _extract, _installer, _disk, _restore, _journal, _caches, _defaults,
+            _secured.Add);
+        _caches.Log = _defaults.Log = _installer.Calls;
         _pipeline.Progress += (step, _) => { if (_steps.Count == 0 || _steps[^1] != step) _steps.Add(step); };
     }
 
@@ -34,12 +39,33 @@ public sealed class DriverBuildPipelineTests : IDisposable
         if (Directory.Exists(_work)) Directory.Delete(_work, true);
     }
 
-    /// <summary>NvCPL kept (pulls in both NvContainers); the app, telemetry, ShadowPlay, PhysX and HD audio go.</summary>
-    private DriverPlan Plan(RestorePointChoice choice = RestorePointChoice.Default)
+    /// <summary>NvCPL kept (pulls in both NvContainers); the app, telemetry, ShadowPlay, PhysX and HD audio go.
+    /// Phase 6 tests use "Keep my settings" (Phase 6's behaviour); clean install tests use <see cref="Clean"/>.</summary>
+    private DriverPlan Plan(RestorePointChoice choice = RestorePointChoice.Default, DriverInstallType type = DriverInstallType.KeepSettings)
     {
         var all = PackageComponents.Read(FixturePackage.Create(Path.Combine(_work, "graph")), out _);
-        return new DriverPlan(Release, PackageComponents.Close(all, ["Display.NvApp.NvCPL"]), Path.Combine(_work, "621.47"), choice);
+        return new DriverPlan(Release, PackageComponents.Close(all, ["Display.NvApp.NvCPL"]), Path.Combine(_work, "621.47"), choice, type);
     }
+
+    private DriverPlan Clean() => Plan(type: DriverInstallType.Clean);
+
+    private const string NvidiaTweak = "nvidia.0123456789.00a879cf";
+    private static readonly Guid TweakBatch = Guid.NewGuid();
+
+    /// <summary>An ApexRig NVIDIA profile change and a power plan change, both still revertible.</summary>
+    private void SeedProfileChanges()
+    {
+        var at = DateTimeOffset.UtcNow.AddDays(-1);
+        _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.BatchStarted, null, JournalEntry.MachineTarget, null, null, null));
+        _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.Before, NvidiaTweak, JournalEntry.MachineTarget, 0,
+            new NvidiaSnapshot("Base Profile", 0x00a879cf, 1), null));
+        _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.Before, "power.x", JournalEntry.MachineTarget, 0,
+            new PowerSnapshot(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 1, 1), null));
+        _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.BatchCompleted, null, JournalEntry.MachineTarget, null, null, null));
+    }
+
+    private int Revertible(string tweak) => JournalQueries.RevertibleBefores(_journal.Entries, tweak).Count;
+    private bool HistoryCleared => _journal.Entries.Any(e => e.Kind == JournalKind.BatchStarted && e.Detail == NvidiaHistory.ClearedDetail);
 
     private IEnumerable<JournalEntry> Notes => _journal.Entries.Where(e => e.Kind == JournalKind.Note);
 
@@ -61,7 +87,7 @@ public sealed class DriverBuildPipelineTests : IDisposable
 
         var note = Notes.ShouldHaveSingleItem();
         note.Detail.ShouldNotBeNull();
-        note.Detail.ShouldContain("NVIDIA driver 621.47 installed (slim; removed:");
+        note.Detail.ShouldContain("NVIDIA driver 621.47 installed (keep settings; removed:");
         note.Detail.ShouldContain("Device Manager");
         note.TweakId.ShouldBeNull();                                      // never revertible
         _journal.Entries.ShouldContain(e => e.Kind == JournalKind.RestorePoint && e.BatchId == note.BatchId);
@@ -230,7 +256,7 @@ public sealed class DriverBuildPipelineTests : IDisposable
         order.ShouldNotContain("Display.Driver");
         order.ShouldNotContain("NvContainer.LocalSystem");
         r.Removed.ShouldBe(order, ignoreOrder: true);
-        Notes.ShouldHaveSingleItem().Detail!.ShouldContain("(full fallback; removed:");
+        Notes.ShouldHaveSingleItem().Detail!.ShouldContain("(keep settings, full fallback; removed:");
     }
 
     [Fact]
@@ -272,6 +298,197 @@ public sealed class DriverBuildPipelineTests : IDisposable
         _extract.AfterExtract = root => File.Delete(Path.Combine(root, "NvCpl", "nvcplui.exe"));
         var r = await _pipeline.RunAsync(Plan(), TestContext.Current.CancellationToken);
         r.Success.ShouldBeTrue(r.Message);
+    }
+
+    // ---- clean install (Phase 7, spec 5.1) ----
+
+    [Fact]
+    public async Task Clean_passes_clean_flag()
+    {
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _installer.CleanFlags.ShouldBe([true]);
+        _defaults.Calls.ShouldBe(0);                                      // -clean accepted: NVIDIA reset the settings itself
+        _steps.ShouldBe([DriverStep.CheckSpace, DriverStep.Download, DriverStep.Verify, DriverStep.Extract, DriverStep.Strip,
+            DriverStep.Validate, DriverStep.RestorePoint, DriverStep.RemoveOld, DriverStep.Reverify, DriverStep.Install,
+            DriverStep.ClearCaches, DriverStep.Done]);
+        var note = Notes.ShouldHaveSingleItem().Detail.ShouldNotBeNull();
+        note.ShouldContain("NVIDIA driver 621.47 installed (clean; removed:");
+        note.ShouldContain("; NVIDIA settings reset to defaults)");
+        note.ShouldContain("Device Manager");
+    }
+
+    [Fact]
+    public async Task Keep_settings_does_not_pass_clean_flag()
+    {
+        SeedProfileChanges();
+        _installer.Installed.Add("Display.NvApp");
+        var r = await _pipeline.RunAsync(Plan(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _installer.CleanFlags.ShouldBe([false]);
+        _installer.Uninstalled.ShouldBeEmpty();                           // no RemoveOld
+        _steps.ShouldNotContain(DriverStep.RemoveOld);
+        _steps.ShouldNotContain(DriverStep.ClearCaches);
+        _caches.Calls.ShouldBeEmpty();
+        _defaults.Calls.ShouldBe(0);
+        HistoryCleared.ShouldBeFalse();
+        Revertible(NvidiaTweak).ShouldBe(1);
+        Notes.ShouldHaveSingleItem().Detail!.ShouldContain("installed (keep settings; removed:");
+    }
+
+    [Fact]
+    public async Task Remove_old_skips_kept_and_display_driver()
+    {
+        // Kept: NvCPL and both NvContainers. Old extras: the NVIDIA app, telemetry and a component the new package lacks.
+        _installer.Installed.AddRange(["Display.NvApp.NvCPL", "NvContainer.Session", "NvContainer.LocalSystem",
+            "NvTelemetry", "Display.NvApp", "FrameViewSdk"]);
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        var order = _installer.Uninstalled;
+        order.ShouldBe(["Display.NvApp", "FrameViewSdk", "NvTelemetry"], ignoreOrder: true);
+        order.IndexOf("Display.NvApp").ShouldBeLessThan(order.IndexOf("NvTelemetry"));   // dependents first
+        _installer.Calls.IndexOf("install").ShouldBeGreaterThan(_installer.Calls.LastIndexOf("uninstall NvTelemetry"));
+        r.Removed.ShouldContain("FrameViewSdk");
+        r.NotRemoved.ShouldBeEmpty();
+        Notes.ShouldHaveSingleItem().Detail!.ShouldContain("FrameViewSdk");
+    }
+
+    [Fact]
+    public void Packages_to_remove_excludes_kept_and_display_driver()
+    {
+        var keep = new HashSet<string>(["Display.Driver", "Display.NvApp.NvCPL"], StringComparer.Ordinal);
+        DriverBuildPipeline.PackagesToRemove(["Display.Driver", "Display.NvApp.NvCPL", "ShadowPlay", "Display.NvApp"], keep)
+            .ShouldBe(["Display.NvApp", "ShadowPlay"]);
+        DriverBuildPipeline.PackagesToRemove(["Display.Driver"], new HashSet<string>(StringComparer.Ordinal)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Remove_old_failure_is_reported_not_fatal()
+    {
+        _installer.Installed.AddRange(["Display.NvApp", "FrameViewSdk"]);
+        _installer.FailUninstall.Add("FrameViewSdk");
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _installer.CleanFlags.ShouldBe([true]);                           // the install still ran
+        r.NotRemoved.ShouldBe(["FrameViewSdk"]);
+        r.Removed.ShouldNotContain("FrameViewSdk");
+        r.Message.ShouldContain("FrameViewSdk");
+    }
+
+    [Fact]
+    public async Task Clean_clears_caches_and_history_after_success()
+    {
+        SeedProfileChanges();
+        _caches.Result = new CacheClearResult(12, [@"C:\Users\u\AppData\Local\NVIDIA\DXCache\locked.bin"], false);
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _caches.Calls.ShouldBe([false]);                                  // signed-in user only
+        _installer.Calls.IndexOf("install").ShouldBeLessThan(_installer.Calls.IndexOf("caches"));
+        HistoryCleared.ShouldBeTrue();
+        Revertible(NvidiaTweak).ShouldBe(0);
+        Revertible("power.x").ShouldBe(1);
+        r.Message.ShouldContain("in use");                                // the locked cache file
+    }
+
+    [Fact]
+    public async Task Failed_install_clears_nothing()
+    {
+        SeedProfileChanges();
+        _installer.ExitCode = 5;
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeFalse();
+        _caches.Calls.ShouldBeEmpty();
+        _defaults.Calls.ShouldBe(0);
+        HistoryCleared.ShouldBeFalse();
+        Revertible(NvidiaTweak).ShouldBe(1);
+        Notes.ShouldBeEmpty();
+        _steps.ShouldNotContain(DriverStep.ClearCaches);
+    }
+
+    [Fact]
+    public async Task Clean_failure_retries_without_clean_then_drs_reset()
+    {
+        SeedProfileChanges();
+        _installer.ExitCodes.Enqueue(-522190823);                         // -clean refused
+        _installer.ExitCodes.Enqueue(1);                                  // plain install fine (reboot needed)
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        r.RebootNeeded.ShouldBeTrue();
+        _installer.CleanFlags.ShouldBe([true, false]);
+        _defaults.Calls.ShouldBe(1);
+        _installer.Calls.IndexOf("defaults").ShouldBeGreaterThan(_installer.Calls.LastIndexOf("install"));
+        _caches.Calls.ShouldBe([false]);
+        HistoryCleared.ShouldBeTrue();
+        Revertible(NvidiaTweak).ShouldBe(0);
+        Notes.ShouldHaveSingleItem().Detail!.ShouldContain("settings reset through NVIDIA's driver API");
+    }
+
+    [Fact]
+    public async Task Drs_reset_failure_keeps_history()
+    {
+        SeedProfileChanges();
+        _installer.ExitCodes.Enqueue(5);
+        _installer.ExitCodes.Enqueue(0);
+        _defaults.Result = false;
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        HistoryCleared.ShouldBeFalse();                                   // the old values are still on the driver
+        Revertible(NvidiaTweak).ShouldBe(1);
+        r.Message.ShouldContain("couldn't be reset");
+        Notes.ShouldHaveSingleItem().Detail!.ShouldNotContain("reset to defaults");
+    }
+
+    [Fact]
+    public async Task Both_attempts_fail_offers_fallback()
+    {
+        _installer.ExitCodes.Enqueue(5);
+        _installer.ExitCodes.Enqueue(7);
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeFalse();
+        r.OfferFallback.ShouldBeTrue();
+        r.Message.ShouldContain("code 7");
+        _installer.CleanFlags.ShouldBe([true, false]);
+        _defaults.Calls.ShouldBe(0);
+        _caches.Calls.ShouldBeEmpty();
+        Notes.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Fallback_keeps_install_type()
+    {
+        _installer.InstallAll = true;
+        var clean = await _pipeline.RunFallbackAsync(Clean(), TestContext.Current.CancellationToken);
+        clean.Success.ShouldBeTrue(clean.Message);
+        _installer.CleanFlags.ShouldBe([true]);
+        _caches.Calls.ShouldBe([false]);
+        Notes.Last().Detail!.ShouldContain("(clean, full fallback; removed:");
+
+        _installer.CleanFlags.Clear();
+        _caches.Calls.Clear();
+        var keep = await _pipeline.RunFallbackAsync(Plan(), TestContext.Current.CancellationToken);
+        keep.Success.ShouldBeTrue(keep.Message);
+        _installer.CleanFlags.ShouldBe([false]);
+        _caches.Calls.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task No_interactive_user_skips_user_caches()
+    {
+        _caches.Result = new CacheClearResult(4, [], UserCachesSkipped: true);
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _caches.Calls.ShouldBe([false]);
+        r.Message.ShouldContain("no signed-in user");
     }
 
     // ---- fakes ----
@@ -322,6 +539,11 @@ public sealed class DriverBuildPipelineTests : IDisposable
     private sealed class FakeInstaller : IDriverInstaller
     {
         public int ExitCode;
+        /// <summary>Exit codes for successive installs; <see cref="ExitCode"/> once empty.</summary>
+        public Queue<int> ExitCodes { get; } = new();
+        public List<bool> CleanFlags { get; } = [];
+        /// <summary>Order of what touched the PC ("uninstall X", "install", plus "caches"/"defaults" from the other fakes).</summary>
+        public List<string> Calls { get; } = [];
         public bool InstallAll;
         public string? InstalledFrom;
         public List<string> FoldersAtInstall { get; } = [];
@@ -330,23 +552,55 @@ public sealed class DriverBuildPipelineTests : IDisposable
         public HashSet<string> FailUninstall { get; } = [];
         public string LogFolder => @"C:\ProgramData\NVIDIA";
 
-        public Task<int> InstallAsync(string root, CancellationToken ct)
+        public Task<int> InstallAsync(string root, bool clean, CancellationToken ct)
         {
+            CleanFlags.Add(clean);
+            Calls.Add("install");
+            var code = ExitCodes.Count > 0 ? ExitCodes.Dequeue() : ExitCode;
             InstalledFrom = root;
             FoldersAtInstall.Clear();
             FoldersAtInstall.AddRange(Directory.GetDirectories(root).Select(Path.GetFileName)!);
-            if (InstallAll && ExitCode is 0 or 1)
+            if (InstallAll && code is 0 or 1)
                 Installed.AddRange(PackageComponents.Read(root, out _).Select(c => c.Name).Where(n => !Installed.Contains(n)));
-            return Task.FromResult(ExitCode);
+            return Task.FromResult(code);
         }
 
         public IReadOnlyList<string> InstalledPackages() => Installed.ToList();
 
         public Task<bool> UninstallAsync(string package, CancellationToken ct)
         {
+            Calls.Add("uninstall " + package);
             if (FailUninstall.Contains(package) || !Installed.Remove(package)) return Task.FromResult(false);
             Uninstalled.Add(package);
             return Task.FromResult(true);
+        }
+    }
+
+    private sealed class FakeCaches : IShaderCaches
+    {
+        public List<bool> Calls { get; } = [];
+        public List<string>? Log;
+        public CacheClearResult Result = new(3, [], false);
+
+        public CacheClearResult Clear(bool allUsers)
+        {
+            Calls.Add(allUsers);
+            Log?.Add("caches");
+            return Result;
+        }
+    }
+
+    private sealed class FakeDefaults : INvidiaDefaults
+    {
+        public int Calls;
+        public List<string>? Log;
+        public bool Result = true;
+
+        public bool RestoreAllDefaults()
+        {
+            Calls++;
+            Log?.Add("defaults");
+            return Result;
         }
     }
 

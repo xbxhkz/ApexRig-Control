@@ -4,19 +4,40 @@ using ApexRig.Core.Platform;
 
 namespace ApexRig.Core.NvidiaDriver;
 
-/// <summary>Pipeline steps in the order they run. Uninstall only happens in the fallback.</summary>
-public enum DriverStep { CheckSpace, Download, Verify, Extract, Strip, Validate, RestorePoint, Reverify, Install, Uninstall, Done, Failed, Cancelled }
+/// <summary>
+/// Pipeline steps. RemoveOld and ClearCaches only happen in a clean install, Uninstall only in the fallback (which runs
+/// it after Install and before ClearCaches).
+/// </summary>
+public enum DriverStep
+{
+    CheckSpace, Download, Verify, Extract, Strip, Validate, RestorePoint, RemoveOld, Reverify, Install, ClearCaches, Uninstall,
+    Done, Failed, Cancelled,
+}
+
+/// <summary>
+/// <see cref="Clean"/>: remove old NVIDIA extras, NVIDIA's clean install (<c>-clean</c>: settings back to defaults), then
+/// clear the shader caches and stop History offering to revert ApexRig's NVIDIA profile changes.
+/// <see cref="KeepSettings"/>: upgrade over the current driver (Phase 6 behaviour).
+/// </summary>
+public enum DriverInstallType { Clean, KeepSettings }
 
 /// <param name="Keep">Components to keep, already closed over their requirements (<see cref="PackageComponents.Close"/>).</param>
 /// <param name="WorkFolder">Admin-only folder for the package and its extraction, e.g. <c>D:\ApexRig-NvidiaDriver\621.47</c>.</param>
-public sealed record DriverPlan(DriverRelease Release, IReadOnlySet<string> Keep, string WorkFolder, RestorePointChoice RestorePoint);
+/// <param name="DeepClean">Safe Mode removal of every NVIDIA driver first (only with <see cref="DriverInstallType.Clean"/>).</param>
+public sealed record DriverPlan(DriverRelease Release, IReadOnlySet<string> Keep, string WorkFolder, RestorePointChoice RestorePoint,
+    DriverInstallType InstallType = DriverInstallType.Clean, bool DeepClean = false);
 
 /// <param name="OfferFallback">The slim install was refused: "install everything, then remove the extras" is worth offering.</param>
 /// <param name="RestorePointBlocked">Set when no restore point could be made: ask the user (same choices as Critical
 /// tweaks) and run again with their choice.</param>
-/// <param name="Removed">Components left out of the install (slim) or uninstalled afterwards (fallback).</param>
+/// <param name="Removed">Components left out of the install (slim), uninstalled afterwards (fallback) or old extras
+/// uninstalled before a clean install.</param>
 public sealed record DriverResult(bool Success, bool RebootNeeded, bool OfferFallback, string Message, IReadOnlyList<string> Removed,
-    RestorePointResult? RestorePointBlocked = null);
+    RestorePointResult? RestorePointBlocked = null)
+{
+    /// <summary>Packages that should have been uninstalled but couldn't be (the install still went ahead).</summary>
+    public IReadOnlyList<string> NotRemoved { get; init; } = [];
+}
 
 public interface IDriverBuildPipeline
 {
@@ -26,13 +47,15 @@ public interface IDriverBuildPipeline
 }
 
 /// <summary>
-/// Download → verify → extract → strip → validate → restore point → re-verify → install, with a fallback that installs
-/// the whole package and then uninstalls what the user didn't want. Every failure stops before NVIDIA's installer runs
-/// and leaves the current driver alone; only a completed install is journaled.
+/// Download → verify → extract → strip → validate → restore point → [clean: remove old extras] → re-verify → install
+/// → [clean: clear shader caches and History's NVIDIA changes], with a fallback that installs the whole package and then
+/// uninstalls what the user didn't want. Every failure stops before NVIDIA's installer runs and leaves the current driver
+/// alone; only a completed install is journaled.
 /// </summary>
 public sealed class DriverBuildPipeline(
     IDriverDownloader downloader, INvidiaSignature signature, IPackageExtractor extractor, IDriverInstaller installer,
-    IDiskSpace disk, IRestorePoints restorePoints, IJournal journal, Action<string> secureFolder, TimeProvider? time = null)
+    IDiskSpace disk, IRestorePoints restorePoints, IJournal journal, IShaderCaches caches, INvidiaDefaults defaults,
+    Action<string> secureFolder, TimeProvider? time = null)
     : IDriverBuildPipeline
 {
     public const long MinFreeBytes = 6L * 1024 * 1024 * 1024;
@@ -148,30 +171,65 @@ public sealed class DriverBuildPipeline(
             if (plan.RestorePoint == RestorePointChoice.OwnBackup)
                 Log(JournalKind.OwnBackupAcknowledged, detail: "I have my own backup — proceed anyway");
 
-            // 8. Re-verify what is about to run, as late as possible (the folder could have changed since extraction).
+            // 8. Clean install: uninstall old NVIDIA extras the plan doesn't keep (NVIDIA's own clean install leaves e.g. an
+            // NVIDIA App from an earlier full install behind). Not cancellable; a failure is reported, not fatal.
+            var clean = plan.InstallType == DriverInstallType.Clean;
+            var notRemoved = new List<string>();
+            var oldRemoved = new List<string>();
+            if (clean)
+            {
+                step = DriverStep.RemoveOld;
+                var old = PackagesToRemove(installer.InstalledPackages(), keep, components);
+                Report(step, old.Count == 0 ? "No old NVIDIA extras to remove" : "Removing old NVIDIA extras");
+                foreach (var name in old)
+                {
+                    Report(step, $"Removing {name}");
+                    if (await installer.UninstallAsync(name, CancellationToken.None)) oldRemoved.Add(name);
+                    else notRemoved.Add(name);
+                }
+            }
+            var removedFirst = oldRemoved.Count == 0 ? "" : $" Old NVIDIA extras removed first: {string.Join(", ", oldRemoved)}.";
+
+            // 9. Re-verify what is about to run, as late as possible (the folder could have changed since extraction).
             step = DriverStep.Reverify;
             Report(step, "Checking NVIDIA's signature on the installer");
             foreach (var exe in new[] { Path.Combine(extracted, "setup.exe"), Path.Combine(extracted, "NVI2", "NVI2.dll") })
                 if (!signature.IsSignedByNvidia(exe))
                 {
                     Log(JournalKind.BatchCompleted, detail: $"stopped: {Path.GetFileName(exe)} not signed by NVIDIA");
-                    return Fail(step, $"{Path.GetFileName(exe)} in the working folder isn't validly signed by NVIDIA, so it wasn't run. " + Untouched);
+                    return Fail(step, $"{Path.GetFileName(exe)} in the working folder isn't validly signed by NVIDIA, so it wasn't run. " +
+                                      Untouched + removedFirst);
                 }
 
-            // 9. Install. Not cancellable: NVIDIA's installer must never be stopped half-way.
+            // 10. Install. Not cancellable: NVIDIA's installer must never be stopped half-way.
             step = DriverStep.Install;
             Report(step, slim ? "Installing (the screen may flicker)" : "Installing the full package (the screen may flicker)");
-            var code = await installer.InstallAsync(extracted, CancellationToken.None);
+            var code = await installer.InstallAsync(extracted, clean, CancellationToken.None);
+            var reset = clean;              // -clean accepted: NVIDIA's installer reset the settings itself
+            var resetByApi = false;
+            if (clean && code is not (0 or 1))
+            {
+                // How setup.exe treats an unsupported -clean is unproven: install once more without it, then reset NVIDIA's
+                // settings through the driver API instead (spec 5.1 step 5).
+                Report(step, $"NVIDIA's installer stopped with code {code} on the clean install; trying again without -clean");
+                code = await installer.InstallAsync(extracted, false, CancellationToken.None);
+                if (code is 0 or 1)
+                {
+                    Report(step, "Resetting NVIDIA settings to defaults through NVIDIA's driver API");
+                    resetByApi = true;
+                    reset = TryRestoreDefaults();
+                }
+            }
             if (code is not (0 or 1))
             {
-                Log(JournalKind.BatchCompleted, detail: $"failed: NVIDIA installer exit code {code}");
+                Log(JournalKind.BatchCompleted, detail: $"failed: NVIDIA installer exit code {code}" +
+                                                        (oldRemoved.Count == 0 ? "" : $" (removed first: {string.Join(", ", oldRemoved)})"));
                 return Fail(step, $"NVIDIA's installer stopped with code {code}. Its logs are in {installer.LogFolder}. " +
-                                  (slim ? "Installing the full package and removing the extras afterwards usually works." : ""),
+                                  (slim ? "Installing the full package and removing the extras afterwards usually works." : "") + removedFirst,
                     offerFallback: slim);
             }
 
-            // 10. Fallback: remove the extras, dependents before what they depend on.
-            var notRemoved = new List<string>();
+            // 11. Fallback: remove the extras, dependents before what they depend on.
             if (!slim)
             {
                 step = DriverStep.Uninstall;
@@ -186,17 +244,35 @@ public sealed class DriverBuildPipeline(
                 }
                 removed = done;
             }
+            removed = oldRemoved.Concat(removed).Distinct(StringComparer.Ordinal).ToList();
 
-            var how = slim ? "slim" : "full fallback";
+            // 12. Clean install: shader caches (signed-in user + machine-wide), then History stops offering to revert
+            // NVIDIA profile changes, but only if the driver's settings really were reset.
+            var cacheMsg = "";
+            if (clean)
+            {
+                step = DriverStep.ClearCaches;
+                Report(step, "Clearing NVIDIA's shader caches");
+                cacheMsg = ClearCaches();
+                if (reset) NvidiaHistory.ClearProfileChanges(journal, _time);
+            }
+
+            var how = (clean ? "clean" : "keep settings") + (slim ? "" : ", full fallback");
+            var settings = !clean ? "" : !reset ? "; NVIDIA settings couldn't be reset"
+                : resetByApi ? "; NVIDIA settings reset through NVIDIA's driver API" : "; NVIDIA settings reset to defaults";
             Log(JournalKind.Note, detail: $"NVIDIA driver {plan.Release.Version} installed ({how}; removed: " +
-                                          (removed.Count == 0 ? "nothing" : string.Join(", ", removed)) + "). " + Recovery);
+                                          (removed.Count == 0 ? "nothing" : string.Join(", ", removed)) + settings + "). " + Recovery);
             Log(JournalKind.BatchCompleted);
 
             var msg = $"NVIDIA driver {plan.Release.Version} is installed.";
+            if (clean)
+                msg += reset ? " NVIDIA settings are back at their defaults."
+                    : " NVIDIA settings couldn't be reset to defaults, so History still lets you undo your NVIDIA changes.";
             if (notRemoved.Count > 0) msg += $" These couldn't be removed: {string.Join(", ", notRemoved)} (Settings → Apps can remove them).";
+            msg += cacheMsg;
             if (code == 1) msg += " Restart Windows to finish.";
             Report(DriverStep.Done, msg);
-            return new DriverResult(true, code == 1, false, msg, removed);
+            return new DriverResult(true, code == 1, false, msg, removed) { NotRemoved = notRemoved };
         }
         catch (OperationCanceledException)
         {
@@ -214,6 +290,17 @@ public sealed class DriverBuildPipeline(
         }
     }
 
+    /// <summary>
+    /// Installed NVIDIA packages a clean install uninstalls first: everything not kept except the display driver, each
+    /// before anything it requires. Requirements come from the new package's <paramref name="components"/>; packages it
+    /// doesn't know (e.g. ones NVIDIA dropped) have none.
+    /// </summary>
+    public static IReadOnlyList<string> PackagesToRemove(IReadOnlyList<string> installed, IReadOnlySet<string> keep,
+        IReadOnlyList<PackageComponent>? components = null) =>
+        UninstallOrder(components ?? [], installed
+            .Where(n => n != PackageComponents.DisplayDriver && !keep.Contains(n))
+            .ToHashSet(StringComparer.Ordinal));
+
     /// <summary>Packages to remove ordered so that each comes before anything it requires.</summary>
     internal static IReadOnlyList<string> UninstallOrder(IReadOnlyList<PackageComponent> all, IReadOnlySet<string> remove)
     {
@@ -229,6 +316,27 @@ public sealed class DriverBuildPipeline(
         }
         foreach (var n in remove.Order(StringComparer.Ordinal)) Place(n);
         return order;
+    }
+
+    private bool TryRestoreDefaults()
+    {
+        try { return defaults.RestoreAllDefaults(); }
+        catch (InvalidOperationException) { return false; }   // the driver is installed: never turn this into a failed install
+    }
+
+    /// <returns>Text for the result message (empty when there's nothing to say).</returns>
+    private string ClearCaches()
+    {
+        CacheClearResult r;
+        try { r = caches.Clear(allUsers: false); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return " NVIDIA's shader caches couldn't be cleared (games rebuild them anyway).";
+        }
+        var msg = "";
+        if (r.UserCachesSkipped) msg += " Your own shader caches weren't cleared because no signed-in user was found (games rebuild them anyway).";
+        if (r.Skipped.Count > 0) msg += $" {r.Skipped.Count} shader cache file{(r.Skipped.Count == 1 ? " was" : "s were")} in use and left in place.";
+        return msg;
     }
 
     private DriverResult Fail(DriverStep step, string message, bool offerFallback = false)
