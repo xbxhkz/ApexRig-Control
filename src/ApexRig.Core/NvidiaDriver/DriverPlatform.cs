@@ -20,8 +20,9 @@ public interface IPackageExtractor
 
 public interface IDriverInstaller
 {
+    /// <summary>Runs <c>setup.exe -s -n</c>, with <c>-clean</c> appended for NVIDIA's clean install (settings reset to defaults).</summary>
     /// <returns>setup.exe's exit code (0 success, 1 success with reboot needed).</returns>
-    Task<int> InstallAsync(string root, CancellationToken ct);
+    Task<int> InstallAsync(string root, bool clean, CancellationToken ct);
 
     /// <summary>NVIDIA package names installed on this PC (from NVIDIA's uninstall entries).</summary>
     IReadOnlyList<string> InstalledPackages();
@@ -31,6 +32,13 @@ public interface IDriverInstaller
 
     /// <summary>Where NVIDIA's installer writes its logs (shown to the user on failure).</summary>
     string LogFolder { get; }
+}
+
+/// <summary>Resets every NVIDIA driver profile setting to the driver's defaults (NvAPI <c>DRS_RestoreAllDefaults</c>).</summary>
+public interface INvidiaDefaults
+{
+    /// <returns>false when NVIDIA's driver API isn't available or the reset failed (never throws).</returns>
+    bool RestoreAllDefaults();
 }
 
 public interface IDiskSpace

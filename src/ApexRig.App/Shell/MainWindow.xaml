@@ -5,6 +5,7 @@
                  xmlns:motion="clr-namespace:ApexRig.App.Motion"
                  xmlns:shell="clr-namespace:ApexRig.App.Shell"
                  Title="{Binding TitleText}"
+                 Icon="pack://application:,,,/Resources/ApexRig.ico"
                  Width="1320" Height="860" MinWidth="1000" MinHeight="620"
                  WindowStartupLocation="CenterScreen"
                  ExtendsContentIntoTitleBar="True"

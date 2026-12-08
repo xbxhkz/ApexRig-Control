@@ -1,0 +1,436 @@
+# Plain-language help for NVIDIA driver settings, shown in Explore under the setting name. Hand-written.
+# Each summary: sentence 1 says what the thing IS (standard, well-documented graphics knowledge); sentence 2 says what
+# this setting changes and the usual trade-off. Max 300 characters. A help entry wins over the curated description.
+# Accuracy rule: only say what NVIDIA documentation (NVAPI SDK, NVIDIA Control Panel / NVIDIA app help) or NVIDIA
+# Profile Inspector's well-known notes support. If unsure, leave the setting out: it then shows the curated description
+# (catalog/nvidia-settings.yaml) or the shared "Internal NVIDIA setting..." line.
+
+# --- Latency and frame rate ---
+- id: 0x007BA09E
+  summary: >
+    Pre-rendered frames are frames the CPU prepares in a queue before the GPU draws them. This caps that queue; 1 (Low
+    Latency Mode On) cuts input lag when the GPU is the bottleneck, but can make frame pacing slightly less smooth.
+- id: 0x10835000
+  summary: >
+    Ultra Low Latency is the "Ultra" step of Low Latency Mode: the driver hands frames to the GPU just in time instead
+    of queueing them. It can shave a little more input lag in GPU-bound DirectX 11 games, sometimes at a small cost in
+    average FPS.
+- id: 0x0005F543
+  summary: >
+    Low Latency Mode reduces how many frames wait in line before the GPU draws them. This setting only records what
+    NVIDIA Control Panel shows for it and changes nothing by itself.
+- id: 0x10111133
+  summary: >
+    Pre-rendered frames are frames the CPU prepares in a queue before the GPU draws them. This sets that queue for VR
+    apps: lower values reduce latency; higher ones can smooth out uneven frame times.
+- id: 0x10835002
+  summary: >
+    A frame rate limiter caps how many frames per second a game renders. A cap a few FPS below your refresh rate keeps
+    G-SYNC engaged and saves power and heat; a cap below what your PC can reach throws away frames.
+- id: 0x10835005
+  summary: >
+    The background frame rate cap applies to games that aren't the active window, for example while you alt-tab to a
+    browser. It saves power and keeps the desktop responsive, with no effect while you play.
+- id: 0x10835016
+  summary: >
+    The idle frame rate cap lowers a game's frame rate after a while without mouse or keyboard input, such as a menu
+    left open. It saves power while you're away; no effect while you're playing.
+- id: 0x10835017
+  summary: >
+    The idle frame rate cap lowers a game's frame rate after a while without input, to save power. This sets how many
+    seconds without input it waits before the cap kicks in.
+- id: 0x10115C8C
+  summary: >
+    Battery Boost is a laptop feature that caps frame rates while running on battery to make it last longer. This is
+    the cap used for this game; a lower cap saves more battery.
+- id: 0x1057EB71
+  summary: >
+    Power management mode decides how quickly the GPU drops to lower clock speeds when it isn't fully busy. Prefer
+    maximum performance keeps clocks high while a game runs, which can steady uneven frame times but uses more power.
+
+# --- Sync and refresh ---
+- id: 0x00A879CF
+  summary: >
+    V-Sync (vertical sync) makes the GPU wait for the monitor's refresh before showing a new frame, which stops screen
+    tearing. This forces it on or off for games or picks Fast Sync; On adds input lag when the frame rate reaches the
+    refresh rate.
+- id: 0x005A375C
+  summary: >
+    V-Sync makes the GPU wait for the monitor's refresh before showing a frame, which stops tearing. Standard keeps it
+    on; Adaptive turns it off whenever the frame rate drops below the refresh rate, so the frame rate isn't pulled
+    down, but it can tear then.
+- id: 0x1194F158
+  summary: >
+    G-SYNC (variable refresh rate) makes the monitor refresh whenever a new frame is ready, so there's no tearing and
+    less stutter. This chooses fullscreen games only or windowed ones too; windowed can make some desktop apps flicker.
+- id: 0x10A879CF
+  summary: >
+    G-SYNC (variable refresh rate) makes the monitor refresh whenever a new frame is ready. This allows or blocks it
+    for one application, or forces a fixed refresh rate; useful to turn it off for a game that flickers.
+- id: 0x1095F16F
+  summary: >
+    G-SYNC (variable refresh rate) makes the monitor refresh whenever a new frame is ready. This shows an on-screen
+    indicator when it is active.
+- id: 0x10029538
+  summary: >
+    G-SYNC (variable refresh rate) makes the monitor refresh whenever a new frame is ready. This shows an on-screen
+    indicator when G-SYNC is active.
+- id: 0x0064B541
+  summary: >
+    Refresh rate is how many times per second the monitor redraws the picture (Hz). This makes fullscreen games use
+    your display's highest rate instead of the one they ask for; no effect on borderless windowed games.
+- id: 0x20FDD1F9
+  summary: >
+    Triple buffering adds a third frame buffer, so the GPU can keep drawing while it waits for V-Sync. In OpenGL games
+    with V-Sync on it smooths the frame rate, at the cost of extra input lag and video memory.
+- id: 0x20D690F8
+  summary: >
+    The present method is how a game hands finished frames to Windows for display. This picks native presenting or a
+    DXGI swapchain (like DirectX) for OpenGL and Vulkan games; DXGI can enable Auto HDR and windowed G-SYNC, but a few
+    games stutter.
+
+# --- Shader cache ---
+- id: 0x00AC8497
+  summary: >
+    Shaders are small programs the GPU runs for lighting and effects, and games compile them before use. This sets how
+    much disk space the driver keeps compiled shaders in; a bigger cache means less compile stutter but more disk use.
+- id: 0x00198FFF
+  summary: >
+    Shaders are small programs the GPU runs for lighting and effects; the shader cache keeps compiled ones on disk.
+    This is the older on/off switch (newer drivers use Shader Cache Size); On means faster loads and less stutter.
+- id: 0x208F3F2E
+  summary: >
+    Shaders are small programs the GPU runs for lighting and effects; the shader cache keeps compiled ones on disk.
+    This turns that cache on or off for OpenGL games; On means less compile stutter on later runs.
+
+# --- Texture filtering ---
+- id: 0x00CE2691
+  summary: >
+    Texture filtering smooths textures when they're scaled or seen at an angle. This trades filtering accuracy for
+    speed; High quality turns off the driver's shortcuts, and on modern GPUs the speed difference is usually negligible.
+- id: 0x002ECAF2
+  summary: >
+    Trilinear filtering blends between a texture's detail levels so you don't see lines where they change. This lets
+    the driver use cheaper bilinear filtering where it judges trilinear isn't needed; ignored when Texture filtering -
+    Quality is High quality.
+- id: 0x10D2BB16
+  summary: >
+    Anisotropic filtering keeps textures sharp when you see them at a steep angle, like a road stretching away. This
+    sets whether the game controls it or the driver forces the level in Anisotropic filtering setting.
+- id: 0x101E61A9
+  summary: >
+    Anisotropic filtering keeps textures sharp when you see them at a steep angle, like a road stretching away. This
+    is the level the driver forces; higher levels look sharper at a small performance cost.
+- id: 0x00E73211
+  summary: >
+    Anisotropic filtering keeps textures sharp when you see them at a steep angle, like a road stretching away. This
+    lets the driver take fewer samples when it forces it: a negligible speed gain that can cause shimmering.
+- id: 0x0084CD70
+  summary: >
+    Anisotropic filtering keeps textures sharp when you see them at a steep angle. This lets the driver use cheaper
+    bilinear filtering on some texture stages when it's on; a negligible gain on current GPUs, and Off can reduce
+    visible banding.
+- id: 0x0019BB68
+  summary: >
+    Textures come in several detail levels (mipmaps), and LOD bias shifts which level is used; a negative bias
+    sharpens. This sets whether games may use a negative bias or the driver clamps it; Clamp reduces shimmering but
+    can blur some games.
+- id: 0x00738E8F
+  summary: >
+    Textures come in several detail levels (mipmaps), and LOD bias shifts which level is used. Negative values sharpen
+    textures but can cause shimmering; positive values blur them.
+- id: 0x20403F79
+  summary: >
+    Textures come in several detail levels (mipmaps), and LOD bias shifts which level is used. This sets it for OpenGL
+    games: negative values sharpen textures but can cause shimmering; positive values blur them.
+- id: 0x00638E8F
+  summary: >
+    Textures come in several detail levels (mipmaps), and LOD bias shifts which level is used. When this is on the
+    driver sets the bias itself (it adjusts it for supersampling anti-aliasing); Off uses the manual LOD Bias value.
+
+# --- Anti-aliasing ---
+- id: 0x107EFC5B
+  summary: >
+    Anti-aliasing smooths the jagged, stair-step edges on objects. This sets whether the game controls it, or the
+    driver overrides or enhances it; Override and Enhance only work in some, mostly older, games.
+- id: 0x10D773D2
+  summary: >
+    Anti-aliasing smooths the jagged, stair-step edges on objects. This is the level the driver uses when Antialiasing
+    - Mode is set to override or enhance; higher levels smooth more and cost more performance.
+- id: 0x10D48A85
+  summary: >
+    Transparency anti-aliasing smooths jagged edges on see-through textures such as fences, wires and foliage. This
+    uses supersampling: it looks best of the transparency options but costs the most.
+- id: 0x10FC2D9C
+  summary: >
+    Transparency anti-aliasing smooths jagged edges on see-through textures such as fences, wires and foliage. This is
+    the cheaper, multisampling form.
+- id: 0x1074C972
+  summary: >
+    Anti-aliasing smooths the jagged, stair-step edges on objects. This forces FXAA, a fast blur-based method, on top
+    of the game's image: cheap, but it softens text and fine detail.
+- id: 0x1068FB9C
+  summary: >
+    FXAA is a fast anti-aliasing method that smooths jagged edges with a light blur. This shows an on-screen indicator
+    when the driver's FXAA is active.
+- id: 0x1034CB89
+  summary: >
+    FXAA is a fast anti-aliasing method that smooths jagged edges with a light blur. NVIDIA sets this in its game
+    profiles to allow or block driver FXAA; guides sometimes change it to make driver FXAA work in a game.
+- id: 0x0098C1AC
+  summary: >
+    MSAA (multisample anti-aliasing) smooths jagged edges by sampling several points per pixel. MFAA varies those
+    points between frames to get similar quality from fewer samples; it only works in games using MSAA and can flicker.
+- id: 0x107D639D
+  summary: >
+    Anti-aliasing smooths jagged edges by blending edge pixels with their neighbours. Gamma correction makes that
+    blending account for screen brightness, so edges look evenly smooth.
+- id: 0x2089BF6C
+  summary: >
+    Anti-aliased lines are lines drawn with smoothed edges, common in CAD and design software. This applies gamma
+    correction to them in OpenGL apps so they look evenly smooth.
+- id: 0x00D55F7D
+  summary: >
+    Compatibility bits are codes in a game profile that tell the driver how to work with that game. These make forced
+    anti-aliasing work in a specific DirectX 9 game; they are set by NVIDIA or copied from guides.
+- id: 0x00E32F8A
+  summary: >
+    Compatibility bits are codes in a game profile that tell the driver how to work with that game. These make forced
+    anti-aliasing work in a specific DirectX 10/11 game; they are set by NVIDIA or copied from guides.
+
+# --- Ambient occlusion ---
+- id: 0x00667329
+  summary: >
+    Ambient occlusion adds soft shadows where objects meet, like corners and the base of walls, so scenes look more
+    solid. This forces the driver's version on supported older games; it costs noticeable FPS, and modern games have
+    their own, better option.
+- id: 0x002C7F45
+  summary: >
+    Ambient occlusion adds soft shadows where objects meet, like corners and the base of walls. These compatibility
+    bits make the driver's version work in a specific game; they are set by NVIDIA or copied from guides.
+- id: 0x00664339
+  summary: >
+    Ambient occlusion adds soft shadows where objects meet, like corners and the base of walls. NVIDIA sets this in its
+    game profiles to allow or block driver ambient occlusion; guides sometimes change it to make it work in a game.
+
+# --- CPU, power and compute ---
+- id: 0x20C1221E
+  summary: >
+    Threaded optimization lets the driver spread its own work across several CPU cores. NVIDIA's settings list it as
+    an OpenGL setting; reports differ on whether it affects other games, and Auto is right for most.
+- id: 0x10ECECC9
+  summary: >
+    CUDA is NVIDIA's system for running non-graphics work, such as AI tools, on the GPU. This sets whether CUDA apps
+    may spill into system RAM when video memory runs out: they keep running but much slower, or fail instead. Doesn't
+    affect games.
+- id: 0x50166C5E
+  summary: >
+    CUDA is NVIDIA's system for running non-graphics work, such as AI tools, on the GPU. The driver normally drops to
+    the lower-clocked P2 power state for it; Off lets compute apps run at full memory clock, using more power.
+
+# --- Resizable BAR ---
+- id: 0x000F00BA
+  summary: >
+    Resizable BAR lets the CPU reach all of the GPU's video memory at once instead of 256 MB at a time. This forces it
+    on for a game NVIDIA hasn't enabled it for; some games gain a little, others lose speed, stutter or crash.
+- id: 0x000BFA21
+  summary: >
+    Resizable BAR lets the CPU reach all of the GPU's video memory at once instead of 256 MB at a time. This is the
+    newer switch recent drivers use to force it for a game; results vary, from small gains to stutter or crashes.
+- id: 0x000F00FF
+  summary: >
+    Resizable BAR lets the CPU reach all of the GPU's video memory at once instead of 256 MB at a time. This is the
+    upper limit on that memory window for this game; it only matters when Resizable BAR is active for the game.
+
+# --- DLSS overrides (NVIDIA app "DLSS Override") ---
+- id: 0x10E41E01
+  summary: >
+    DLSS Super Resolution renders the game at a lower resolution and uses AI to upscale the image. This lets the driver
+    replace the game's DLSS Super Resolution with the latest version installed.
+- id: 0x10E41E02
+  summary: >
+    DLSS Ray Reconstruction uses AI to clean up noise in ray-traced lighting and reflections. This lets the driver
+    replace the game's version with the latest one installed.
+- id: 0x10E41E03
+  summary: >
+    DLSS Frame Generation uses AI to create extra frames between the ones the game renders, for smoother motion. This
+    lets the driver replace the game's version with the latest one installed.
+- id: 0x10E41DF3
+  summary: >
+    DLSS Super Resolution renders the game at a lower resolution and uses AI to upscale the image. This forces a
+    specific AI model preset, or the recommended one, instead of the preset the game asks for.
+- id: 0x10E41DF7
+  summary: >
+    DLSS Ray Reconstruction uses AI to clean up noise in ray-traced lighting and reflections. This forces a specific AI
+    model preset instead of the one the game asks for.
+- id: 0x10E41DF1
+  summary: >
+    DLSS Frame Generation uses AI to create extra frames between the ones the game renders, for smoother motion. This
+    forces a specific AI model preset instead of the one the game asks for.
+- id: 0x10AFB768
+  summary: >
+    DLSS Super Resolution renders the game at a lower resolution and uses AI to upscale the image. This forces its
+    mode: Performance modes are faster but softer; Quality and DLAA look sharper but cost more.
+- id: 0x10BD9423
+  summary: >
+    DLSS Ray Reconstruction uses AI to clean up noise in ray-traced lighting and reflections. This forces its mode
+    (render resolution): Performance modes are faster but softer; Quality modes look sharper but cost more.
+- id: 0x10AFB76C
+  summary: >
+    DLSS Super Resolution renders the game at a lower resolution and uses AI to upscale the image. This forces Ultra
+    Performance, the lowest render resolution: fastest, with the softest image.
+- id: 0x10E41DF4
+  summary: >
+    DLAA uses DLSS's AI anti-aliasing at full native resolution instead of upscaling. This forces DLSS into that mode:
+    best image quality, but slower than the other DLSS modes.
+- id: 0x10E41DF5
+  summary: >
+    DLSS Super Resolution renders the game at a lower resolution and uses AI to upscale the image. This sets a custom
+    render resolution as a percentage; lower is faster but blurrier.
+- id: 0x10C7D4A2
+  summary: >
+    DLSS Ray Reconstruction uses AI to clean up noise in ray-traced lighting and reflections. This sets a custom render
+    resolution for it as a percentage; lower is faster but blurrier.
+- id: 0x104D6667
+  summary: >
+    DLSS Multi Frame Generation uses AI to create several extra frames for each one the game renders. This sets how
+    many; higher counts give smoother motion with slightly more latency.
+
+# --- Driver-level filters ---
+- id: 0x00598928
+  summary: >
+    Image sharpening boosts contrast along edges so the picture looks crisper. This turns on the driver's sharpening
+    filter, which can offset blur from upscaling or TAA; too much adds halos and noise.
+- id: 0x002ED8CD
+  summary: >
+    Image sharpening boosts contrast along edges so the picture looks crisper. This sets the strength of the driver's
+    sharpening filter; too much adds halos and noise.
+- id: 0x002ED8CE
+  summary: >
+    Film grain is a deliberate noise effect some games add for a cinematic look. This sets how much the driver's
+    sharpening filter leaves grain alone, so it isn't sharpened into harsh noise.
+- id: 0x00DD48FB
+  summary: >
+    HDR (high dynamic range) shows brighter highlights and richer colors on an HDR display. RTX HDR uses AI to convert
+    games made for SDR into HDR; it costs some GPU performance.
+- id: 0x00DD48FC
+  summary: >
+    RTX HDR uses AI to turn SDR games into HDR on an HDR display. This is the peak brightness it aims for; set it to
+    your display's peak brightness in nits.
+- id: 0x00DD48FD
+  summary: >
+    RTX HDR uses AI to turn SDR games into HDR on an HDR display. This is its middle grey level, which sets the overall
+    brightness of the picture.
+- id: 0x00DD48FE
+  summary: >
+    RTX HDR uses AI to turn SDR games into HDR on an HDR display. This sets the contrast of the RTX HDR picture.
+- id: 0x00DD48FF
+  summary: >
+    RTX HDR uses AI to turn SDR games into HDR on an HDR display. This sets the color saturation of the RTX HDR
+    picture.
+- id: 0x00980880
+  summary: >
+    Vibrance is how vivid and saturated colors look. RTX Dynamic Vibrance is an AI filter that makes game colors more
+    vivid; it costs some GPU performance.
+- id: 0x00ABAB22
+  summary: >
+    RTX Dynamic Vibrance is an AI filter that makes game colors more vivid. This sets the strength of the effect.
+- id: 0x00ABAB13
+  summary: >
+    RTX Dynamic Vibrance is an AI filter that makes game colors more vivid. This sets how much it boosts color
+    saturation.
+- id: 0xB0D384C0
+  summary: >
+    Frame generation creates extra frames between the ones the game renders, for smoother motion. NVIDIA Smooth Motion
+    does this in the driver for games without DLSS Frame Generation, with some added latency.
+
+# --- Ray tracing ---
+- id: 0x00DE429A
+  summary: >
+    Ray tracing simulates how light bounces for realistic lighting, shadows and reflections, at a large performance
+    cost. This sets whether the driver offers DirectX Raytracing (DXR) to this game; RT Disabled hides it from the game.
+- id: 0x20BC1A2B
+  summary: >
+    Ray tracing simulates how light bounces for realistic lighting, shadows and reflections, at a large performance
+    cost. This sets whether the driver offers Vulkan ray tracing to this game; disabling it hides it from the game.
+
+# --- SLI and multiple GPUs ---
+- id: 0x1033CED1
+  summary: >
+    SLI links two or more NVIDIA GPUs to work on one game. This sets how they share the work, such as alternate frame
+    rendering, where the GPUs take turns drawing frames.
+- id: 0x1033DCD1
+  summary: >
+    SLI links two or more NVIDIA GPUs to work on one game. This sets how many GPUs it uses for this application.
+- id: 0x10287051
+  summary: >
+    SLI links two or more NVIDIA GPUs to work on one game. This shows the SLI visual indicator, a bar that shows how
+    well the work is split across GPUs.
+- id: 0x107AFC5B
+  summary: >
+    SLI links two or more NVIDIA GPUs to work on one game. This uses the second GPU for extra anti-aliasing instead of
+    a higher frame rate.
+- id: 0x20D0F3E6
+  summary: >
+    OpenGL is an older graphics API used by some games and many professional apps. This sets which GPU OpenGL apps
+    render on in a PC with more than one GPU.
+- id: 0x200AEBFC
+  summary: >
+    OpenGL is an older graphics API used by some games and many professional apps. This sets how OpenGL apps render
+    when several displays or mixed GPUs are in use; try Compatibility mode if an app has problems.
+
+# --- Laptops (Optimus) ---
+- id: 0x10F9DC81
+  summary: >
+    NVIDIA Optimus lets a laptop switch between its NVIDIA GPU and the processor's integrated graphics to save battery.
+    This sets which one runs this application.
+
+# --- OpenGL ---
+- id: 0x20FF7493
+  summary: >
+    OpenGL extensions are optional features a driver lists for apps to use. This shortens that list, which fixes some
+    old OpenGL games that crash when it is too long.
+- id: 0x2097C2F6
+  summary: >
+    Deep color means 30-bit color (10 bits per channel), which shows smoother gradients than standard 24-bit color.
+    This lets OpenGL apps output it on displays that support it; mainly used by professional apps.
+
+# --- Overlays, indicators and profile housekeeping ---
+- id: 0x1094F16F
+  summary: >
+    PhysX is NVIDIA's physics engine for effects such as debris, cloth and smoke in some games. This shows an
+    on-screen indicator of whether PhysX runs on the GPU or the CPU.
+- id: 0x1075D972
+  summary: >
+    NVIDIA Ansel is an in-game photo mode for taking free-camera screenshots in supported games. This allows Ansel for
+    the game.
+- id: 0x1035DB89
+  summary: >
+    NVIDIA Ansel is an in-game photo mode for taking free-camera screenshots in supported games. NVIDIA sets this in
+    its game profiles to allow or block Ansel for the game.
+- id: 0x106D5CFF
+  summary: >
+    An application profile is the set of driver settings NVIDIA keeps for one game or app. This hides the profile from
+    NVIDIA Control Panel's program list; it doesn't change how the game runs.
+- id: 0x107CDDBC
+  summary: >
+    An application profile is the set of driver settings NVIDIA keeps for one game or app. This stores the game's
+    Steam ID, which the driver uses to match the profile to the game; not a performance setting.
+- id: 0x108F0841
+  summary: >
+    Performance counters are GPU measurements that profiling tools read to see where time goes. This developer
+    setting exposes them to those tools.
+- id: 0x00B65E72
+  summary: >
+    Performance counters are GPU measurements that profiling tools read to see where time goes. This developer
+    setting exposes them to those tools, for DirectX 9 apps only.
+
+# --- 3D Vision (discontinued) ---
+- id: 0x11AA9E99
+  summary: >
+    NVIDIA 3D Vision showed games in stereoscopic 3D through special shutter glasses. This turns it on; NVIDIA ended
+    3D Vision support in 2019.
+- id: 0x11AE435C
+  summary: >
+    NVIDIA 3D Vision showed games in stereoscopic 3D through special shutter glasses. This swaps the left- and
+    right-eye images.

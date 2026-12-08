@@ -58,7 +58,9 @@ public static class PageRegistrations
             sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IGpuInfo>(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDriverCatalog>(),
             sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDriverBuildPipeline>(), sp.GetRequiredService<IDeviceInventory>(),
             sp.GetRequiredService<ILiveConditions>(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(),
-            sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<IFileDialogs>()));
+            sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<IFileDialogs>(),
+            sp.GetRequiredService<ApexRig.App.Nvidia.DeepCleanSupport>(),
+            () => new ApexRig.Windows.NvidiaDriver.DriverInstaller().InstalledPackages()));
         s.AddSingleton<NvidiaPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();

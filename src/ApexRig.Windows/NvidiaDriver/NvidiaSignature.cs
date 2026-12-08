@@ -11,17 +11,23 @@ public sealed partial class NvidiaSignature : INvidiaSignature
     [GeneratedRegex(@"(^|,\s*)O=""?NVIDIA Corporation""?(,|$)")]
     private static partial Regex NvidiaOrg();
 
-    public bool IsSignedByNvidia(string file)
+    public bool IsSignedByNvidia(string file) => SignerSubject(file) is { } subject && NvidiaOrg().IsMatch(subject);
+
+    /// <summary>
+    /// The signer certificate's subject when WinVerifyTrust accepts the file's own signature (embedded Authenticode, or
+    /// a catalog file's signature); null when unsigned, invalid or only catalog-signed.
+    /// </summary>
+    public static string? SignerSubject(string file)
     {
-        if (!File.Exists(file) || !WinTrust.Verify(file)) return false;
+        if (!File.Exists(file) || !WinTrust.Verify(file)) return null;
         try
         {
 #pragma warning disable SYSLIB0057 // no non-obsolete API reads the signer certificate of a signed file
             using var cert = new X509Certificate2(X509Certificate.CreateFromSignedFile(file));
 #pragma warning restore SYSLIB0057
-            return NvidiaOrg().IsMatch(cert.Subject);
+            return cert.Subject;
         }
-        catch (System.Security.Cryptography.CryptographicException) { return false; }
+        catch (System.Security.Cryptography.CryptographicException) { return null; }
     }
 
     private static class WinTrust

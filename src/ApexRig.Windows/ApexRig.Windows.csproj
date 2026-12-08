@@ -8,7 +8,11 @@
     <PackageReference Include="System.Management" />
     <PackageReference Include="Microsoft.Diagnostics.Tracing.TraceEvent" />
     <PackageReference Include="System.Diagnostics.EventLog" />
+    <PackageReference Include="System.ServiceProcess.ServiceController" />
     <ProjectReference Include="..\ApexRig.Core\ApexRig.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ApexRig.Integration" />
   </ItemGroup>
   <ItemGroup>
     <!-- 7-Zip 26.06 (x64) standalone console, LGPL; written to the admin-only driver work folder and hash-checked before use. -->

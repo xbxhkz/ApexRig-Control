@@ -30,6 +30,8 @@ internal sealed unsafe class NvApi
     public delegate* unmanaged[Cdecl]<uint*, uint*, int> EnumAvailableSettingIds;
     public delegate* unmanaged[Cdecl]<uint, char*, int> GetSettingNameFromId;
     public delegate* unmanaged[Cdecl]<uint, uint*, DrsSettingValues*, int> EnumAvailableSettingValues;
+    /// <summary>Optional (only the clean install's fallback reset uses it): null when the driver doesn't export it.</summary>
+    public delegate* unmanaged[Cdecl]<nint, int> RestoreAllDefaults;
 
     private NvApi() { }
 
@@ -69,6 +71,8 @@ internal sealed unsafe class NvApi
             EnumAvailableSettingValues = (delegate* unmanaged[Cdecl]<uint, uint*, DrsSettingValues*, int>)F(0x2EC39F90, "DRS_EnumAvailableSettingValues"),
         };
         if (missing.Count > 0) { reason = "this NVIDIA driver lacks: " + string.Join(", ", missing); return null; }
+        // NVAPI SDK nvapi_interface.h: { "NvAPI_DRS_RestoreAllDefaults", 0x5927b094 }. Not required for the rest to work.
+        api.RestoreAllDefaults = (delegate* unmanaged[Cdecl]<nint, int>)qi(0x5927B094);
         var rc = api.Initialize();
         if (rc != Ok) { reason = $"NvAPI_Initialize failed ({rc})"; return null; }
         return api;

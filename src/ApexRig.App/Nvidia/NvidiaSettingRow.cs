@@ -25,6 +25,8 @@ public sealed partial class NvidiaSettingRow : ObservableObject
     public required bool SetByApexRig { get; init; }
     public required IReadOnlyList<ValueOption> Options { get; init; }
     public required bool IsEditable { get; init; }
+    /// <summary>One or two plain-language sentences shown under the name in Explore.</summary>
+    public required string Summary { get; init; }
     public string? Description { get; init; }
     public string? Implications { get; init; }
     public string? RecommendedText { get; init; }

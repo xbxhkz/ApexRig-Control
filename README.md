@@ -12,6 +12,8 @@ confirmation and a restore point.
 
 Requires Windows 11 24H2 or later (x64). Runs as administrator.
 
+The app and installer use the ARC icon.
+
 ## What it does
 
 - **Tweaks** — about 95 Windows settings (privacy, AI features, performance, services, Explorer, …), each with what it
@@ -21,8 +23,12 @@ Requires Windows 11 24H2 or later (x64). Runs as administrator.
 - **Power** — manage power plans and tune the settings that matter for responsiveness.
 - **Interrupts (MSI)** — see and switch message-signaled interrupts per device.
 - **NVIDIA** — explore every driver profile setting (like NVIDIA Profile Inspector), tune common ones with
-  explanations, and edit game profiles. The **Driver** tab downloads an NVIDIA-signed driver, leaves out the parts
-  you don't want (NVIDIA App, telemetry, ShadowPlay…) and installs it silently, with a restore point first.
+  explanations, and edit game profiles. Every setting in Explore has a plain-language explanation, and ones NVIDIA
+  doesn't document say so. The **Driver** tab downloads an NVIDIA-signed driver, leaves out the parts you don't want
+  (NVIDIA App, telemetry, ShadowPlay…) and installs it silently, with a restore point first. It does a **Clean
+  install** by default (NVIDIA's own clean-install option, which resets your driver settings); choose **Keep my
+  settings** to install over the top. A deeper clean (Safe Mode, DDU-style) is built but switched off until it has
+  been tested on a spare PC.
 - **History & Restore** — every change is recorded and can be undone; risky changes get a restore point first.
 
 ## Download

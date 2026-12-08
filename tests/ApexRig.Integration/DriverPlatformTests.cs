@@ -92,6 +92,20 @@ public sealed class DriverPlatformTests : IDisposable
     }
 
     [Fact]
+    public void Shader_cache_paths_resolve_for_signed_in_user()
+    {
+        Gate.Vm();
+        // Read-only: resolves the folders Clear would work on, never deletes anything.
+        var (folders, userSkipped) = new ShaderCaches(new ApexRig.Windows.InteractiveUserResolver()).Folders(allUsers: false);
+        folders.ShouldContain(f => f.EndsWith(Path.Combine("NVIDIA Corporation", "NV_Cache"), StringComparison.OrdinalIgnoreCase));
+        if (!userSkipped)
+        {
+            folders.ShouldContain(f => f.EndsWith(Path.Combine("NVIDIA", "DXCache"), StringComparison.OrdinalIgnoreCase));
+            folders.Where(f => f.Contains("AppData", StringComparison.OrdinalIgnoreCase)).ShouldAllBe(f => Path.IsPathFullyQualified(f));
+        }
+    }
+
+    [Fact]
     public void Real_package_components_read_and_baseline_is_small()
     {
         Gate.Vm();

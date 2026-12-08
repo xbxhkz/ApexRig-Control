@@ -73,7 +73,7 @@
   description: >
     Caps the frame rate after a period with no input (menus left open, paused games).
   implications: >
-    Saves power while idle. Some games mistake idle for paused and stutter briefly when you resume.
+    Saves power while idle. Some players report a brief stutter when resuming in a few games.
   values:
     - { value: 0x00000000, label: 'Off' }
     - { value: 0x0000001E, label: '30 FPS' }
@@ -169,9 +169,10 @@
   evidence: disputed
   tier: safe
   description: >
-    Lets the driver spread OpenGL work across CPU cores.
+    Lets the driver spread its own work across CPU cores; NVIDIA lists it as an OpenGL setting.
   implications: >
-    Helps some OpenGL games and hurts a few older ones. Auto is right for most. No effect on DirectX or Vulkan games.
+    Reported to help some OpenGL games and hurt a few older ones; reports differ on whether it affects DirectX or
+    Vulkan games. Auto is right for most.
 
 - key: triple-buffering
   id: 0x20FDD1F9

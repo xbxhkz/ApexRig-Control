@@ -5,7 +5,9 @@ using ApexRig.App.Apply;
 using ApexRig.App.Presets;
 using ApexRig.App.Services;
 using ApexRig.Core.Catalog;
+using ApexRig.Core.Journal;
 using ApexRig.Core.NvidiaDriver;
+using ApexRig.Core.NvidiaDriver.DeepClean;
 using ApexRig.Core.Platform;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -50,6 +52,9 @@ public sealed partial class DriverViewModel : ObservableObject
     private readonly IDiskSpace _disk;
     private readonly IDialogService _dialogs;
     private readonly IFileDialogs _files;
+    private readonly SettingsStore _settings;
+    private readonly DeepCleanSupport? _deep;
+    private readonly Func<IReadOnlyList<string>> _installedPackages;
     private readonly NvidiaGpu? _gpu;
     private readonly Dictionary<string, ComponentInfo> _reference;
     private readonly HashSet<string> _wanted = new(StringComparer.Ordinal);
@@ -60,14 +65,18 @@ public sealed partial class DriverViewModel : ObservableObject
 
     public DriverViewModel(CatalogState state, IGpuInfo gpu, IDriverCatalog catalog, IDriverBuildPipeline pipeline,
         IDeviceInventory devices, ILiveConditions conditions, IDiskSpace disk, SettingsStore settings, IDialogService dialogs,
-        IFileDialogs files)
+        IFileDialogs files, DeepCleanSupport? deepClean = null, Func<IReadOnlyList<string>>? installedPackages = null)
     {
+        _installedPackages = installedPackages ?? (() => []);
         _state = state;
         _catalog = catalog;
         _pipeline = pipeline;
         _disk = disk;
         _dialogs = dialogs;
         _files = files;
+        _settings = settings;
+        _deep = deepClean;
+        IsDeepCleanAvailable = deepClean?.Enabled == true;
         _gpu = gpu.Find();
         IsAvailable = _gpu is not null;
         GpuName = _gpu?.Name ?? "No NVIDIA graphics card found";
@@ -88,6 +97,15 @@ public sealed partial class DriverViewModel : ObservableObject
         settings.Changed += (_, s) => IsAdvanced = s.AdvancedMode;
         pipeline.Progress += OnProgress;
         UpdateCanBuild();
+        CheckDeepCleanState();
+    }
+
+    /// <summary>The Driver tab was opened: deep clean is off every time, and an earlier deep clean's state is looked at again.</summary>
+    public void TabOpened()
+    {
+        if (IsRunning) return;
+        DeepClean = false;
+        CheckDeepCleanState();
     }
 
     // ---- GPU and releases ----
@@ -182,6 +200,31 @@ public sealed partial class DriverViewModel : ObservableObject
 
     private string TitleOf(string package) => _reference.TryGetValue(package, out var i) ? i.Title : package;
 
+    /// <returns>The NVIDIA packages installed now, or null when the list can't be read.</returns>
+    private IReadOnlyList<string>? InstalledPackages()
+    {
+        try { return _installedPackages(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException
+                                       or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Keep"/> plus every installed package whose row isn't shown (its hardware wasn't detected, e.g. a laptop
+    /// hiding its NVIDIA HD Audio function): a clean install never uninstalls what the user never saw, and the new package
+    /// updates it. When the installed list can't be read, every hidden row is kept.
+    /// </summary>
+    private IReadOnlySet<string> PlanKeep()
+    {
+        var shown = Components.Select(c => c.Package).ToHashSet(StringComparer.Ordinal);
+        var hidden = _reference.Keys.Where(p => !shown.Contains(p));
+        var installed = InstalledPackages();
+        if (installed is not null) hidden = hidden.Where(installed.Contains);
+        return Close(_wanted.Concat(hidden));
+    }
+
     private static HashSet<HardwareNeed> Hardware(IDeviceInventory devices, ILiveConditions conditions)
     {
         var has = new HashSet<HardwareNeed>();
@@ -245,20 +288,295 @@ public sealed partial class DriverViewModel : ObservableObject
     [ObservableProperty] public partial string ResultText { get; private set; } = "";
     [ObservableProperty] public partial bool ResultIsError { get; private set; }
 
+    [ObservableProperty] public partial DriverInstallType InstallType { get; set; } = DriverInstallType.Clean;
+    public bool IsCleanInstall
+    {
+        get => InstallType == DriverInstallType.Clean;
+        set { if (value) InstallType = DriverInstallType.Clean; }
+    }
+    public bool IsKeepSettings
+    {
+        get => InstallType == DriverInstallType.KeepSettings;
+        set { if (value) InstallType = DriverInstallType.KeepSettings; }
+    }
+
+    partial void OnInstallTypeChanged(DriverInstallType value)
+    {
+        OnPropertyChanged(nameof(IsCleanInstall));
+        OnPropertyChanged(nameof(IsKeepSettings));
+        if (value != DriverInstallType.Clean) DeepClean = false;
+        OnPropertyChanged(nameof(CanDeepClean));
+    }
+
+    // ---- Deep clean ----
+
+    /// <summary>This build offers the deep clean (the checkbox is hidden otherwise).</summary>
+    public bool IsDeepCleanAvailable { get; }
+
+    /// <summary>Only with a clean install, never while running or while an earlier deep clean is unfinished.</summary>
+    public bool CanDeepClean => IsDeepCleanAvailable && InstallType == DriverInstallType.Clean && !IsRunning && !HasUnfinishedDeepClean;
+
+    private bool _deepClean;
+
+    /// <summary>Remove every NVIDIA driver in Safe Mode before installing. Off by default every time the tab opens.</summary>
+    public bool DeepClean
+    {
+        get => _deepClean;
+        set => SetProperty(ref _deepClean, value && CanDeepClean);
+    }
+
+    [ObservableProperty] public partial string? DeepCleanBanner { get; private set; }
+    [ObservableProperty] public partial bool HasUnfinishedDeepClean { get; private set; }
+
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(FinishDeepCleanCommand))]
+    public partial bool CanFinishDeepClean { get; private set; }
+
+    [ObservableProperty, NotifyCanExecuteChangedFor(nameof(AbandonDeepCleanCommand))]
+    public partial bool CanAbandonDeepClean { get; private set; }
+
+    partial void OnHasUnfinishedDeepCleanChanged(bool value)
+    {
+        if (value) DeepClean = false;
+        OnPropertyChanged(nameof(CanDeepClean));
+        UpdateCanBuild();
+    }
+
+    private string? _dcStatePath;
+
+    private const string DeepCleanWorstCase =
+        "The PC restarts twice, once into Safe Mode with a basic display. Every NVIDIA driver, device, driver package, " +
+        "service, folder and registry key is removed first; if the final install fails, Windows runs on its basic display " +
+        "driver (low resolution, no games) until a driver is installed.";
+
+    private const string DeepCleanRecovery =
+        "Roll Back Driver is no longer available — recovery is the restore point, or running ApexRig's Driver tab again.";
+
+    /// <summary>Reads the last deep clean's state file (if any): an unfinished one gets the banner, a finished one its result
+    /// (shown once: the state file is deleted afterwards).</summary>
+    private void CheckDeepCleanState()
+    {
+        _dcStatePath = null;
+        DeepCleanBanner = null;
+        HasUnfinishedDeepClean = CanFinishDeepClean = CanAbandonDeepClean = false;
+        if (_deep is null || _settings.Current.DeepCleanFolder is not { Length: > 0 } folder) return;
+
+        string path;
+        try
+        {
+            path = Path.Combine(folder, DeepCleanStateFile.FileName);
+            if (!File.Exists(path)) return;
+        }
+        catch (ArgumentException) { return; }
+        _dcStatePath = path;
+
+        var state = DeepCleanStateFile.Read(path, out var error, _deep.InstalledExe);
+        if (state is null)
+        {
+            HasUnfinishedDeepClean = CanAbandonDeepClean = true;
+            DeepCleanBanner = $"An earlier deep clean left a state file ApexRig can't use: {error} Abandon removes it, makes sure " +
+                              "Windows starts normally and removes the deep-clean service.";
+            return;
+        }
+        if (state.Stage is DeepCleanStage.Done or DeepCleanStage.Failed)
+        {
+            ShowDeepCleanResult(state, path);
+            return;
+        }
+
+        HasUnfinishedDeepClean = true;
+        var running = false;
+        try { running = _deep.ServiceRunning(); }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { }
+        var when = state.UpdatedAt.ToLocalTime().ToString("g", CultureInfo.CurrentCulture);
+        if (running)
+        {
+            DeepCleanBanner = $"The deep clean for NVIDIA driver {state.ReleaseVersion} is still running in the background " +
+                              $"({StageText(state.Stage)}). Open this tab again in a few minutes to see the result.";
+            return;
+        }
+        CanFinishDeepClean = CanAbandonDeepClean = true;
+        DeepCleanBanner = $"A deep clean for NVIDIA driver {state.ReleaseVersion} didn't finish (last step: {StageText(state.Stage)}, {when}). " +
+                          "Finish runs the remaining steps now and installs the driver; Abandon stops it, makes sure Windows starts " +
+                          "normally and removes the deep-clean service." + (state.Message is { } m ? " " + m : "");
+    }
+
+    private static string StageText(DeepCleanStage stage) => stage switch
+    {
+        DeepCleanStage.Staged => "prepared, waiting for the restart into Safe Mode",
+        DeepCleanStage.SafeModeStarted => "started",
+        DeepCleanStage.PackagesRemoved => "NVIDIA's packages removed",
+        DeepCleanStage.DevicesRemoved => "NVIDIA devices removed",
+        DeepCleanStage.DriverStoreCleaned => "NVIDIA driver packages deleted",
+        DeepCleanStage.LeftoversRemoved => "NVIDIA leftovers removed",
+        DeepCleanStage.Installing => "installing the driver",
+        _ => stage.ToString(),
+    };
+
+    [RelayCommand(CanExecute = nameof(CanFinishDeepClean))]
+    private async Task FinishDeepClean()
+    {
+        if (_deep is null || _dcStatePath is null || IsRunning) return;
+        if (!await _dialogs.Ask("Finish the deep clean now?",
+                "ApexRig removes what's left of the old NVIDIA driver and installs the new one, without restarting. The screen goes " +
+                "black for a few seconds and may run at a low resolution until the install finishes. " + DeepCleanRecovery,
+                "Finish now"))
+            return;
+
+        var path = _dcStatePath;
+        _ui = SynchronizationContext.Current;
+        IsRunning = true;
+        CanFinishDeepClean = CanAbandonDeepClean = false;
+        ResultText = "";
+        ResultIsError = ResultIsSuccess = false;
+        DeepCleanBanner = "Finishing the deep clean…";
+        var runner = _deep.Runner();
+        runner.Diagnostic += m => OnProgress(DriverStep.DeepClean, m);
+        try { await Task.Run(() => runner.RunAsync(path, CancellationToken.None)); }
+        catch (Exception ex)
+        {
+            AppendLog($"Deep clean failed: {ex.Message}");
+        }
+        finally { IsRunning = false; }
+
+        var state = DeepCleanStateFile.Read(path, out _, _deep.InstalledExe);
+        if (state is { Stage: DeepCleanStage.Done or DeepCleanStage.Failed })
+        {
+            ShowDeepCleanResult(state, path);
+            if (state.Stage == DeepCleanStage.Done) await _state.RefreshAsync();   // History shows the install note
+        }
+        else CheckDeepCleanState();   // still unfinished: the banner again (with the runner's message)
+    }
+
+    [RelayCommand(CanExecute = nameof(CanAbandonDeepClean))]
+    private async Task AbandonDeepClean()
+    {
+        if (_deep is null || _dcStatePath is null || IsRunning) return;
+        if (!await _dialogs.Ask("Abandon the deep clean?",
+                "ApexRig makes sure Windows starts normally and removes the deep-clean service; nothing more is removed or " +
+                "installed. If the deep clean already removed NVIDIA's drivers, Windows stays on its basic display driver " +
+                "(low resolution, no games) until a driver is installed: use this tab to install one.",
+                "Abandon"))
+            return;
+        var path = _dcStatePath;
+        var state = DeepCleanStateFile.Read(path, out _, _deep.InstalledExe);
+        try
+        {
+            _deep.SafeBoot.Clear();
+            _deep.Service.Unregister();
+        }
+        catch (Exception ex)   // includes a Windows tool that couldn't even start (Win32Exception)
+        {
+            ResultText = $"The deep clean couldn't be abandoned: {ex.Message} {DeepCleanPreflight.LeaveSafeMode}";
+            ResultIsError = true;
+            ResultIsSuccess = false;
+            return;
+        }
+        if (state is not null && MergePortableJournal(state, clearHistory: false) is { } problem)
+        {
+            ResultText = $"The deep clean is abandoned: Windows starts normally and the deep-clean service is removed. {problem}";
+            ResultIsError = true;
+            ResultIsSuccess = false;
+            return;   // the state stays, so the merge is tried again
+        }
+        TryDelete(path);
+        if (state is not null && _deep.Portable && IsInside(state.StagedExe, state.WorkFolder)) TryDelete(state.StagedExe);
+        AppendLog("Deep clean abandoned: Windows starts normally and the deep-clean service is removed.");
+        CheckDeepCleanState();
+    }
+
+    /// <summary>
+    /// A finished deep clean's result. Shown once: the state file is deleted, but only after its journal is safely in
+    /// History (otherwise it is kept and the merge is tried again the next time).
+    /// </summary>
+    private void ShowDeepCleanResult(DeepCleanState state, string path)
+    {
+        var ok = state.Stage == DeepCleanStage.Done;
+        var problem = MergePortableJournal(state, clearHistory: ok);
+        ResultText = (state.Message ?? (ok ? $"NVIDIA driver {state.ReleaseVersion} is installed after a deep clean." : "The deep clean stopped.")) +
+                     (problem is null ? "" : " " + problem);
+        ResultIsSuccess = ok;
+        ResultIsError = !ok;
+        if (problem is null) TryDelete(path);
+        DeepCleanBanner = null;
+        HasUnfinishedDeepClean = CanFinishDeepClean = CanAbandonDeepClean = false;
+        _dcStatePath = null;
+    }
+
+    /// <summary>
+    /// A portable copy's service journaled beside the state (<see cref="DeepCleanServiceHost.PortableJournalName"/>): its
+    /// entries go into ApexRig's journal (skipping ones already there, so a retry after a partial merge adds only the rest),
+    /// then the file is deleted. A portable build's History is then cleared of NVIDIA changes as an installed build's
+    /// service already did (the service couldn't reach this journal).
+    /// </summary>
+    /// <returns>null when done; otherwise what to tell the user (the state must then be kept for a retry).</returns>
+    private string? MergePortableJournal(DeepCleanState state, bool clearHistory)
+    {
+        if (_deep is null) return null;
+        var file = Path.Combine(state.WorkFolder, DeepCleanServiceHost.PortableJournalName);
+        IReadOnlyList<JournalEntry> merged = [];
+        try
+        {
+            if (File.Exists(file))
+            {
+                var have = _deep.Journal.ReadAll().Entries.Select(Key).ToHashSet();
+                merged = new FileJournal(file).ReadAll().Entries;
+                foreach (var e in merged.Where(e => !have.Contains(Key(e))))
+                    _deep.Journal.Append(e);
+            }
+            if (clearHistory && _deep.Portable
+                && !merged.Any(e => e.Kind == JournalKind.BatchStarted && e.Detail == NvidiaHistory.ClearedDetail))
+                NvidiaHistory.ClearProfileChanges(_deep.Journal, _deep.Time);
+            if (File.Exists(file)) File.Delete(file);
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException
+                                       or InvalidOperationException)
+        {
+            AppendLog($"The deep clean's journal couldn't be merged into History: {ex.Message}");
+            return $"Its steps couldn't be added to History yet ({ex.Message}); ApexRig tries again the next time this tab opens.";
+        }
+
+        static (Guid, JournalKind, DateTimeOffset, string?, int?, string?) Key(JournalEntry e) =>
+            (e.BatchId, e.Kind, e.At, e.TweakId, e.ActionIndex, e.Detail);
+    }
+
+    private static bool IsInside(string file, string folder)
+    {
+        try
+        {
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(file).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return false; }
+    }
+
+    private static void TryDelete(string file)
+    {
+        try { File.Delete(file); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     [ObservableProperty] public partial bool IsAdvanced { get; private set; }
     [ObservableProperty] public partial bool ResultIsSuccess { get; private set; }
 
     partial void OnIsAdvancedChanged(bool value) => UpdateCanBuild();
 
-    private void UpdateCanBuild() => CanBuild = IsAdvanced && IsAvailable && SelectedRelease is not null && HasEnoughSpace && !IsRunning;
+    /// <remarks>Not while an earlier deep clean is unfinished (its service may still be registered): finish or abandon it first.</remarks>
+    private void UpdateCanBuild() => CanBuild = IsAdvanced && IsAvailable && SelectedRelease is not null && HasEnoughSpace && !IsRunning
+                                                && !HasUnfinishedDeepClean;
 
-    partial void OnIsRunningChanged(bool value) => UpdateCanBuild();
+    partial void OnIsRunningChanged(bool value)
+    {
+        UpdateCanBuild();
+        OnPropertyChanged(nameof(CanDeepClean));
+    }
 
     [RelayCommand]
     private async Task Build()
     {
         if (!CanBuild || SelectedRelease is null) return;
-        var plan = new DriverPlan(SelectedRelease.Release, Keep, Path.Combine(WorkFolder, SelectedRelease.Version), RestorePointChoice.Default);
+        var plan = new DriverPlan(SelectedRelease.Release, PlanKeep(), Path.Combine(WorkFolder, SelectedRelease.Version), RestorePointChoice.Default,
+            InstallType, DeepClean: DeepClean && CanDeepClean);
         CanFallback = false;
         await Run(plan, fallback: false);
     }
@@ -268,7 +586,8 @@ public sealed partial class DriverViewModel : ObservableObject
     {
         if (!CanFallback || _lastPlan is null || IsRunning) return;
         CanFallback = false;
-        await Run(_lastPlan with { RestorePoint = RestorePointChoice.Default }, fallback: true);
+        // The fallback is a normal clean install of the full package (a deep clean installs the slimmed one).
+        await Run(_lastPlan with { RestorePoint = RestorePointChoice.Default, DeepClean = false, SuspendBitLocker = false }, fallback: true);
     }
 
     [RelayCommand]
@@ -292,6 +611,12 @@ public sealed partial class DriverViewModel : ObservableObject
     private async Task Run(DriverPlan plan, bool fallback)
     {
         if (!await _dialogs.ConfirmCritical([CriticalTweak(plan, fallback)])) return;
+        if (plan.DeepClean)
+        {
+            if (await AskBitLocker() is not { } suspend) return;
+            plan = plan with { SuspendBitLocker = suspend };
+            _settings.Update(s => s with { DeepCleanFolder = plan.WorkFolder });   // its state is looked for here at the next start
+        }
 
         _lastPlan = plan;
         _ui = SynchronizationContext.Current;
@@ -328,7 +653,34 @@ public sealed partial class DriverViewModel : ObservableObject
             CanDeleteWorkFolder = true;   // even after a failure the download can be removed (a missing folder is fine)
             _cts.Dispose();
             _cts = null;
+            // A launch whose undo had to keep the service and state (Safe Mode couldn't be switched off): the banner and its
+            // Abandon button now, not only at the next start.
+            if (plan.DeepClean) CheckDeepCleanState();
         }
+    }
+
+    /// <summary>Asked before the run (not half-way through it): only when Windows' drive is BitLocker-protected.</summary>
+    /// <returns>Whether to suspend BitLocker; null cancels the deep clean (declined, or the status couldn't be read).</returns>
+    private async Task<bool?> AskBitLocker()
+    {
+        var drive = DeepCleanPreflight.SystemDrive;
+        bool on;
+        try { on = _deep!.BitLocker.IsProtected(drive); }
+        catch (Exception ex)   // includes WMI/COM failures (Win32Exception, ManagementException)
+        {
+            ResultText = $"BitLocker's status couldn't be read ({ex.Message}), so the deep clean didn't start. Nothing was changed.";
+            ResultIsError = true;
+            ResultIsSuccess = false;
+            return null;
+        }
+        if (!on) return false;
+        var yes = await _dialogs.Ask("Suspend BitLocker for the deep clean?",
+            $"BitLocker protects {drive}. The deep clean restarts twice (once into Safe Mode), so BitLocker protection is suspended for " +
+            $"those {DeepCleanPreflight.BitLockerRestarts} restarts (manage-bde -protectors -disable {drive} -RebootCount " +
+            $"{DeepCleanPreflight.BitLockerRestarts}) and turns itself back on afterwards. Keep your BitLocker recovery key at hand anyway. " +
+            "Declining cancels the deep clean; nothing is changed. " + DeepCleanPreflight.LeaveSafeMode,
+            "Suspend and continue");
+        return yes ? true : null;
     }
 
     private void Finish(DriverResult result)
@@ -341,7 +693,12 @@ public sealed partial class DriverViewModel : ObservableObject
     private void ResetSteps(bool fallback)
     {
         Steps.Clear();
-        foreach (var (step, title) in StepTitles.Where(s => fallback ? s.Step is not (DriverStep.Strip or DriverStep.Validate) : s.Step != DriverStep.Uninstall))
+        var clean = (_lastPlan?.InstallType ?? InstallType) == DriverInstallType.Clean;
+        var deep = _lastPlan?.DeepClean == true;
+        foreach (var (step, title) in StepTitles.Where(s =>
+                     (fallback ? s.Step is not (DriverStep.Strip or DriverStep.Validate) : s.Step != DriverStep.Uninstall)
+                     && (clean || s.Step is not (DriverStep.RemoveOld or DriverStep.ClearCaches))
+                     && (deep ? s.Step <= DriverStep.RestorePoint || s.Step == DriverStep.DeepClean : s.Step != DriverStep.DeepClean)))
             Steps.Add(new DriverStepRow(step, title));
     }
 
@@ -354,9 +711,12 @@ public sealed partial class DriverViewModel : ObservableObject
         (DriverStep.Strip, "Remove unchecked components"),
         (DriverStep.Validate, "Check the slimmed package"),
         (DriverStep.RestorePoint, "Create a restore point"),
+        (DriverStep.RemoveOld, "Remove old NVIDIA extras"),
         (DriverStep.Reverify, "Re-check the installer's signature"),
         (DriverStep.Install, "Install"),
         (DriverStep.Uninstall, "Remove unchecked components"),
+        (DriverStep.ClearCaches, "Clear shader caches"),
+        (DriverStep.DeepClean, "Prepare the deep clean and restart into Safe Mode"),
     ];
 
     private void OnProgress(DriverStep step, string text)
@@ -395,17 +755,43 @@ public sealed partial class DriverViewModel : ObservableObject
     /// <summary>The install described as a Critical change, so it goes through the same hold-to-confirm dialog as tweaks.</summary>
     private TweakDefinition CriticalTweak(DriverPlan plan, bool fallback)
     {
+        if (plan.DeepClean)
+            return new TweakDefinition(
+                "nvidia.driver.deepclean", $"Deep clean, then install NVIDIA driver {plan.Release.Version}", "NVIDIA", null, [], Tier.Critical,
+                Evidence.Reported, Reversibility.NeedsInternet, RestartKind.Reboot,
+                "Removes every NVIDIA driver in Safe Mode, then installs NVIDIA's package (slimmed as chosen) in normal Windows.", "", [
+                    new BreakItem("Restarts", DeepCleanWorstCase + " Save your work first."),
+                    new BreakItem("Roll back", DeepCleanRecovery),
+                    new BreakItem("Safe Mode", DeepCleanPreflight.LeaveSafeMode),
+                ], [], [], [], new AppliesTo(0, null, null, []),
+                "The restore point made first, or ApexRig's Driver tab again. " + DeepCleanPreflight.LeaveSafeMode,
+                [], []);
+
         var removed = Components.Where(c => !c.IsOn).Select(c => c.Title).ToList();
         var how = fallback
             ? "Installs the full NVIDIA package, then removes: "
             : "Installs NVIDIA's package without: ";
+        var breaks = new List<BreakItem>
+        {
+            new("Graphics driver", "Replaces your graphics driver. The screen goes black for a few seconds while it installs; " +
+                                   "if the new driver fails, Windows may fall back to a basic display driver."),
+        };
+        if (plan.InstallType == DriverInstallType.Clean)
+        {
+            // The same list the pipeline's RemoveOld step works from.
+            var installed = InstalledPackages();
+            var old = installed is null ? null : DriverBuildPipeline.PackagesToRemove(installed, plan.Keep);
+            if (old is null)
+                breaks.Add(new BreakItem("Uninstalled first", "Every installed NVIDIA extra you didn't keep (ApexRig couldn't list them just now)."));
+            else if (old.Count > 0)
+                breaks.Add(new BreakItem("Uninstalled first", string.Join(", ", old.Select(TitleOf)) + "."));
+            breaks.Add(new BreakItem("NVIDIA settings", "All NVIDIA 3D/profile settings (yours and ApexRig's) return to NVIDIA's " +
+                                                        "defaults, and NVIDIA's shader caches are cleared (games rebuild them)."));
+        }
         return new TweakDefinition(
             "nvidia.driver.install", $"Install NVIDIA driver {plan.Release.Version}", "NVIDIA", null, [], Tier.Critical,
             Evidence.Reported, Reversibility.NeedsInternet, RestartKind.None,
-            how + (removed.Count == 0 ? "nothing" : string.Join(", ", removed)), "", [
-                new BreakItem("Graphics driver", "Replaces your graphics driver. The screen goes black for a few seconds while it installs; " +
-                                                 "if the new driver fails, Windows may fall back to a basic display driver."),
-            ], [], [], [], new AppliesTo(0, null, null, []),
+            how + (removed.Count == 0 ? "nothing" : string.Join(", ", removed)), "", breaks, [], [], [], new AppliesTo(0, null, null, []),
             "Device Manager → Display adapters → your NVIDIA GPU → Properties → Driver → Roll Back Driver, or restore the point made first.",
             [], []);
     }

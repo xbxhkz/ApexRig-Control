@@ -17,6 +17,10 @@ public interface IDialogService
     Task<RestorePointChoice?> ResolveRestorePointBlocked(RestorePointResult result);
 
     Task ShowResult(BatchResult result);
+
+    /// <summary>A yes/no question (e.g. suspending BitLocker for a deep clean).</summary>
+    /// <returns>true only when the user picked <paramref name="yes"/>.</returns>
+    Task<bool> Ask(string title, string message, string yes);
 }
 
 /// <summary>

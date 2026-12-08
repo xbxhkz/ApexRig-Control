@@ -7,7 +7,7 @@ namespace ApexRig.Windows.Nvidia;
 /// NVIDIA driver profile settings through NvAPI DRS. Each operation opens its own session (create → load → work →
 /// [save] → destroy), so ApexRig never holds the driver's settings store and sees changes other tools make.
 /// </summary>
-public sealed unsafe class NvidiaDrs : INvidiaDrs
+public sealed unsafe class NvidiaDrs : INvidiaDrs, ApexRig.Core.NvidiaDriver.INvidiaDefaults
 {
     private readonly NvApi? _api;
     private readonly Lock _gate = new();
@@ -135,6 +135,24 @@ public sealed unsafe class NvidiaDrs : INvidiaDrs
         if (rc != NvApi.SettingNotFound) Check(rc, "DeleteProfileSetting");   // already not set = nothing to do
         return 0;
     });
+
+    /// <summary>
+    /// Every profile back to NVIDIA's defaults (the clean install's reset when setup.exe won't take <c>-clean</c>):
+    /// fresh session → load → restore → save → destroy.
+    /// </summary>
+    public bool RestoreAllDefaults()
+    {
+        if (_api is not { } api || api.RestoreAllDefaults == null) return false;
+        try
+        {
+            return Session(true, (a, s) =>
+            {
+                Check(a.RestoreAllDefaults(s), "RestoreAllDefaults");
+                return true;
+            });
+        }
+        catch (InvalidOperationException) { return false; }
+    }
 
     /// <summary>The driver's type for a setting; a failed lookup is treated as not editable (Binary), never as a number.</summary>
     private static (NvidiaSettingType, IReadOnlyList<uint>) TypeAndValues(NvApi api, uint id, DrsSettingValues* v)

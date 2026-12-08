@@ -98,6 +98,9 @@
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                                                            Foreground="{StaticResource TextPrimaryBrush}" />
                                             </DockPanel>
+                                            <TextBlock Text="{Binding Summary}" FontSize="12" LineHeight="16" LineStackingStrategy="BlockLineHeight"
+                                                       MaxHeight="48" Margin="0,3,0,0" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                                                       Foreground="{StaticResource TextSecondaryBrush}" ToolTip="{Binding Summary}" />
                                             <TextBlock FontSize="12" Margin="0,3,0,4" Foreground="{StaticResource TextSecondaryBrush}">
                                                 <Run Text="Current: " /><Run Text="{Binding CurrentText, Mode=OneWay}" /><Run Text="   ·   Driver default: " /><Run Text="{Binding DefaultText, Mode=OneWay}" />
                                             </TextBlock>
@@ -199,6 +202,21 @@
             <TabItem x:Name="DriverTab" Header="Driver">
                 <ScrollViewer Margin="0,12,0,0" Padding="0,0,12,0" VerticalScrollBarVisibility="Auto">
                     <StackPanel>
+                        <!-- An earlier deep clean that didn't finish (always shown, whatever the build flag) -->
+                        <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Padding="18,14" Margin="0,0,0,12"
+                                BorderBrush="{StaticResource TierCriticalBrush}" BorderThickness="1"
+                                Visibility="{Binding HasUnfinishedDeepClean, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel>
+                                <TextBlock Text="Deep clean not finished" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                <TextBlock Text="{Binding DeepCleanBanner}" Style="{StaticResource BodyText}" Margin="0,4,0,10" />
+                                <StackPanel Orientation="Horizontal">
+                                    <ui:Button Content="Finish" Appearance="Caution" Icon="{ui:SymbolIcon Play24}" Margin="0,0,8,0"
+                                               Command="{Binding FinishDeepCleanCommand}" />
+                                    <ui:Button Content="Abandon" Icon="{ui:SymbolIcon Dismiss24}" Command="{Binding AbandonDeepCleanCommand}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
                         <!-- GPU and release -->
                         <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Padding="18,14" Margin="0,0,0,12">
                             <StackPanel>
@@ -274,6 +292,18 @@
                         <ui:InfoBar Title="Advanced mode needed" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
                                     Message="Installing a driver needs Advanced mode (the switch at the top right)."
                                     IsOpen="{Binding IsAdvanced, Converter={StaticResource Not}}" />
+                        <StackPanel Margin="0,0,0,12" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}">
+                            <RadioButton GroupName="DriverInstallType" IsChecked="{Binding IsCleanInstall}"
+                                         Content="Clean install — uninstalls NVIDIA extras you didn't keep, resets NVIDIA settings and clears shader caches (recommended)" />
+                            <RadioButton GroupName="DriverInstallType" IsChecked="{Binding IsKeepSettings}"
+                                         Content="Keep my settings — upgrade over the current driver" />
+                            <StackPanel Margin="0,8,0,0" Visibility="{Binding IsDeepCleanAvailable, Converter={StaticResource VisibleWhen}}">
+                                <CheckBox IsChecked="{Binding DeepClean}" IsEnabled="{Binding CanDeepClean}"
+                                          Content="Deep clean first — remove every NVIDIA driver in Safe Mode, then install (Critical)" />
+                                <TextBlock TextWrapping="Wrap" FontSize="12" Margin="38,2,0,0" Foreground="{StaticResource TextSecondaryBrush}"
+                                           Text="Clean install only. The PC restarts twice, once into Safe Mode; needs the charger plugged in and no restart pending. Roll Back Driver won't be available afterwards." />
+                            </StackPanel>
+                        </StackPanel>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
                             <ui:Button Content="Download and install" Appearance="Caution" Icon="{ui:SymbolIcon ArrowDownload24}"
                                        Command="{Binding BuildCommand}" IsEnabled="{Binding CanBuild}" Margin="0,0,8,0" />

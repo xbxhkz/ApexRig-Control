@@ -174,4 +174,23 @@ public sealed class HistoryViewModelTests : IDisposable
         row.Incomplete.ShouldBeFalse();
         vm.CanRevertAll.ShouldBeFalse();
     }
+
+    [Fact]
+    public void Clean_install_batch_is_labelled_and_not_revertible()
+    {
+        var vm = Vm(Safe("a.a"));
+        var batch = Guid.NewGuid();
+        var at = DateTimeOffset.UtcNow;
+        void Log(JournalKind k, string? d, string? tweak = null) =>
+            _w.Journal.Append(new JournalEntry(batch, at, k, tweak, JournalEntry.MachineTarget, null, null, d));
+        Log(JournalKind.BatchStarted, "NVIDIA clean install: settings reset");
+        Log(JournalKind.Reverted, Guid.NewGuid().ToString("D"), "a.a");
+        Log(JournalKind.BatchCompleted, null);
+        _w.State.Refresh();
+
+        var row = vm.Batches.ShouldHaveSingleItem();
+        row.Kind.ShouldBe("Cleared by clean install");
+        row.CanRevert.ShouldBeFalse();
+        row.Titles.ShouldContain("a.a");
+    }
 }
