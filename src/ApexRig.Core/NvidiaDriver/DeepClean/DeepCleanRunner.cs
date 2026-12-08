@@ -8,12 +8,14 @@ namespace ApexRig.Core.NvidiaDriver.DeepClean;
 /// cut. Safe Mode is switched off before anything else, and never switched on again: a deep clean interrupted in Safe
 /// Mode finishes its removal steps in normal Windows.
 /// </summary>
+/// <param name="finishes">One per vendor this build can deep clean; the state's <see cref="DeepCleanState.Vendor"/> picks it.</param>
 /// <param name="installedExe">The running exe for installed (non-portable) builds, which the service runs in place: the
 /// state's <see cref="DeepCleanState.StagedExe"/> may name it instead of a copy in the work folder (and it is never deleted).</param>
 public sealed class DeepCleanRunner(
-    ISafeBoot safeBoot, IDeepCleanService service, IDeepCleanPlatform platform, IDriverInstaller installer, INvidiaSignature signature,
-    IShaderCaches caches, IJournal journal, TimeProvider time, string? installedExe = null)
+    ISafeBoot safeBoot, IDeepCleanService service, IDeepCleanPlatform platform, IReadOnlyList<IDeepCleanFinish> finishes,
+    IJournal journal, TimeProvider time, string? installedExe = null)
 {
+    /// <summary>NVIDIA's text (<see cref="NvidiaFinish.BasicDisplay"/>); each vendor's finish has its own.</summary>
     public const string BasicDisplay =
         "Windows is running its basic display driver (low resolution, no games) until an NVIDIA driver is installed: open " +
         "ApexRig's Driver tab to retry the install or install the full package.";
@@ -22,7 +24,7 @@ public sealed class DeepCleanRunner(
         "Safe Mode couldn't be switched off: run bcdedit /deletevalue {current} safeboot in an administrator Command Prompt, " +
         "or open msconfig → Boot and untick Safe boot.";
 
-    private const string Recovery =
+    public const string Recovery =
         "Roll Back Driver is no longer available: recovery is the restore point made before the deep clean, or ApexRig's Driver tab.";
 
     /// <summary>What went wrong where nothing can be shown (the service appends it to <c>deep-clean.log</c> beside the
@@ -42,6 +44,15 @@ public sealed class DeepCleanRunner(
             Try("removing the deep-clean service", service.Unregister);
             return;
         }
+        if (finishes.FirstOrDefault(f => f.Vendor.Kind == state.Vendor) is not { } finish)
+        {
+            // This build can't finish that vendor's deep clean: treat it like an untrustworthy state.
+            Report($"Deep clean stopped: this copy of ApexRig can't finish a {state.Vendor} deep clean.");
+            Try("switching Safe Mode off", safeBoot.Clear);
+            Try("removing the deep-clean service", service.Unregister);
+            return;
+        }
+        var vendor = finish.Vendor;
 
         // 1. First action, whatever the stage: the next restart is a normal one.
         var safeBootLeft = !Try("switching Safe Mode off", safeBoot.Clear);
@@ -64,7 +75,6 @@ public sealed class DeepCleanRunner(
         if (safeMode && state.Stage >= DeepCleanStage.Installing) return;   // a Safe Mode boot the user chose: install in normal Windows
 
         var notRemoved = state.NotRemoved.ToList();
-        var vendor = DeepCleanVendor.For(state.Vendor);
         try
         {
             notRemoved = state.NotRemoved.ToList();
@@ -81,20 +91,16 @@ public sealed class DeepCleanRunner(
 
             Step[] steps =
             [
-                new(DeepCleanStage.SafeModeStarted, DeepCleanStage.PackagesRemoved, "Deep clean: removing NVIDIA's installed packages",
-                    async nr =>
-                    {
-                        foreach (var p in Plan().Packages)
-                            if (!await installer.UninstallAsync(p, CancellationToken.None)) nr.Add($"NVIDIA package {p}");
-                    }),
-                new(DeepCleanStage.PackagesRemoved, DeepCleanStage.DevicesRemoved, "Deep clean: removing NVIDIA devices",
+                new(DeepCleanStage.SafeModeStarted, DeepCleanStage.PackagesRemoved, $"Deep clean: removing {vendor.Name}'s installed packages",
+                    nr => finish.RemovePackagesAsync(Plan().Packages, nr)),
+                new(DeepCleanStage.PackagesRemoved, DeepCleanStage.DevicesRemoved, $"Deep clean: removing {vendor.Name} devices",
                     nr =>
                     {
                         foreach (var d in Plan().Devices)
                             if (!platform.RemoveDevice(d)) nr.Add($"Device {d}");
                         return Task.CompletedTask;
                     }),
-                new(DeepCleanStage.DevicesRemoved, DeepCleanStage.DriverStoreCleaned, "Deep clean: deleting NVIDIA driver packages",
+                new(DeepCleanStage.DevicesRemoved, DeepCleanStage.DriverStoreCleaned, $"Deep clean: deleting {vendor.Name} driver packages",
                     nr =>
                     {
                         foreach (var d in Plan().Drivers)
@@ -102,7 +108,7 @@ public sealed class DeepCleanRunner(
                         return Task.CompletedTask;
                     }),
                 new(DeepCleanStage.DriverStoreCleaned, DeepCleanStage.LeftoversRemoved,
-                    "Deep clean: removing NVIDIA services, folders and registry keys",
+                    $"Deep clean: removing {vendor.Name} services, folders and registry keys",
                     nr =>
                     {
                         nr.AddRange(platform.RemoveLeftovers(Plan(), vendor));
@@ -133,7 +139,7 @@ public sealed class DeepCleanRunner(
                 return;
             }
 
-            await InstallAsync(state, statePath, notRemoved, safeBootLeft);
+            await InstallAsync(finish, state, statePath, notRemoved, safeBootLeft);
         }
         catch (OperationCanceledException)
         {
@@ -148,65 +154,21 @@ public sealed class DeepCleanRunner(
         }
         catch (Exception ex)
         {
-            // Normal Windows: record the failure and remove the service, so NVIDIA's installer isn't re-run at every boot.
+            // Normal Windows: record the failure and remove the service, so the installer isn't re-run at every boot.
             Report($"Deep clean failed: {ex}");
             var failed = state;
             Try("recording the failure", () => Save(ref failed, statePath, DeepCleanStage.Failed, notRemoved,
-                $"The deep clean stopped: {ex.Message} {BasicDisplay}"));
+                $"The deep clean stopped: {ex.Message} {finish.BasicDisplay}"));
             FinishCleanup(failed);
         }
     }
 
-    private async Task InstallAsync(DeepCleanState state, string statePath, List<string> notRemoved, bool safeBootLeft)
+    private async Task InstallAsync(IDeepCleanFinish finish, DeepCleanState state, string statePath, List<string> notRemoved, bool safeBootLeft)
     {
-        var extracted = state.ExtractedPath;
-        var version = state.ReleaseVersion;
         var tail = (notRemoved.Count == 0 ? "" : $" These couldn't be removed: {string.Join(", ", notRemoved)}.") +
                    (safeBootLeft ? " " + LeaveSafeMode : "");
-
-        // NVIDIA's settings were deleted with everything else: History must not write old values over the new driver.
-        Try("clearing History's NVIDIA changes", () => { NvidiaHistory.ClearProfileChanges(journal, time); });
-
-        // Re-verify what is about to run: it sat on disk across two restarts.
-        if (DriverBuildPipeline.UnsignedInstallerFile(signature, extracted) is { } unsigned)
-        {
-            Finish(ref state, statePath, notRemoved, false,
-                $"NVIDIA driver {version} not installed (deep clean; {unsigned} not signed by NVIDIA). {BasicDisplay}",
-                $"{unsigned} in the working folder isn't validly signed by NVIDIA, so it wasn't run. {BasicDisplay}{tail}");
-            return;
-        }
-
-        // Not cancellable: NVIDIA's installer must never be stopped half-way.
-        var code = await installer.InstallAsync(extracted, true, CancellationToken.None);
-        if (code is not (0 or 1))
-        {
-            Report($"NVIDIA's installer stopped with code {code} on the clean install; trying again without -clean.");
-            code = await installer.InstallAsync(extracted, false, CancellationToken.None);   // nothing is left to reset anyway
-        }
-        if (code is not (0 or 1))
-        {
-            Finish(ref state, statePath, notRemoved, false,
-                $"NVIDIA driver {version} not installed (deep clean; NVIDIA installer exit code {code}). {BasicDisplay}",
-                $"NVIDIA's installer stopped with code {code}. Its logs are in {installer.LogFolder}. {BasicDisplay}{tail}");
-            return;
-        }
-
-        var cacheMsg = "";
-        try
-        {
-            var r = caches.Clear(allUsers: true);
-            if (r.Skipped.Count > 0) cacheMsg = $" {r.Skipped.Count} shader cache item{(r.Skipped.Count == 1 ? "" : "s")} couldn't be removed.";
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
-        {
-            cacheMsg = " NVIDIA's shader caches couldn't be cleared (games rebuild them anyway).";
-        }
-
-        Finish(ref state, statePath, notRemoved, true,
-            $"NVIDIA driver {version} installed (deep clean; removed: every NVIDIA package, device, driver package and leftover" +
-            (notRemoved.Count == 0 ? "" : $"; not removed: {string.Join(", ", notRemoved)}") + $"; NVIDIA settings reset to defaults). {Recovery}",
-            $"NVIDIA driver {version} is installed after a deep clean. NVIDIA settings are back at their defaults.{tail}{cacheMsg}" +
-            (code == 1 ? " Restart Windows to finish." : ""));
+        var r = await finish.InstallAsync(state, notRemoved, tail, Report);
+        Finish(ref state, statePath, notRemoved, r.Ok, r.Note, r.Message);
     }
 
     /// <summary>The state file first (it is the source of truth), then the journal (best effort), then clean-up.</summary>

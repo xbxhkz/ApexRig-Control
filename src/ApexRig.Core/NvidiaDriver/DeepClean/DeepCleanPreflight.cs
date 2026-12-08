@@ -14,7 +14,22 @@ public interface IDeepCleanPreflight
     PreflightRefusal Check();
 
     /// <returns>The staged state, or null when the user declined suspending BitLocker (nothing was changed).</returns>
-    DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable);
+    DeepCleanState? Launch(DeepCleanRequest request, Func<bool> askBitLocker, string appExe, bool portable);
+
+    /// <summary>NVIDIA's deep clean of <paramref name="plan"/>'s package.</summary>
+    DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable) =>
+        Launch(DeepCleanRequest.ForNvidia(plan, extracted), askBitLocker, appExe, portable);
+}
+
+/// <summary>What to stage for the boot service.</summary>
+/// <param name="Keep">NVIDIA: the closed set of components to install. AMD: one entry, the display INF's path relative to
+/// <paramref name="Extracted"/>.</param>
+/// <param name="Extracted">The verified package; inside <paramref name="WorkFolder"/>.</param>
+public sealed record DeepCleanRequest(DeepCleanVendorKind Vendor, string ReleaseVersion, IReadOnlyList<string> Keep, string WorkFolder,
+    string Extracted)
+{
+    public static DeepCleanRequest ForNvidia(DriverPlan plan, string extracted) =>
+        new(DeepCleanVendorKind.Nvidia, plan.Release.Version, plan.Keep.Order(StringComparer.Ordinal).ToList(), plan.WorkFolder, extracted);
 }
 
 /// <summary>What <see cref="DriverBuildPipeline"/> needs to hand a deep clean over to the boot service.</summary>
@@ -73,7 +88,10 @@ public sealed class DeepCleanPreflight(
 
     /// <exception cref="InvalidOperationException">Something couldn't be set up; everything from the registration on was undone.</exception>
     /// <exception cref="IOException">Staging failed (nothing was registered).</exception>
-    public DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable)
+    public DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable) =>
+        Launch(DeepCleanRequest.ForNvidia(plan, extracted), askBitLocker, appExe, portable);
+
+    public DeepCleanState? Launch(DeepCleanRequest request, Func<bool> askBitLocker, string appExe, bool portable)
     {
         // 0. A portable copy runs on its own from the work folder: it must be the single-file build (a framework-dependent
         // exe would leave its .dll behind, and the service couldn't start in Safe Mode).
@@ -95,14 +113,14 @@ public sealed class DeepCleanPreflight(
         }
 
         // 2. Stage in the admin-only work folder (re-secured: the service runs from here as LocalSystem).
-        var work = Path.GetFullPath(plan.WorkFolder);
+        var work = Path.GetFullPath(request.WorkFolder);
         secureFolder(work);
         var statePath = Path.Combine(work, DeepCleanStateFile.FileName);
         var staged = portable ? Path.Combine(work, Path.GetFileName(exe)) : exe;
         var copy = portable && !staged.Equals(exe, StringComparison.OrdinalIgnoreCase);   // already running from the work folder: no copy
-        var state = new DeepCleanState(DeepCleanStateFile.CurrentVersion, Guid.NewGuid(), plan.Release.Version,
-            plan.Keep.Order(StringComparer.Ordinal).ToList(), work, Path.GetFullPath(extracted), staged, DeepCleanStage.Staged, suspended,
-            null, [], _time.GetUtcNow());
+        var state = new DeepCleanState(DeepCleanStateFile.CurrentVersion, Guid.NewGuid(), request.ReleaseVersion,
+            request.Keep.ToList(), work, Path.GetFullPath(request.Extracted), staged, DeepCleanStage.Staged, suspended,
+            null, [], _time.GetUtcNow(), request.Vendor);
         try
         {
             if (copy) File.Copy(exe, staged, overwrite: true);
@@ -122,7 +140,7 @@ public sealed class DeepCleanPreflight(
             service.Register(staged, statePath);
             safeBootTouched = true;   // set before the call: a failing bcdedit may still have switched it on
             safeBoot.EnableMinimal();
-            Journal(state.BatchId, JournalKind.BatchStarted, $"NVIDIA driver {plan.Release.Version} (deep clean)");
+            Journal(state.BatchId, JournalKind.BatchStarted, $"{DeepCleanVendor.For(request.Vendor).Name} driver {request.ReleaseVersion} (deep clean)");
             batchStarted = true;
             Journal(state.BatchId, JournalKind.Note, "Deep clean: staged; restarting into Safe Mode" +
                                                      (suspended ? $" (BitLocker suspended for {BitLockerRestarts} restarts)" : ""));

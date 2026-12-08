@@ -161,9 +161,9 @@ internal sealed class DeepCleanServiceHost : ServiceBase
         if (!Path.GetFileName(journalPath).Equals(PortableJournalName, StringComparison.Ordinal)) SecureDirectory.EnsureAdminOnly(journalDir);
 
         var installer = new DriverInstaller();
-        var runner = new DeepCleanRunner(new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(installer), installer,
-            new NvidiaSignature(), new ShaderCaches(new InteractiveUserResolver()), new FileJournal(journalPath), TimeProvider.System,
-            installedExe: exe);
+        var journal = new FileJournal(journalPath);
+        var runner = new DeepCleanRunner(new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(installer),
+            DeepCleanFinishes.All(installer, journal), journal, TimeProvider.System, installedExe: exe);
         runner.Diagnostic += Log;
         return ct => runner.RunAsync(_statePath, ct);
     }

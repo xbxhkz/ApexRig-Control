@@ -1,6 +1,7 @@
 using ApexRig.Core.Engine;
 using ApexRig.Core.Journal;
 using ApexRig.Core.NvidiaDriver;
+using ApexRig.Core.NvidiaDriver.DeepClean;
 using ApexRig.Core.Platform;
 
 namespace ApexRig.Core.AmdDriver;
@@ -26,18 +27,22 @@ public sealed record AmdDriverResult(bool Success, bool RebootNeeded, string Mes
 /// <param name="secureFolder">Makes the work folder admin-only (<c>SecureDirectory.EnsureAdminOnly</c>).</param>
 /// <param name="launch">Starts AMD's Setup.exe (no switches); returns 0 when it started.</param>
 /// <param name="installEnabled">Null: <see cref="AmdDriverSwitch.InstallEnabled"/>. Tests turn it on.</param>
+/// <param name="deepCleanEnabled">Null: <see cref="AmdDriverSwitch.DeepCleanEnabled"/>. Tests turn it on.</param>
 public sealed class AmdDriverPipeline(
     IAmdDownloader downloader, IAmdSignature signature, IPackageExtractor extractor, IPnpUtil pnputil, IAmdDriverStore store,
     IDiskSpace disk, IRestorePoints restorePoints, IJournal journal, Action<string> secureFolder, Func<string, Task<int>> launch,
-    bool? installEnabled = null, TimeProvider? time = null)
+    bool? installEnabled = null, TimeProvider? time = null, bool? deepCleanEnabled = null)
 {
     public const long MinFreeBytes = 6L * 1024 * 1024 * 1024;
     public const string Recovery =
         "Device Manager → Display adapters → your Radeon → Properties → Driver → Roll Back Driver, or the restore point made before the change.";
+    public const string OtherCard =
+        "Your PC has another AMD graphics device this driver doesn't support; a deep clean would leave it without a driver.";
     private const string Untouched = "Your current driver hasn't been changed.";
     private const string LocalCopy = "local.exe";
 
     private readonly bool _installEnabled = installEnabled ?? AmdDriverSwitch.InstallEnabled;
+    private readonly bool _deepCleanEnabled = deepCleanEnabled ?? AmdDriverSwitch.DeepCleanEnabled;
     private readonly TimeProvider _time = time ?? TimeProvider.System;
 
     public event Action<AmdDriverStep, string>? Progress;
@@ -217,6 +222,78 @@ public sealed class AmdDriverPipeline(
         if (code == 3010) msg += " Restart Windows to finish.";
         Report(AmdDriverStep.Done, msg);
         return new AmdDriverResult(true, code == 3010, msg);
+    }
+
+    /// <summary>
+    /// Stages an AMD deep clean (build switch only): every other AMD display device must be supported by the package (a
+    /// Ryzen iGPU would otherwise be left without a driver), the preflight must pass, the catalog is re-checked, a restore
+    /// point is made, then the boot service takes over and the PC restarts into Safe Mode.
+    /// </summary>
+    /// <param name="allCards">Every present AMD display device.</param>
+    /// <exception cref="InvalidOperationException">The build switch is off.</exception>
+    public Task<AmdDriverResult> DeepCleanAsync(AmdPrepared p, IReadOnlyList<AmdCard> allCards, DeepCleanLaunch deepClean,
+        RestorePointChoice rp, bool suspendBitLocker, CancellationToken ct)
+    {
+        if (!_deepCleanEnabled) throw new InvalidOperationException(AmdDriverSwitch.OffMessage);
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(DeepClean(p, allCards, deepClean, rp, suspendBitLocker));
+    }
+
+    private AmdDriverResult DeepClean(AmdPrepared p, IReadOnlyList<AmdCard> allCards, DeepCleanLaunch deepClean, RestorePointChoice rp,
+        bool suspendBitLocker)
+    {
+        const AmdDriverStep step = AmdDriverStep.Install;
+        IReadOnlySet<string> ids;
+        try { ids = AmdInf.SupportedIds(File.ReadAllText(p.Inf)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Fail(step, $"{ex.Message} {Untouched}"); }
+        if (allCards.Any(c => !c.HardwareId.Equals(p.Card.HardwareId, StringComparison.OrdinalIgnoreCase) && !AmdInf.Supports(ids, c.HardwareId)))
+            return Fail(step, $"{OtherCard} {Untouched}");
+
+        Report(step, "Checking the PC is ready for a deep clean");
+        PreflightRefusal refusal;
+        try { refusal = deepClean.Preflight.Check(); }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return Fail(step, $"The deep clean's checks couldn't run: {ex.Message} {Untouched}");
+        }
+        if (refusal != PreflightRefusal.None) return Fail(step, DeepCleanPreflight.Describe(refusal) + " " + Untouched);
+
+        var folder = Path.GetDirectoryName(p.Inf)!;
+        var cats = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.cat") : [];
+        if (cats.Length == 0 || cats.Any(c => !signature.IsDriverCatalogTrusted(c)))
+            return Fail(step, "The driver's catalog in the working folder isn't validly signed by AMD or Microsoft, so nothing was " +
+                              "changed. " + Untouched);
+
+        var (log, blocked) = Begin(p, "deep clean", rp);
+        if (blocked is not null) return blocked;
+
+        // Checked again: the restore point can take minutes (the charger may have come out meanwhile).
+        try { refusal = deepClean.Preflight.Check(); }
+        catch (Exception ex)
+        {
+            log(JournalKind.BatchCompleted, $"stopped: deep clean checks failed: {ex.Message}");
+            return Fail(step, $"The deep clean's checks couldn't run: {ex.Message} {Untouched}");
+        }
+        if (refusal != PreflightRefusal.None)
+        {
+            log(JournalKind.BatchCompleted, "stopped: " + DeepCleanPreflight.Describe(refusal));
+            return Fail(step, DeepCleanPreflight.Describe(refusal) + " " + Untouched);
+        }
+        log(JournalKind.BatchCompleted, "handed over to the deep clean");
+
+        var request = new DeepCleanRequest(DeepCleanVendorKind.Amd, p.PackageVersion?.ToString() ?? "unknown",
+            [Path.GetRelativePath(p.Extracted, p.Inf)], p.WorkFolder, p.Extracted);
+        DeepCleanState? staged;
+        try { staged = deepClean.Preflight.Launch(request, () => suspendBitLocker, deepClean.AppExe, deepClean.Portable); }
+        catch (Exception ex)
+        {
+            return Fail(step, ex.Message.Contains(Untouched, StringComparison.Ordinal) ? ex.Message : $"{ex.Message} {Untouched}");
+        }
+        if (staged is null) return Fail(step, DeepCleanPreflight.Describe(PreflightRefusal.BitLockerDeclined));
+        const string msg = "The deep clean is staged and the PC is restarting into Safe Mode. ApexRig carries on by itself and " +
+                           "shows the result here the next time it opens.";
+        Report(AmdDriverStep.Done, msg);
+        return new AmdDriverResult(true, true, msg);
     }
 
     /// <summary>Starts the batch and makes the restore point. Returns the batch's logger, or a blocked result.</summary>

@@ -792,6 +792,9 @@ public sealed class DriverBuildPipelineTests : IDisposable
             return Refusals.Count > 0 ? Refusals.Dequeue() : Refusal;
         }
 
+        public DeepCleanState? Launch(DeepCleanRequest request, Func<bool> askBitLocker, string appExe, bool portable) =>
+            throw new NotSupportedException("the NVIDIA pipeline launches through its DriverPlan overload");
+
         public DeepCleanState? Launch(DriverPlan plan, string extracted, Func<bool> askBitLocker, string appExe, bool portable)
         {
             Launched.Add((plan, extracted, askBitLocker(), appExe, portable));

@@ -400,8 +400,8 @@ public sealed class DriverViewModelTests : IDisposable
         var installer = new DcInstaller(_dcCalls);
         return new DeepCleanSupport(enabled, Path.Combine(_dcRoot, "app", "ApexRig-Control.exe"), portable,
             new DcBitLocker(() => _bitLockerThrows is { } ex ? throw ex : _bitLockerOn), safeBoot, service, _appJournal, TimeProvider.System,
-            () => new DeepCleanRunner(safeBoot, service, new DcPlatform(_dcCalls), installer, new DcSignature(), new DcCaches(), _journal,
-                TimeProvider.System),
+            () => new DeepCleanRunner(safeBoot, service, new DcPlatform(_dcCalls),
+                [new NvidiaFinish(installer, new DcSignature(), new DcCaches(), _journal, TimeProvider.System)], _journal, TimeProvider.System),
             () => _serviceRunning);
     }
 

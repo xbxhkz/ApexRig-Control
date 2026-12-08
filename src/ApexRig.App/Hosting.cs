@@ -106,9 +106,9 @@ public static class Hosting
             () =>
             {
                 var installer = new ApexRig.Windows.NvidiaDriver.DriverInstaller();
-                return new DeepCleanRunner(new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(installer), installer,
-                    new ApexRig.Windows.NvidiaDriver.NvidiaSignature(), new ApexRig.Windows.NvidiaDriver.ShaderCaches(new InteractiveUserResolver()),
-                    sp.GetRequiredService<IJournal>(), TimeProvider.System, installedExe: paths.IsPortable ? null : appExe);
+                var journal = sp.GetRequiredService<IJournal>();
+                return new DeepCleanRunner(new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(installer),
+                    DeepCleanFinishes.All(installer, journal), journal, TimeProvider.System, installedExe: paths.IsPortable ? null : appExe);
             },
             DeepCleanServiceRunning));
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));

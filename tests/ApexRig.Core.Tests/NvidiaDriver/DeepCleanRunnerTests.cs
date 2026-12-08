@@ -39,7 +39,8 @@ public sealed class DeepCleanRunnerTests : IDisposable
     private string StagedExe => Path.Combine(_work, "ApexRig-Control.exe");
 
     private DeepCleanRunner Runner(string? installedExe = null, IJournal? journal = null) =>
-        new(_safeBoot, _service, _platform, _installer, _signature, _caches, journal ?? _journal, TimeProvider.System, installedExe);
+        new(_safeBoot, _service, _platform, [new NvidiaFinish(_installer, _signature, _caches, journal ?? _journal, TimeProvider.System)],
+            journal ?? _journal, TimeProvider.System, installedExe);
 
     private void WriteState(DeepCleanStage stage, string? stagedExe = null) =>
         DeepCleanStateFile.Write(_statePath, new DeepCleanState(1, Batch, "621.47", ["Display.Driver"], _work,
