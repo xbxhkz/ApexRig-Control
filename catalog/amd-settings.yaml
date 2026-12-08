@@ -1,0 +1,152 @@
+# Curated AMD driver settings (Phase 9a): the system-wide 3D settings AMD's ADLX library exposes. Field values are the
+# ADLX enum values from ADLXDefines.h (pinned in the ADLX layout tests). Text is ApexRig's own summary of AMD's ADLX
+# documentation. Evidence: measured = consistently measurable; reported = widely reported, varies by game;
+# disputed = mixed results; cosmetic = changes looks, not speed.
+
+- feature: antiLag
+  title: Radeon Anti-Lag
+  evidence: measured
+  tier: safe
+  description: >
+    Stops the CPU from preparing frames too far ahead of the GPU, so your input reaches the screen sooner.
+  implications: >
+    Lowers input lag when the GPU is the bottleneck (high GPU usage); does little when the CPU is. The driver turns
+    Radeon Chill and Radeon Boost off while it's on (they don't work together), and ApexRig restores them on revert.
+  labels:
+    enabled: { 0: "Off", 1: "On" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dantilag/]
+
+- feature: chill
+  title: Radeon Chill
+  evidence: measured
+  tier: safe
+  description: >
+    Lowers the frame rate when little is moving on screen and raises it again with fast movement, between a minimum
+    and a maximum FPS you choose.
+  implications: >
+    Saves power and heat (useful on laptops) and keeps fans quieter. Input can feel less responsive at the low end of
+    the range, so it suits slower games more than competitive shooters. Turns Anti-Lag off.
+  labels:
+    enabled: { 0: "Off", 1: "On" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dchill/]
+
+- feature: boost
+  title: Radeon Boost
+  evidence: reported
+  tier: safe
+  description: >
+    Lowers the rendering resolution during fast movement to raise the frame rate, down to the minimum resolution you
+    choose (a percentage).
+  implications: >
+    More FPS in supported games during motion, with a softer image while moving. Only games AMD lists support it.
+    Turns Anti-Lag off.
+  labels:
+    enabled: { 0: "Off", 1: "On" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dboost/]
+
+- feature: imageSharpening
+  title: Radeon Image Sharpening
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Sharpens the final image to restore detail lost to upscaling, temporal anti-aliasing or other effects.
+  implications: >
+    Costs almost no performance. High sharpness can make edges look harsh or grainy; it's a matter of taste.
+  labels:
+    enabled: { 0: "Off", 1: "On" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dimagesharpening/]
+
+- feature: enhancedSync
+  title: Radeon Enhanced Sync
+  evidence: disputed
+  tier: safe
+  description: >
+    Shows the newest finished frame at each refresh instead of tearing or waiting, when the game runs faster than the
+    display.
+  implications: >
+    Less tearing with less lag than classic V-Sync when FPS is well above the refresh rate. Some people report
+    stutter or flicker, especially below the refresh rate or with FreeSync; results vary by game.
+  labels:
+    enabled: { 0: "Off", 1: "On" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3denhancedsync/]
+
+- feature: waitForVerticalRefresh
+  title: Wait for Vertical Refresh (V-Sync)
+  evidence: measured
+  tier: safe
+  description: >
+    Whether the GPU waits for the display's refresh before showing a frame (V-Sync), or lets the game decide.
+  implications: >
+    "Always on" removes tearing but adds input lag and caps FPS at the refresh rate. "Always off" gives the lowest lag
+    with possible tearing. The "unless the application specifies" options let each game's own setting win.
+  labels:
+    mode: { 0: "Always off", 1: "Off, unless the application specifies", 2: "On, unless the application specifies", 3: "Always on" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dwaitforverticalrefresh/]
+
+- feature: frameRateTargetControl
+  title: Frame Rate Target Control
+  evidence: measured
+  tier: safe
+  description: >
+    Caps the frame rate of full-screen games at a target you choose.
+  implications: >
+    Saves power and heat and can smooth frame pacing when FPS swings a lot. A cap below what your PC can reach lowers
+    the frame rate, and a driver cap adds a little more lag than a game's own limiter.
+  labels:
+    enabled: { 0: "Off", 1: "On" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dframeratetargetcontrol/]
+
+- feature: antiAliasing
+  title: Anti-Aliasing
+  evidence: cosmetic
+  tier: advanced
+  description: >
+    Smooths jagged edges, either as the game sets it or overridden by the driver with a method and a level.
+  implications: >
+    Overriding with supersampling or high levels can cost a lot of FPS, and many modern games ignore driver
+    anti-aliasing. "Use application settings" is the safe choice.
+  labels:
+    mode: { 0: "Use application settings", 1: "Enhance application settings", 2: "Override application settings" }
+    method: { 0: "Multisampling", 1: "Adaptive multisampling", 2: "Supersampling" }
+    level: { 2: "2x", 3: "2x EQ", 4: "4x", 5: "4x EQ", 8: "8x", 9: "8x EQ" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dantialiasing/]
+
+- feature: morphologicalAA
+  title: Morphological Anti-Aliasing
+  evidence: cosmetic
+  tier: safe
+  description: >
+    A post-process edge smoothing that works in games without their own anti-aliasing.
+  implications: >
+    Costs little, but blurs text and fine detail a bit.
+  labels:
+    enabled: { 0: "Off", 1: "On" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dmorphologicalantialiasing/]
+
+- feature: anisotropicFiltering
+  title: Anisotropic Filtering
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Keeps textures sharp on surfaces seen at an angle or far away (floors, roads).
+  implications: >
+    On modern GPUs 16x costs very little performance. Games that set their own filtering may already do this.
+  labels:
+    enabled: { 0: "Off", 1: "On" }
+    level: { 2: "2x", 4: "4x", 8: "8x", 16: "16x" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3danisotropicfiltering/]
+
+- feature: tessellation
+  title: Tessellation Mode
+  evidence: reported
+  tier: advanced
+  description: >
+    How much extra geometry detail games may add with tessellation: AMD's per-game choice, the game's own setting, or
+    a level you set.
+  implications: >
+    Lowering the level can raise FPS in games that overuse tessellation, at the cost of rounder shapes looking more
+    angular. "AMD optimized" is the default.
+  labels:
+    mode: { 0: "AMD optimized", 1: "Use application settings", 2: "Override application settings" }
+    level: { 1: "Off", 2: "2x", 4: "4x", 6: "6x", 8: "8x", 16: "16x", 32: "32x", 64: "64x" }
+  sources: [https://gpuopen.com/manuals/adlx/adlx-sdk-references/adlx-interfaces/3d-graphics/iadlx3dtessellation/]

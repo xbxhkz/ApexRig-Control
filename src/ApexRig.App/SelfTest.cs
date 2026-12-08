@@ -73,6 +73,9 @@ public static class SelfTest
             : ApexRig.Core.NvidiaDriver.ComponentReference.LoadEmbedded().Count == 0 ? "no NVIDIA driver component reference"
             : ApexRig.Core.Nvidia.NvidiaSettingHelp.LoadEmbedded().Count == 0 ? "no NVIDIA setting help"
             : ApexRig.Core.Cpu.CpuReferences.LoadEmbedded().AmdDualCcdX3d.Count == 0 ? "no CPU reference"
+            : ApexRig.Core.Amd.AmdCatalog.LoadCurated().Count == 0 ? "no AMD settings"
+            : ApexRig.Core.Amd.AmdCatalog.LoadUmdNames().Count == 0 ? "no AMD UMD names"
+            : ApexRig.Core.Amd.AmdCatalog.LoadProfileProperties() is null ? "no AMD profile properties"
             : ApexRig.Core.Cpu.CheckCatalog.LoadEmbedded().Count == 0 ? "no CPU checks"
             : null));
         steps.Add(("natives", nativeProbe));

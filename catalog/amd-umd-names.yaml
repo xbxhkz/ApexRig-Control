@@ -1,0 +1,29 @@
+# Known raw AMD driver settings under the adapter's UMD key (Explore tab). Undocumented by AMD; names and meanings from
+# community sources. Each setting usually has a <name>_DEF sibling holding the driver default, which Explore uses for
+# its "Changed" marker. A 'default' here is only given when a source states it.
+
+- name: AnisoDegree
+  title: Anisotropic filtering level (0 = application controlled, else 2/4/8/16)
+  sources:
+    - https://deepwiki.com/shoober420/windows11-scripts/3.4-amd-adrenalin-settings
+
+- name: TFQ
+  title: Texture filtering quality (0 = high, 2 = performance)
+  sources:
+    - https://deepwiki.com/shoober420/windows11-scripts/3.4-amd-adrenalin-settings
+    - https://forums.guru3d.com/threads/radeonmod-tweak-utility.403389/page-56
+
+- name: Tessellation_OPTION
+  title: Tessellation mode (0 = AMD optimized, 1 = application, 2 = override)
+  sources:
+    - https://deepwiki.com/shoober420/windows11-scripts/3.4-amd-adrenalin-settings
+
+- name: Tessellation
+  title: Maximum tessellation level (when overridden)
+  sources:
+    - https://forums.guru3d.com/threads/radeonmod-tweak-utility.403389/page-56
+
+- name: Main3D
+  title: 3D settings master value (meaning undocumented)
+  sources:
+    - https://forums.guru3d.com/threads/radeonmod-tweak-utility.403389/page-56

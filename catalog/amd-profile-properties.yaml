@@ -1,0 +1,20 @@
+# Per-game AMD settings (Phase 9a Games tab): ADL application-profile properties. AMD doesn't document these names.
+# Each entry needs two independent sources, or one plus 'predefinedProfile' (an AMD predefined profile that uses it).
+# Names: AMD's profile database uses the same setting names as the adapter's UMD registry key (RadeonMod thread);
+# values: the UMD text values as community scripts document them.
+
+- feature: anisotropicFiltering
+  field: level
+  property: AnisoDegree
+  values: { 2: "2", 4: "4", 8: "8", 16: "16" }
+  sources:
+    - https://forums.guru3d.com/threads/radeonmod-tweak-utility.403389/page-56
+    - https://deepwiki.com/shoober420/windows11-scripts/3.4-amd-adrenalin-settings
+
+- feature: tessellation
+  field: mode
+  property: Tessellation_OPTION
+  values: { 0: "0", 1: "1", 2: "2" }
+  sources:
+    - https://forums.guru3d.com/threads/radeonmod-tweak-utility.403389/page-56
+    - https://deepwiki.com/shoober420/windows11-scripts/3.4-amd-adrenalin-settings
