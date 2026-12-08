@@ -18,7 +18,7 @@ public partial class MainWindow : FluentWindow
     private bool _syncingSelection;
 
     public MainWindow(MainWindowViewModel vm, IServiceProvider services,
-        PendingBarViewModel pendingBar, TweaksViewModel tweaks, DialogService dialogs)
+        PendingBarViewModel pendingBar, TweaksViewModel tweaks, DialogService dialogs, DashboardViewModel dashboard)
     {
         _services = services;
         DataContext = vm;
@@ -43,6 +43,12 @@ public partial class MainWindow : FluentWindow
         pendingBar.ReviewRequested += (_, _) =>
         {
             tweaks.PendingOnly = true;
+            Navigate(typeof(TweaksPage));
+        };
+        dashboard.OpenCategoryRequested += (_, category) =>
+        {
+            tweaks.PendingOnly = false;
+            tweaks.SelectedCategory = category;
             Navigate(typeof(TweaksPage));
         };
     }
