@@ -114,3 +114,9 @@ public sealed class FakeAmdAdapter : IAmdAdapter
     public List<AmdRawValue> Values { get; } = [];
     public IReadOnlyList<AmdRawValue> UmdValues() => IsPresent ? Values : [];
 }
+
+public sealed class FakeAmdCards : ApexRig.Core.AmdDriver.IAmdCardInfo
+{
+    public List<ApexRig.Core.AmdDriver.AmdCard> Cards { get; } = [];
+    public IReadOnlyList<ApexRig.Core.AmdDriver.AmdCard> All() => Cards;
+}

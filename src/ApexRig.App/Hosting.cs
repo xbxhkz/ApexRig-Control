@@ -76,6 +76,7 @@ public static class Hosting
             ?? ApexRig.Windows.Amd.AdlProfiles.Create(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "amd-profiles.json")));
         s.AddSingleton<IAmdAdapter>(sp => fakeAmd?.Adapter ?? (IAmdAdapter)ApexRig.Windows.Amd.AmdAdapter.Create(
             sp.GetRequiredService<IAmdSettings>() is { IsAvailable: true } adlx ? adlx.GpuName : null));
+        s.AddSingleton<ApexRig.Core.AmdDriver.IAmdCardInfo>(_ => fakeAmd?.Cards ?? (ApexRig.Core.AmdDriver.IAmdCardInfo)new ApexRig.Windows.AmdDriver.AmdCardInfo());
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.AmdTweakSource(sp.GetRequiredService<IAmdSettings>(), sp.GetRequiredService<IAmdProfiles>(),
             sp.GetRequiredService<IAmdAdapter>(), ApexRig.Core.Amd.AmdCatalog.LoadCurated(), ApexRig.Core.Amd.AmdCatalog.LoadProfileProperties(),
             ApexRig.Core.Amd.AmdCatalog.LoadUmdNames(),

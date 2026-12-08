@@ -22,7 +22,7 @@ public sealed class AmdGamesTests : IDisposable
         var props = properties ?? AmdCatalog.LoadProfileProperties();
         var source = new AmdTweakSource(_amd, _profiles, _adapter, AmdCatalog.LoadCurated(), props, AmdCatalog.LoadUmdNames());
         _w = new TestWorld(_amd, _profiles, [source]);
-        return new AmdViewModel(_w.State, _amd, _profiles, _adapter, source, _w.Set, _w.Settings, AmdCatalog.LoadCurated(),
+        return new AmdViewModel(_w.State, _amd, _profiles, _adapter, new FakeAmdCards(), source, _w.Set, _w.Settings, AmdCatalog.LoadCurated(),
             props, AmdCatalog.LoadUmdNames(), new FakeDialogs(), _files);
     }
 

@@ -32,7 +32,8 @@ public sealed partial class AmdViewModel : ObservableObject
     private readonly Dictionary<string, AmdUmdName> _umdNames;
     private List<AmdRawRow> _allRaw = [];
 
-    public AmdViewModel(CatalogState state, IAmdSettings amd, IAmdProfiles profiles, IAmdAdapter adapter, AmdTweakSource source,
+    public AmdViewModel(CatalogState state, IAmdSettings amd, IAmdProfiles profiles, IAmdAdapter adapter,
+        ApexRig.Core.AmdDriver.IAmdCardInfo cards, AmdTweakSource source,
         ChangeSet pending, SettingsStore settings, IReadOnlyList<AmdCuratedSetting> curated, IReadOnlyList<AmdProfileProperty> properties,
         IReadOnlyList<AmdUmdName> umdNames, IDialogService dialogs, IFileDialogs files)
     {
@@ -49,8 +50,9 @@ public sealed partial class AmdViewModel : ObservableObject
         _umdNames = umdNames.GroupBy(n => n.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         CanEdit = settings.Current.AdvancedMode;
 
-        IsAvailable = Available(adapter, amd, profiles);
-        GpuName = amd.IsAvailable ? amd.GpuName : adapter.DeviceName ?? "AMD graphics";
+        var card = ApexRig.Core.AmdDriver.AmdCards.Choose(cards.All(), amd.IsAvailable ? amd.GpuName : null);
+        IsAvailable = Available(adapter, amd, profiles, card is not null);
+        GpuName = amd.IsAvailable ? amd.GpuName : adapter.DeviceName ?? card?.Name ?? "AMD graphics";
         CuratedAvailable = amd.IsAvailable;
         CuratedUnavailableReason = amd.IsAvailable ? null : amd.UnavailableReason ?? "AMD's settings library (ADLX) isn't available.";
         GamesAvailable = profiles.IsAvailable;
@@ -64,9 +66,10 @@ public sealed partial class AmdViewModel : ObservableObject
         Reload();
     }
 
-    /// <summary>The page appears when an AMD adapter is present and at least one of its tabs can work (spec §6.6.5).</summary>
-    public static bool Available(IAmdAdapter adapter, IAmdSettings settings, IAmdProfiles profiles) =>
-        adapter.IsPresent && (settings.IsAvailable || profiles.IsAvailable || adapter.UmdKeyPath is not null);
+    /// <summary>The page appears for any AMD display device, even without a working AMD driver (the Driver tab helps
+    /// there; phase 9b), or when the AMD driver key is present and at least one tab can work (phase 9a §6.6.5).</summary>
+    public static bool Available(IAmdAdapter adapter, IAmdSettings settings, IAmdProfiles profiles, bool amdCardPresent) =>
+        amdCardPresent || adapter.IsPresent && (settings.IsAvailable || profiles.IsAvailable || adapter.UmdKeyPath is not null);
 
     internal IAmdProfiles Profiles { get; }
     public bool IsAvailable { get; }

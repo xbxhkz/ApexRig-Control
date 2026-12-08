@@ -15,15 +15,16 @@ public sealed class AmdViewModelTests : IDisposable
     private readonly FakeAmdProfiles _profiles = new();
     private readonly FakeAmdAdapter _adapter = new();
     private readonly FakeDialogs _dialogs = new();
+    private readonly FakeAmdCards _cards = new();
     private TestWorld _w = null!;
     private AmdTweakSource _source = null!;
 
-    private AmdViewModel Vm(IAmdSettings? settings = null)
+    private AmdViewModel Vm(IAmdSettings? settings = null, IAmdProfiles? profiles = null)
     {
         var s = settings ?? _amd;
-        _source = new AmdTweakSource(s, _profiles, _adapter, AmdCatalog.LoadCurated(), AmdCatalog.LoadProfileProperties(), AmdCatalog.LoadUmdNames());
+        _source = new AmdTweakSource(s, profiles ?? _profiles, _adapter, AmdCatalog.LoadCurated(), AmdCatalog.LoadProfileProperties(), AmdCatalog.LoadUmdNames());
         _w = new TestWorld(_amd, _profiles, [_source]);
-        return new AmdViewModel(_w.State, s, _profiles, _adapter, _source, _w.Set, _w.Settings, AmdCatalog.LoadCurated(),
+        return new AmdViewModel(_w.State, s, profiles ?? _profiles, _adapter, _cards, _source, _w.Set, _w.Settings, AmdCatalog.LoadCurated(),
             AmdCatalog.LoadProfileProperties(), AmdCatalog.LoadUmdNames(), _dialogs, new ApexRig.App.Tests.Presets.FakeFiles());
     }
 
@@ -151,6 +152,19 @@ public sealed class AmdViewModelTests : IDisposable
         vm.CuratedRows.ShouldBeEmpty();
         vm.GamesAvailable.ShouldBeTrue();
         vm.ExploreAvailable.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Page_shows_for_amd_card_without_driver()
+    {
+        _adapter.IsPresent = false;
+        _cards.Cards.Add(new ApexRig.Core.AmdDriver.AmdCard("AMD Radeon RX 9070 XT", @"PCI\VEN_1002&DEV_7550", null));
+        var vm = Vm(NoAmdSettings.Instance, NoAmdProfiles.Instance);
+        vm.IsAvailable.ShouldBeTrue();
+        vm.CuratedAvailable.ShouldBeFalse();
+        vm.GamesAvailable.ShouldBeFalse();
+        vm.ExploreAvailable.ShouldBeFalse();
+        vm.GamesUnavailableReason.ShouldNotBeNullOrWhiteSpace();
     }
 
     [Fact]

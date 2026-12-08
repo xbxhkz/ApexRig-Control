@@ -13,12 +13,13 @@ internal sealed class DebugFakeAmd
     public required IAmdSettings Settings { get; init; }
     public required IAmdProfiles Profiles { get; init; }
     public required IAmdAdapter Adapter { get; init; }
+    public required ApexRig.Core.AmdDriver.IAmdCardInfo Cards { get; init; }
 
     public static DebugFakeAmd? Create()
     {
 #if DEBUG
         if (Environment.GetEnvironmentVariable("APEXRIG_FAKE_AMD") != "1") return null;
-        return new DebugFakeAmd { Settings = new FakeSettings(), Profiles = new FakeProfiles(), Adapter = new FakeAdapter() };
+        return new DebugFakeAmd { Settings = new FakeSettings(), Profiles = new FakeProfiles(), Adapter = new FakeAdapter(), Cards = new FakeCards() };
 #else
         return null;
 #endif
@@ -62,6 +63,12 @@ internal sealed class DebugFakeAmd
         public void DeleteProfile(string profile) => _all.Remove(profile);
         private Dictionary<string, string> Get(string profile) =>
             _all.TryGetValue(profile, out var p) ? p.Props : throw new InvalidOperationException($"No profile \"{profile}\".");
+    }
+
+    private sealed class FakeCards : ApexRig.Core.AmdDriver.IAmdCardInfo
+    {
+        public IReadOnlyList<ApexRig.Core.AmdDriver.AmdCard> All() =>
+            [new("AMD Radeon RX 9070 XT (sample)", @"PCI\VEN_1002&DEV_7550", "32.0.21001.9")];
     }
 
     private sealed class FakeAdapter : IAmdAdapter
