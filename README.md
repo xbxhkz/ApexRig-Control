@@ -18,6 +18,12 @@ The app and installer use the ARC icon.
 
 - **Tweaks** — about 95 Windows settings (privacy, AI features, performance, services, Explorer, …), each with what it
   changes, what it can break, and how sure we are it helps.
+- **Intel CPU / AMD CPU** — Tweaks categories for what's specific to your processor (only your vendor's shows):
+  - **Checks**, cards that tell you about a problem and how to fix it, like Intel's 13th/14th Gen instability fix
+    (microcode 0x12F) or a missing AMD 3D V-Cache driver. The Dashboard shows a one-line note when a check finds a
+    problem.
+  - **A few vendor tweaks**, like preferring performance cores on Intel hybrid CPUs.
+  - **Warnings** on general tweaks that hurt your CPU, like turning off Game Mode on a dual-CCD Ryzen X3D.
 - **Presets** — one click for a whole set (Privacy, Balanced Gaming, Competitive, Debloat, Laptop battery).
 - **Impact** — before/after measurements: startup time, DPC/ISR latency, memory, background processes.
 - **Power** — manage power plans and tune the settings that matter for responsiveness.
