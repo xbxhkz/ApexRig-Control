@@ -21,9 +21,16 @@ public sealed unsafe partial class ShaderCaches(IInteractiveUserResolver users) 
     public CacheClearResult Clear(bool allUsers)
     {
         var (folders, userSkipped) = Folders(allUsers);
+        return ClearFolders(folders) with { UserCachesSkipped = userSkipped };
+    }
+
+    /// <summary>Clears what's inside each of <paramref name="folders"/> the link-safe way <see cref="Clear"/> does (tests
+    /// point it at temp folders; the real cache folders come only from <see cref="Folders"/>).</summary>
+    internal static CacheClearResult ClearFolders(IEnumerable<string> folders)
+    {
         var skipped = new List<string>();
         var removed = folders.Sum(f => ClearFolder(f, skipped));
-        return new CacheClearResult(removed, skipped, userSkipped);
+        return new CacheClearResult(removed, skipped, false);
     }
 
     /// <summary>The cache folders <see cref="Clear"/> works on (they may not exist).</summary>
