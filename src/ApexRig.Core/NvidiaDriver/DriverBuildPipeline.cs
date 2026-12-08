@@ -56,11 +56,12 @@ public interface IDriverBuildPipeline
 /// alone; only a completed install is journaled. A deep clean (<see cref="DriverPlan.DeepClean"/>) runs its preflight
 /// first, stops after the restore point and hands over to the boot service (<see cref="IDeepCleanPreflight.Launch"/>).
 /// </summary>
+/// <param name="drs">Reads ApexRig's NVIDIA profile values back after a clean install, to check the settings really were reset.</param>
 /// <param name="deepClean">Null: deep cleans are refused.</param>
 public sealed class DriverBuildPipeline(
     IDriverDownloader downloader, INvidiaSignature signature, IPackageExtractor extractor, IDriverInstaller installer,
     IDiskSpace disk, IRestorePoints restorePoints, IJournal journal, IShaderCaches caches, INvidiaDefaults defaults,
-    Action<string> secureFolder, TimeProvider? time = null, DeepCleanLaunch? deepClean = null)
+    INvidiaDrs drs, Action<string> secureFolder, TimeProvider? time = null, DeepCleanLaunch? deepClean = null)
     : IDriverBuildPipeline
 {
     public const long MinFreeBytes = 6L * 1024 * 1024 * 1024;
@@ -82,11 +83,30 @@ public sealed class DriverBuildPipeline(
     public static string PackagePath(DriverPlan plan) => Path.Combine(plan.WorkFolder, plan.Release.Version + ".exe");
     public static string ExtractedPath(DriverPlan plan) => Path.Combine(plan.WorkFolder, "extracted");
 
+    /// <summary>How a clean install's settings reset turned out (spec 5.1: the wording stays true either way).</summary>
+    private enum SettingsReset
+    {
+        /// <summary>NVIDIA's <c>-clean</c>, checked: none of ApexRig's NVIDIA values is still set.</summary>
+        Verified,
+        /// <summary>Reset through NvAPI (the installer refused <c>-clean</c>, or it left ApexRig's values in place).</summary>
+        ByApi,
+        /// <summary><c>-clean</c> was used, but ApexRig had no NVIDIA values on the driver to check it with.</summary>
+        Unverified,
+        /// <summary>The installer refused <c>-clean</c> and the NvAPI reset failed.</summary>
+        Failed,
+        /// <summary><c>-clean</c> left ApexRig's values in place and the NvAPI reset failed.</summary>
+        NotConfirmed,
+    }
+
     private async Task<DriverResult> RunCoreAsync(DriverPlan plan, bool slim, CancellationToken ct)
     {
         var package = PackagePath(plan);
         var extracted = ExtractedPath(plan);
         var step = DriverStep.CheckSpace;
+        var installed = false;   // NVIDIA's installer finished: from here on a problem never means "nothing changed"
+        var code = 0;
+        IReadOnlyList<string> removed = [];
+        var notRemoved = new List<string>();
         if (plan.DeepClean)
         {
             // Preflight, before anything is downloaded or changed.
@@ -146,7 +166,7 @@ public sealed class DriverBuildPipeline(
             var components = PackageComponents.Read(extracted, out var readErrors);
             if (readErrors.Count > 0) return Fail(step, "The package's component list couldn't be read: " + string.Join("; ", readErrors));
             var keep = PackageComponents.Close(components, plan.Keep);
-            IReadOnlyList<string> removed = components.Select(c => c.Name).Where(n => !keep.Contains(n)).Order(StringComparer.Ordinal).ToList();
+            removed = components.Select(c => c.Name).Where(n => !keep.Contains(n)).Order(StringComparer.Ordinal).ToList();
 
             if (slim)
             {
@@ -196,7 +216,6 @@ public sealed class DriverBuildPipeline(
             // 8. Clean install: uninstall old NVIDIA extras the plan doesn't keep (NVIDIA's own clean install leaves e.g. an
             // NVIDIA App from an earlier full install behind). Not cancellable; a failure is reported, not fatal.
             var clean = plan.InstallType == DriverInstallType.Clean;
-            var notRemoved = new List<string>();
             var oldRemoved = new List<string>();
             if (clean)
             {
@@ -225,9 +244,10 @@ public sealed class DriverBuildPipeline(
             // 10. Install. Not cancellable: NVIDIA's installer must never be stopped half-way.
             step = DriverStep.Install;
             Report(step, slim ? "Installing (the screen may flicker)" : "Installing the full package (the screen may flicker)");
-            var code = await installer.InstallAsync(extracted, clean, CancellationToken.None);
-            var reset = clean;              // -clean accepted: NVIDIA's installer reset the settings itself
-            var resetByApi = false;
+            // ApexRig's NVIDIA values on the driver now: read back afterwards, they show whether -clean really reset them.
+            var toVerify = clean ? ProfileValuesToVerify() : [];
+            code = await installer.InstallAsync(extracted, clean, CancellationToken.None);
+            var reset = SettingsReset.Unverified;
             if (clean && code is not (0 or 1))
             {
                 // How setup.exe treats an unsupported -clean is unproven: install once more without it, then reset NVIDIA's
@@ -237,8 +257,17 @@ public sealed class DriverBuildPipeline(
                 if (code is 0 or 1)
                 {
                     Report(step, "Resetting NVIDIA settings to defaults through NVIDIA's driver API");
-                    resetByApi = true;
-                    reset = TryRestoreDefaults();
+                    reset = TryRestoreDefaults() ? SettingsReset.ByApi : SettingsReset.Failed;
+                }
+            }
+            else if (clean && code is 0 or 1 && toVerify.Count > 0)
+            {
+                // -clean was accepted, but a silently ignored -clean must not produce a "settings reset" result.
+                if (!StillSet(toVerify)) reset = SettingsReset.Verified;
+                else
+                {
+                    Report(step, "NVIDIA's clean install left settings in place; resetting them through NVIDIA's driver API");
+                    reset = TryRestoreDefaults() ? SettingsReset.ByApi : SettingsReset.NotConfirmed;
                 }
             }
             if (code is not (0 or 1))
@@ -250,18 +279,32 @@ public sealed class DriverBuildPipeline(
                     offerFallback: slim);
             }
 
+            installed = true;
+
+            // From here on every step is a follow-up: the driver is installed whatever happens, the Note is written and
+            // the message says which follow-up didn't work.
+            var followUp = "";
+
             // 11. Fallback: remove the extras, dependents before what they depend on.
             if (!slim)
             {
                 step = DriverStep.Uninstall;
-                var installed = installer.InstalledPackages().ToHashSet(StringComparer.Ordinal);
                 var done = new List<string>();
-                foreach (var name in UninstallOrder(components, removed.Where(installed.Contains).ToHashSet(StringComparer.Ordinal)))
+                try
                 {
-                    if (name == PackageComponents.DisplayDriver) continue;
-                    Report(step, $"Removing {name}");
-                    if (await installer.UninstallAsync(name, CancellationToken.None)) done.Add(name);
-                    else notRemoved.Add(name);
+                    var present = installer.InstalledPackages().ToHashSet(StringComparer.Ordinal);
+                    foreach (var name in UninstallOrder(components, removed.Where(present.Contains).ToHashSet(StringComparer.Ordinal)))
+                    {
+                        if (name == PackageComponents.DisplayDriver) continue;
+                        Report(step, $"Removing {name}");
+                        if (await installer.UninstallAsync(name, CancellationToken.None)) done.Add(name);
+                        else notRemoved.Add(name);
+                    }
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException
+                                               or System.Security.SecurityException)
+                {
+                    followUp += $" The unchecked components couldn't be removed afterwards ({ex.Message}); Settings → Apps can remove them.";
                 }
                 removed = done;
             }
@@ -270,27 +313,50 @@ public sealed class DriverBuildPipeline(
             // 12. Clean install: shader caches (signed-in user + machine-wide), then History stops offering to revert
             // NVIDIA profile changes, but only if the driver's settings really were reset.
             var cacheMsg = "";
+            var historyMsg = "";
             if (clean)
             {
                 step = DriverStep.ClearCaches;
                 Report(step, "Clearing NVIDIA's shader caches");
                 cacheMsg = ClearCaches();
-                if (reset) NvidiaHistory.ClearProfileChanges(journal, _time);
+                if (reset is SettingsReset.Verified or SettingsReset.ByApi)
+                {
+                    try { NvidiaHistory.ClearProfileChanges(journal, _time); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+                    {
+                        historyMsg = $" History couldn't be updated ({ex.Message}), so it may still offer to undo NVIDIA changes the " +
+                                     "reset already removed: don't use those.";
+                    }
+                }
             }
 
             var how = (clean ? "clean" : "keep settings") + (slim ? "" : ", full fallback");
-            var settings = !clean ? "" : !reset ? "; NVIDIA settings couldn't be reset"
-                : resetByApi ? "; NVIDIA settings reset through NVIDIA's driver API" : "; NVIDIA settings reset to defaults";
+            var settings = !clean ? "" : reset switch
+            {
+                SettingsReset.Verified => "; NVIDIA settings reset to defaults",
+                SettingsReset.ByApi => "; NVIDIA settings reset through NVIDIA's driver API",
+                SettingsReset.Unverified => "; NVIDIA's clean-install option used, reset not verified",
+                SettingsReset.NotConfirmed => "; NVIDIA settings couldn't be confirmed reset",
+                _ => "; NVIDIA settings couldn't be reset",
+            };
             Log(JournalKind.Note, detail: $"NVIDIA driver {plan.Release.Version} installed ({how}; removed: " +
                                           (removed.Count == 0 ? "nothing" : string.Join(", ", removed)) + settings + "). " + Recovery);
             Log(JournalKind.BatchCompleted);
 
             var msg = $"NVIDIA driver {plan.Release.Version} is installed.";
             if (clean)
-                msg += reset ? " NVIDIA settings are back at their defaults."
-                    : " NVIDIA settings couldn't be reset to defaults, so History still lets you undo your NVIDIA changes.";
+                msg += reset switch
+                {
+                    SettingsReset.Verified or SettingsReset.ByApi => " NVIDIA settings are back at their defaults.",
+                    SettingsReset.Unverified => " NVIDIA's clean-install option was used, which resets NVIDIA settings to their defaults." +
+                                                (HasNvidiaChanges() ? " ApexRig had nothing on the driver to check that with, so History " +
+                                                                      "still lists your earlier NVIDIA changes." : ""),
+                    SettingsReset.NotConfirmed => " NVIDIA settings couldn't be confirmed reset to defaults, so History still lets you " +
+                                                  "undo your NVIDIA changes.",
+                    _ => " NVIDIA settings couldn't be reset to defaults, so History still lets you undo your NVIDIA changes.",
+                };
             if (notRemoved.Count > 0) msg += $" These couldn't be removed: {string.Join(", ", notRemoved)} (Settings → Apps can remove them).";
-            msg += cacheMsg;
+            msg += followUp + cacheMsg + historyMsg;
             if (code == 1) msg += " Restart Windows to finish.";
             Report(DriverStep.Done, msg);
             return new DriverResult(true, code == 1, false, msg, removed) { NotRemoved = notRemoved };
@@ -302,6 +368,14 @@ public sealed class DriverBuildPipeline(
             const string msg = "Cancelled. " + Untouched;
             Report(DriverStep.Cancelled, msg);
             return new DriverResult(false, false, false, msg, []);
+        }
+        catch (Exception ex) when (installed && ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            // Only the journal is left after the install (its Note or BatchCompleted couldn't be written).
+            var msg = $"NVIDIA driver {plan.Release.Version} is installed, but History couldn't record it ({ex.Message}). " + Recovery +
+                      (code == 1 ? " Restart Windows to finish." : "");
+            Report(DriverStep.Done, msg);
+            return new DriverResult(true, code == 1, false, msg, removed) { NotRemoved = notRemoved };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException)
         {
@@ -380,6 +454,49 @@ public sealed class DriverBuildPipeline(
         return order;
     }
 
+    /// <summary>
+    /// ApexRig's NVIDIA profile changes still revertible in History (profile and setting from each Before's
+    /// <see cref="NvidiaSnapshot"/>), with the value each has set on the driver right now. A change whose setting isn't
+    /// set (e.g. one that put the driver default back) or can't be read can't show whether a reset happened: left out.
+    /// </summary>
+    private List<(string Profile, uint Id, uint Value)> ProfileValuesToVerify()
+    {
+        var result = new List<(string, uint, uint)>();
+        try
+        {
+            foreach (var (profile, id) in NvidiaBefores().Select(b => b.Snapshot).OfType<NvidiaSnapshot>()
+                         .Select(s => (s.Profile, s.SettingId)).Distinct())
+            {
+                try { if (drs.Read(profile, id) is ({ } value, true)) result.Add((profile, id, value)); }
+                catch (Exception) { }   // the driver refused (or NvAPI is missing): this one can't be used to check
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // unreadable History: nothing to check
+        return result;
+    }
+
+    /// <returns>true when any of ApexRig's values is still set as it was, or can't be read (not confirmed reset).</returns>
+    private bool StillSet(List<(string Profile, uint Id, uint Value)> values) => values.Any(v =>
+    {
+        try { return drs.Read(v.Profile, v.Id) is ({ } now, true) && now == v.Value; }
+        catch (Exception) { return true; }
+    });
+
+    private bool HasNvidiaChanges()
+    {
+        try { return NvidiaBefores().Count > 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    private List<JournalEntry> NvidiaBefores()
+    {
+        var all = journal.ReadAll().Entries;
+        return all.Where(e => e.Kind == JournalKind.Before && e.TweakId is not null && e.TweakId.StartsWith("nvidia.", StringComparison.Ordinal))
+            .Select(e => e.TweakId!).Distinct(StringComparer.Ordinal)
+            .SelectMany(id => JournalQueries.RevertibleBefores(all, id))
+            .ToList();
+    }
+
     private bool TryRestoreDefaults()
     {
         try { return defaults.RestoreAllDefaults(); }
@@ -391,7 +508,7 @@ public sealed class DriverBuildPipeline(
     {
         CacheClearResult r;
         try { r = caches.Clear(allUsers: false); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception)   // after the install: whatever went wrong, the driver stays installed
         {
             return " NVIDIA's shader caches couldn't be cleared (games rebuild them anyway).";
         }

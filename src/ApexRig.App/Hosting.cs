@@ -78,7 +78,8 @@ public static class Hosting
             new ApexRig.Windows.NvidiaDriver.DriverInstaller(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(),
             sp.GetRequiredService<IRestorePoints>(), sp.GetRequiredService<IJournal>(),
             new ApexRig.Windows.NvidiaDriver.ShaderCaches(new InteractiveUserResolver()),
-            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.INvidiaDefaults>(), SecureDirectory.EnsureAdminOnly,
+            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.INvidiaDefaults>(), sp.GetRequiredService<INvidiaDrs>(),
+            SecureDirectory.EnsureAdminOnly,
             deepClean: DeepCleanPreflight.EnabledInBuild
                 ? new DeepCleanLaunch(sp.GetRequiredService<DeepCleanPreflight>(), appExe, paths.IsPortable)
                 : null));

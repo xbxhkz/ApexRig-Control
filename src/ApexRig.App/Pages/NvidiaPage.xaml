@@ -294,7 +294,7 @@
                                     IsOpen="{Binding IsAdvanced, Converter={StaticResource Not}}" />
                         <StackPanel Margin="0,0,0,12" IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}">
                             <RadioButton GroupName="DriverInstallType" IsChecked="{Binding IsCleanInstall}"
-                                         Content="Clean install — removes old NVIDIA extras, settings and shader caches (recommended)" />
+                                         Content="Clean install — uninstalls NVIDIA extras you didn't keep, resets NVIDIA settings and clears shader caches (recommended)" />
                             <RadioButton GroupName="DriverInstallType" IsChecked="{Binding IsKeepSettings}"
                                          Content="Keep my settings — upgrade over the current driver" />
                             <StackPanel Margin="0,8,0,0" Visibility="{Binding IsDeepCleanAvailable, Converter={StaticResource VisibleWhen}}">

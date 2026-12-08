@@ -28,7 +28,15 @@ public sealed class DriverViewModelTests : IDisposable
         if (Directory.Exists(_dcRoot)) Directory.Delete(_dcRoot, true);
     }
 
-    private DriverViewModel Vm() => new(_w.State, _gpu, _catalog, _pipeline, _devices, _w.Conditions, _disk, _w.Settings, _dialogs, _files);
+    /// <summary>NVIDIA packages installed on the PC now (the uninstall list); throws when <see cref="_installedFails"/>.</summary>
+    private readonly List<string> _installed = ["Display.Driver"];
+    private bool _installedFails;
+
+    private DriverViewModel Vm() => new(_w.State, _gpu, _catalog, _pipeline, _devices, _w.Conditions, _disk, _w.Settings, _dialogs, _files,
+        installedPackages: Installed);
+
+    private IReadOnlyList<string> Installed() =>
+        _installedFails ? throw new System.Security.SecurityException("registry denied") : _installed.ToList();
 
     private static ComponentRow Row(DriverViewModel vm, string package) => vm.Components.Single(c => c.Package == package);
     private static IEnumerable<string> On(DriverViewModel vm) => vm.Components.Where(c => c.IsOn).Select(c => c.Package);
@@ -186,6 +194,90 @@ public sealed class DriverViewModelTests : IDisposable
         vm.InstallType = DriverInstallType.KeepSettings;
         await vm.BuildCommand.ExecuteAsync(null);
         _pipeline.Plans[1].InstallType.ShouldBe(DriverInstallType.KeepSettings);
+    }
+
+    // ---- clean install: what it uninstalls (final review findings 1 and 2) ----
+
+    [Fact]
+    public async Task Clean_install_keeps_installed_hardware_drivers_whose_rows_were_never_shown()
+    {
+        // A laptop whose NVIDIA HD Audio function is hidden (no HDMI/DP audio display) and laptop detection failed:
+        // none of the hardware rows is shown, but the drivers are installed.
+        _installed.AddRange(["HDAudio.Driver", "USBC", "NVPCF", "Display.NvApp"]);
+        var vm = await Ready();
+        vm.Components.Select(c => c.Package).ShouldNotContain("HDAudio.Driver");
+        await vm.BuildCommand.ExecuteAsync(null);
+
+        var plan = _pipeline.Plans.ShouldHaveSingleItem();
+        plan.Keep.ShouldContain("HDAudio.Driver");                       // kept, so the new package updates it too
+        plan.Keep.ShouldContain("USBC");
+        plan.Keep.ShouldContain("NVPCF");
+        plan.Keep.ShouldNotContain("Display.NvApp");                     // shown and unchecked: removed as before
+        DriverBuildPipeline.PackagesToRemove(_installed, plan.Keep).ShouldBe(["Display.NvApp"]);
+    }
+
+    [Fact]
+    public async Task Hidden_rows_not_installed_stay_out_of_the_package()
+    {
+        var vm = await Ready();
+        await vm.BuildCommand.ExecuteAsync(null);
+        var keep = _pipeline.Plans.ShouldHaveSingleItem().Keep;
+        keep.ShouldNotContain("HDAudio.Driver");
+        keep.ShouldNotContain("USBC");
+        keep.ShouldNotContain("NVPCF");
+    }
+
+    [Fact]
+    public async Task Unreadable_installed_list_keeps_every_hidden_row()
+    {
+        _installedFails = true;
+        var vm = await Ready();
+        await vm.BuildCommand.ExecuteAsync(null);
+        var keep = _pipeline.Plans.ShouldHaveSingleItem().Keep;
+        keep.ShouldContain("HDAudio.Driver");
+        keep.ShouldContain("USBC");
+        keep.ShouldContain("NVPCF");
+    }
+
+    [Fact]
+    public async Task Clean_confirmation_lists_what_is_uninstalled_and_reset()
+    {
+        _installed.AddRange(["Display.NvApp", "ShadowPlay", "Display.NvApp.NvCPL", "SomethingOld", "HDAudio.Driver"]);
+        var vm = await Ready();
+        await vm.BuildCommand.ExecuteAsync(null);
+
+        var critical = _dialogs.Critical.ShouldHaveSingleItem().ShouldHaveSingleItem();
+        var uninstalled = critical.Breaks.Single(b => b.Feature == "Uninstalled first").Detail;
+        uninstalled.ShouldContain("NVIDIA App");                          // friendly titles where known
+        uninstalled.ShouldContain("ShadowPlay (recording and overlay)");
+        uninstalled.ShouldContain("SomethingOld");                        // unknown packages by name
+        uninstalled.ShouldNotContain("NVIDIA Control Panel");             // kept
+        uninstalled.ShouldNotContain("HD Audio");                         // hidden row, installed: kept
+        uninstalled.ShouldNotContain("Graphics driver");
+        critical.Breaks.Single(b => b.Feature == "NVIDIA settings").Detail
+            .ShouldContain("All NVIDIA 3D/profile settings (yours and ApexRig's) return to NVIDIA's defaults");
+    }
+
+    [Fact]
+    public async Task Clean_confirmation_with_nothing_to_uninstall_still_mentions_the_reset()
+    {
+        var vm = await Ready();
+        await vm.BuildCommand.ExecuteAsync(null);
+        var critical = _dialogs.Critical.ShouldHaveSingleItem().ShouldHaveSingleItem();
+        critical.Breaks.ShouldNotContain(b => b.Feature == "Uninstalled first");
+        critical.Breaks.ShouldContain(b => b.Feature == "NVIDIA settings");
+    }
+
+    [Fact]
+    public async Task Keep_settings_confirmation_uninstalls_and_resets_nothing()
+    {
+        _installed.AddRange(["Display.NvApp", "ShadowPlay"]);
+        var vm = await Ready();
+        vm.InstallType = DriverInstallType.KeepSettings;
+        await vm.BuildCommand.ExecuteAsync(null);
+        var critical = _dialogs.Critical.ShouldHaveSingleItem().ShouldHaveSingleItem();
+        critical.Breaks.ShouldNotContain(b => b.Feature == "Uninstalled first");
+        critical.Breaks.ShouldNotContain(b => b.Feature == "NVIDIA settings");
     }
 
     [Fact]

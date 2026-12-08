@@ -20,6 +20,7 @@ public sealed class DriverBuildPipelineTests : IDisposable
     private readonly MemoryJournal _journal = new();
     private readonly FakeCaches _caches = new();
     private readonly FakeDefaults _defaults = new();
+    private readonly FakeNvidia _nvidia = new();
     private readonly List<string> _secured = [];
     private readonly List<DriverStep> _steps = [];
     private readonly DriverBuildPipeline _pipeline;
@@ -30,8 +31,9 @@ public sealed class DriverBuildPipelineTests : IDisposable
     public DriverBuildPipelineTests()
     {
         _pipeline = new DriverBuildPipeline(_download, _signature, _extract, _installer, _disk, _restore, _journal, _caches, _defaults,
-            _secured.Add);
+            _nvidia, _secured.Add);
         _caches.Log = _defaults.Log = _installer.Calls;
+        _installer.Drs = _defaults.Drs = _nvidia;
         _pipeline.Progress += (step, _) => { if (_steps.Count == 0 || _steps[^1] != step) _steps.Add(step); };
     }
 
@@ -53,9 +55,10 @@ public sealed class DriverBuildPipelineTests : IDisposable
     private const string NvidiaTweak = "nvidia.0123456789.00a879cf";
     private static readonly Guid TweakBatch = Guid.NewGuid();
 
-    /// <summary>An ApexRig NVIDIA profile change and a power plan change, both still revertible.</summary>
+    /// <summary>An ApexRig NVIDIA profile change (its value 2 still on the driver) and a power plan change, both still revertible.</summary>
     private void SeedProfileChanges()
     {
+        _nvidia.Values[FakeNvidia.Global][0x00a879cf] = 2;
         var at = DateTimeOffset.UtcNow.AddDays(-1);
         _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.BatchStarted, null, JournalEntry.MachineTarget, null, null, null));
         _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.Before, NvidiaTweak, JournalEntry.MachineTarget, 0,
@@ -306,6 +309,7 @@ public sealed class DriverBuildPipelineTests : IDisposable
     [Fact]
     public async Task Clean_passes_clean_flag()
     {
+        SeedProfileChanges();
         var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
 
         r.Success.ShouldBeTrue(r.Message);
@@ -506,12 +510,174 @@ public sealed class DriverBuildPipelineTests : IDisposable
         r.Message.ShouldContain("no signed-in user");
     }
 
+    // ---- clean install: is the settings reset real? (spec 5.1: the wording stays true either way) ----
+
+    [Fact]
+    public async Task Clean_reset_verified_by_reading_apexrigs_values_back()
+    {
+        SeedProfileChanges();
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _defaults.Calls.ShouldBe(0);                                      // -clean really reset them
+        HistoryCleared.ShouldBeTrue();
+        Revertible(NvidiaTweak).ShouldBe(0);
+        r.Message.ShouldContain("NVIDIA settings are back at their defaults");
+        Notes.ShouldHaveSingleItem().Detail!.ShouldContain("; NVIDIA settings reset to defaults)");
+    }
+
+    [Fact]
+    public async Task Clean_flag_silently_ignored_resets_through_the_driver_api()
+    {
+        SeedProfileChanges();
+        _installer.CleanResets = false;                                   // exit 0, but ApexRig's value is still set
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _installer.CleanFlags.ShouldBe([true]);                           // no second install
+        _defaults.Calls.ShouldBe(1);
+        _installer.Calls.IndexOf("defaults").ShouldBeGreaterThan(_installer.Calls.IndexOf("install"));
+        HistoryCleared.ShouldBeTrue();
+        Revertible(NvidiaTweak).ShouldBe(0);
+        r.Message.ShouldContain("NVIDIA settings are back at their defaults");
+        Notes.ShouldHaveSingleItem().Detail!.ShouldContain("settings reset through NVIDIA's driver API");
+    }
+
+    [Fact]
+    public async Task Clean_flag_ignored_and_driver_api_fails_keeps_history_and_says_so()
+    {
+        SeedProfileChanges();
+        _installer.CleanResets = false;
+        _defaults.Result = false;
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _defaults.Calls.ShouldBe(1);
+        HistoryCleared.ShouldBeFalse();
+        Revertible(NvidiaTweak).ShouldBe(1);
+        r.Message.ShouldContain("couldn't be confirmed reset");
+        r.Message.ShouldNotContain("back at their defaults");
+        var note = Notes.ShouldHaveSingleItem().Detail!;
+        note.ShouldContain("couldn't be confirmed reset");
+        note.ShouldNotContain("reset to defaults");
+    }
+
+    [Fact]
+    public async Task Value_unreadable_after_install_counts_as_not_reset()
+    {
+        SeedProfileChanges();
+        _installer.AfterInstall = () => _nvidia.ReadFails = true;         // the new driver won't answer
+        _defaults.Result = false;
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        HistoryCleared.ShouldBeFalse();
+        r.Message.ShouldContain("couldn't be confirmed reset");
+    }
+
+    [Fact]
+    public async Task Nothing_to_verify_uses_clean_flag_but_claims_no_verified_reset()
+    {
+        // An ApexRig change that set the profile back to the driver default: nothing on the driver to check afterwards.
+        var at = DateTimeOffset.UtcNow.AddDays(-1);
+        _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.BatchStarted, null, JournalEntry.MachineTarget, null, null, null));
+        _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.Before, NvidiaTweak, JournalEntry.MachineTarget, 0,
+            new NvidiaSnapshot(FakeNvidia.Global, 0x00a879cf, 1), null));
+        _journal.Append(new JournalEntry(TweakBatch, at, JournalKind.BatchCompleted, null, JournalEntry.MachineTarget, null, null, null));
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _installer.CleanFlags.ShouldBe([true]);
+        _defaults.Calls.ShouldBe(0);
+        HistoryCleared.ShouldBeFalse();                                   // clears nothing it couldn't check
+        Revertible(NvidiaTweak).ShouldBe(1);
+        r.Message.ShouldContain("NVIDIA's clean-install option was used");
+        r.Message.ShouldNotContain("back at their defaults");
+        var note = Notes.ShouldHaveSingleItem().Detail!;
+        note.ShouldContain("clean-install option used");
+        note.ShouldNotContain("reset to defaults");
+    }
+
+    [Fact]
+    public async Task Nothing_in_history_at_all_uses_clean_flag_and_says_so()
+    {
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        _defaults.Calls.ShouldBe(0);
+        HistoryCleared.ShouldBeFalse();
+        r.Message.ShouldContain("NVIDIA's clean-install option was used");
+        r.Message.ShouldNotContain("History still");                      // nothing there to talk about
+    }
+
+    // ---- after the install: a follow-up step failing never turns it into "your driver hasn't been changed" ----
+
+    [Fact]
+    public async Task History_update_failure_after_install_still_reports_the_install()
+    {
+        SeedProfileChanges();
+        var journal = new FailingJournal(_journal) { FailOn = e => e.Detail == NvidiaHistory.ClearedDetail };
+        var p = new DriverBuildPipeline(_download, _signature, _extract, _installer, _disk, _restore, journal, _caches, _defaults,
+            _nvidia, _secured.Add);
+        var r = await p.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        r.Message.ShouldContain("NVIDIA driver 621.47 is installed");
+        r.Message.ShouldContain("History couldn't be updated");
+        r.Message.ShouldNotContain("hasn't been changed");
+        Notes.ShouldHaveSingleItem().Detail!.ShouldContain("installed (clean;");
+        _journal.Entries[^1].Kind.ShouldBe(JournalKind.BatchCompleted);
+        _caches.Calls.ShouldBe([false]);
+    }
+
+    [Fact]
+    public async Task Note_write_failure_after_install_still_reports_the_install()
+    {
+        var journal = new FailingJournal(_journal) { FailOn = e => e.Kind == JournalKind.Note };
+        var p = new DriverBuildPipeline(_download, _signature, _extract, _installer, _disk, _restore, journal, _caches, _defaults,
+            _nvidia, _secured.Add);
+        var r = await p.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        r.Message.ShouldContain("NVIDIA driver 621.47 is installed, but History couldn't record it");
+        r.Message.ShouldNotContain("hasn't been changed");
+        _installer.CleanFlags.ShouldBe([true]);
+    }
+
+    [Fact]
+    public async Task Cache_clear_failure_after_install_still_reports_the_install()
+    {
+        SeedProfileChanges();
+        _caches.Throw = new InvalidCastException("unexpected");
+        var r = await _pipeline.RunAsync(Clean(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        r.Message.ShouldContain("shader caches couldn't be cleared");
+        r.Message.ShouldNotContain("hasn't been changed");
+        HistoryCleared.ShouldBeTrue();
+        Notes.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public async Task Fallback_listing_failure_after_install_still_reports_the_install()
+    {
+        _installer.InstallAll = true;
+        _installer.ListThrowsAfterInstall = true;
+        var r = await _pipeline.RunFallbackAsync(Plan(), TestContext.Current.CancellationToken);
+
+        r.Success.ShouldBeTrue(r.Message);
+        r.Message.ShouldContain("is installed");
+        r.Message.ShouldContain("couldn't be removed");
+        r.Message.ShouldNotContain("hasn't been changed");
+        Notes.ShouldHaveSingleItem();
+    }
+
     // ---- deep clean ----
 
     private DriverBuildPipeline DeepPipeline(FakeDeepClean deep, bool portable = true)
     {
         var p = new DriverBuildPipeline(_download, _signature, _extract, _installer, _disk, _restore, _journal, _caches, _defaults,
-            _secured.Add, deepClean: new DeepCleanLaunch(deep, @"C:\Apps\ApexRig-Control.exe", portable));
+            _nvidia, _secured.Add, deepClean: new DeepCleanLaunch(deep, @"C:\Apps\ApexRig-Control.exe", portable));
         p.Progress += (step, _) => { if (_steps.Count == 0 || _steps[^1] != step) _steps.Add(step); };
         return p;
     }
@@ -694,12 +860,21 @@ public sealed class DriverBuildPipelineTests : IDisposable
         public List<string> Uninstalled { get; } = [];
         public HashSet<string> FailUninstall { get; } = [];
         public string LogFolder => @"C:\ProgramData\NVIDIA";
+        /// <summary>The driver whose user-set values an accepted <c>-clean</c> removes.</summary>
+        public FakeNvidia? Drs;
+        /// <summary>false: <c>-clean</c> exits 0 but leaves the settings alone (silently ignored).</summary>
+        public bool CleanResets = true;
+        public Action? AfterInstall;
+        public bool ListThrowsAfterInstall;
 
         public Task<int> InstallAsync(string root, bool clean, CancellationToken ct)
         {
             CleanFlags.Add(clean);
             Calls.Add("install");
             var code = ExitCodes.Count > 0 ? ExitCodes.Dequeue() : ExitCode;
+            if (clean && CleanResets && code is 0 or 1 && Drs is not null)
+                foreach (var profile in Drs.Values.Values) profile.Clear();
+            AfterInstall?.Invoke();
             InstalledFrom = root;
             FoldersAtInstall.Clear();
             FoldersAtInstall.AddRange(Directory.GetDirectories(root).Select(Path.GetFileName)!);
@@ -708,7 +883,9 @@ public sealed class DriverBuildPipelineTests : IDisposable
             return Task.FromResult(code);
         }
 
-        public IReadOnlyList<string> InstalledPackages() => Installed.ToList();
+        public IReadOnlyList<string> InstalledPackages() => ListThrowsAfterInstall && CleanFlags.Count > 0
+            ? throw new IOException("the uninstall list couldn't be read")
+            : Installed.ToList();
 
         public Task<bool> UninstallAsync(string package, CancellationToken ct)
         {
@@ -724,11 +901,13 @@ public sealed class DriverBuildPipelineTests : IDisposable
         public List<bool> Calls { get; } = [];
         public List<string>? Log;
         public CacheClearResult Result = new(3, [], false);
+        public Exception? Throw;
 
         public CacheClearResult Clear(bool allUsers)
         {
             Calls.Add(allUsers);
             Log?.Add("caches");
+            if (Throw is not null) throw Throw;
             return Result;
         }
     }
@@ -739,14 +918,32 @@ public sealed class DriverBuildPipelineTests : IDisposable
         public List<string>? Log;
         public bool Result = true;
         public Exception? Throw;
+        /// <summary>Its user-set values go when the reset succeeds.</summary>
+        public FakeNvidia? Drs;
 
         public bool RestoreAllDefaults()
         {
             Calls++;
             if (Throw is not null) throw Throw;
             Log?.Add("defaults");
+            if (Result && Drs is not null)
+                foreach (var profile in Drs.Values.Values) profile.Clear();
             return Result;
         }
+    }
+
+    /// <summary>The pipeline's journal, failing the appends <see cref="FailOn"/> picks.</summary>
+    private sealed class FailingJournal(MemoryJournal inner) : IJournal
+    {
+        public Func<JournalEntry, bool> FailOn = _ => false;
+
+        public void Append(JournalEntry e)
+        {
+            if (FailOn(e)) throw new IOException("journal.jsonl is in use by another process");
+            inner.Append(e);
+        }
+
+        public JournalReadResult ReadAll() => inner.ReadAll();
     }
 
     private sealed class FakeDisk : IDiskSpace

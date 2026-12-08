@@ -26,6 +26,8 @@ public sealed class FakeNvidia : INvidiaDrs
     public List<NvidiaAvailableSetting> Available { get; } = [];
     public List<string> Calls { get; } = [];
     public bool Enabled { get; set; } = true;
+    /// <summary>Read throws, as NvAPI does when the driver refuses.</summary>
+    public bool ReadFails { get; set; }
 
     public bool IsAvailable => Enabled;
     public string? UnavailableReason => Enabled ? null : "fake: unavailable";
@@ -52,6 +54,7 @@ public sealed class FakeNvidia : INvidiaDrs
 
     public (uint? Value, bool IsSet)? Read(string profile, uint id)
     {
+        if (ReadFails) throw new InvalidOperationException("fake: the driver refused");
         if (!Values.TryGetValue(profile, out var s)) return null;
         if (s.TryGetValue(id, out var v)) return (v, true);
         return Predefined.GetValueOrDefault(profile)?.TryGetValue(id, out var p) == true ? (p, false) : (null, false);

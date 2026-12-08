@@ -54,6 +54,7 @@ public sealed partial class DriverViewModel : ObservableObject
     private readonly IFileDialogs _files;
     private readonly SettingsStore _settings;
     private readonly DeepCleanSupport? _deep;
+    private readonly Func<IReadOnlyList<string>> _installedPackages;
     private readonly NvidiaGpu? _gpu;
     private readonly Dictionary<string, ComponentInfo> _reference;
     private readonly HashSet<string> _wanted = new(StringComparer.Ordinal);
@@ -64,8 +65,9 @@ public sealed partial class DriverViewModel : ObservableObject
 
     public DriverViewModel(CatalogState state, IGpuInfo gpu, IDriverCatalog catalog, IDriverBuildPipeline pipeline,
         IDeviceInventory devices, ILiveConditions conditions, IDiskSpace disk, SettingsStore settings, IDialogService dialogs,
-        IFileDialogs files, DeepCleanSupport? deepClean = null)
+        IFileDialogs files, DeepCleanSupport? deepClean = null, Func<IReadOnlyList<string>>? installedPackages = null)
     {
+        _installedPackages = installedPackages ?? (() => []);
         _state = state;
         _catalog = catalog;
         _pipeline = pipeline;
@@ -197,6 +199,31 @@ public sealed partial class DriverViewModel : ObservableObject
     }
 
     private string TitleOf(string package) => _reference.TryGetValue(package, out var i) ? i.Title : package;
+
+    /// <returns>The NVIDIA packages installed now, or null when the list can't be read.</returns>
+    private IReadOnlyList<string>? InstalledPackages()
+    {
+        try { return _installedPackages(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException
+                                       or InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// <see cref="Keep"/> plus every installed package whose row isn't shown (its hardware wasn't detected, e.g. a laptop
+    /// hiding its NVIDIA HD Audio function): a clean install never uninstalls what the user never saw, and the new package
+    /// updates it. When the installed list can't be read, every hidden row is kept.
+    /// </summary>
+    private IReadOnlySet<string> PlanKeep()
+    {
+        var shown = Components.Select(c => c.Package).ToHashSet(StringComparer.Ordinal);
+        var hidden = _reference.Keys.Where(p => !shown.Contains(p));
+        var installed = InstalledPackages();
+        if (installed is not null) hidden = hidden.Where(installed.Contains);
+        return Close(_wanted.Concat(hidden));
+    }
 
     private static HashSet<HardwareNeed> Hardware(IDeviceInventory devices, ILiveConditions conditions)
     {
@@ -548,7 +575,7 @@ public sealed partial class DriverViewModel : ObservableObject
     private async Task Build()
     {
         if (!CanBuild || SelectedRelease is null) return;
-        var plan = new DriverPlan(SelectedRelease.Release, Keep, Path.Combine(WorkFolder, SelectedRelease.Version), RestorePointChoice.Default,
+        var plan = new DriverPlan(SelectedRelease.Release, PlanKeep(), Path.Combine(WorkFolder, SelectedRelease.Version), RestorePointChoice.Default,
             InstallType, DeepClean: DeepClean && CanDeepClean);
         CanFallback = false;
         await Run(plan, fallback: false);
@@ -744,13 +771,27 @@ public sealed partial class DriverViewModel : ObservableObject
         var how = fallback
             ? "Installs the full NVIDIA package, then removes: "
             : "Installs NVIDIA's package without: ";
+        var breaks = new List<BreakItem>
+        {
+            new("Graphics driver", "Replaces your graphics driver. The screen goes black for a few seconds while it installs; " +
+                                   "if the new driver fails, Windows may fall back to a basic display driver."),
+        };
+        if (plan.InstallType == DriverInstallType.Clean)
+        {
+            // The same list the pipeline's RemoveOld step works from.
+            var installed = InstalledPackages();
+            var old = installed is null ? null : DriverBuildPipeline.PackagesToRemove(installed, plan.Keep);
+            if (old is null)
+                breaks.Add(new BreakItem("Uninstalled first", "Every installed NVIDIA extra you didn't keep (ApexRig couldn't list them just now)."));
+            else if (old.Count > 0)
+                breaks.Add(new BreakItem("Uninstalled first", string.Join(", ", old.Select(TitleOf)) + "."));
+            breaks.Add(new BreakItem("NVIDIA settings", "All NVIDIA 3D/profile settings (yours and ApexRig's) return to NVIDIA's " +
+                                                        "defaults, and NVIDIA's shader caches are cleared (games rebuild them)."));
+        }
         return new TweakDefinition(
             "nvidia.driver.install", $"Install NVIDIA driver {plan.Release.Version}", "NVIDIA", null, [], Tier.Critical,
             Evidence.Reported, Reversibility.NeedsInternet, RestartKind.None,
-            how + (removed.Count == 0 ? "nothing" : string.Join(", ", removed)), "", [
-                new BreakItem("Graphics driver", "Replaces your graphics driver. The screen goes black for a few seconds while it installs; " +
-                                                 "if the new driver fails, Windows may fall back to a basic display driver."),
-            ], [], [], [], new AppliesTo(0, null, null, []),
+            how + (removed.Count == 0 ? "nothing" : string.Join(", ", removed)), "", breaks, [], [], [], new AppliesTo(0, null, null, []),
             "Device Manager → Display adapters → your NVIDIA GPU → Properties → Driver → Roll Back Driver, or restore the point made first.",
             [], []);
     }
