@@ -150,9 +150,9 @@ public sealed partial class AmdViewModel : ObservableObject
         if (_state.Catalog.Find(id) is null || _state.Status.TryGetValue(id, out var s) && s.State == TweakState.Applied)
         {
             Warning = $"{what} already has those values, so nothing was staged.";
+            // Keep the request: when an applied ApexRig change produced this state, its tweak must stay in the catalog so
+            // History can still undo it (forgetting it here once made that change impossible to undo).
             _pending.Remove(id);
-            _source.Forget(id);
-            _state.Refresh();
             return;
         }
         _pending.Set(id, ChangeKind.Apply);

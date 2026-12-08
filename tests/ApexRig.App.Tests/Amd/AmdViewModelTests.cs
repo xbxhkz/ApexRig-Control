@@ -75,6 +75,30 @@ public sealed class AmdViewModelTests : IDisposable
     }
 
     [Fact]
+    public void Restaging_an_applied_value_keeps_it_undoable()
+    {
+        var vm = Vm();
+        Advanced();
+        var id = AmdTweakSource.GlobalId(AmdFeature.AntiLag);
+        var row = vm.CuratedRows.Single(r => r.Feature == AmdFeature.AntiLag);
+        row.Fields.Single().Value = 1;
+        vm.StageFeatureCommand.Execute(row);
+        _w.Executor().Execute(new BatchPlanner(_w.State.Catalog, _w.State.Status).Plan(_w.Set), RestorePointChoice.Default);
+        _w.Set.Clear();
+        _w.State.Refresh();
+        _amd.State[AmdFeature.AntiLag].Values["enabled"].ShouldBe(1);
+
+        vm.StageFeatureCommand.Execute(vm.CuratedRows.Single(r => r.Feature == AmdFeature.AntiLag));   // unchanged: nothing staged
+        vm.Warning.ShouldNotBeNull();
+        _w.Set.Items.ShouldBeEmpty();
+        _w.State.Catalog.Find(id).ShouldNotBeNull();   // History can still undo it
+
+        _w.Executor().Execute(new BatchPlanner(_w.State.Catalog, _w.State.Status).Plan(new RevertService(_w.Journal).RevertAll()),
+            RestorePointChoice.Default);
+        _amd.State[AmdFeature.AntiLag].Values["enabled"].ShouldBe(0);
+    }
+
+    [Fact]
     public void Explore_binary_text_editable_binary_blob_readonly()
     {
         _adapter.Values.Add(new AmdRawValue("TFQ", new RegistryValue(RegKind.Binary, AmdCatalog.Utf16("0\0"))));

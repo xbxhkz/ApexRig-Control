@@ -180,7 +180,7 @@
                         <ui:InfoBar Title="Game settings" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
                                     Message="{Binding GameNote}" IsOpen="{Binding GameNote, Converter={StaticResource NotNullBool}}" />
                         <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{StaticResource TextSecondaryBrush}"
-                                   Text="Settings for one game. ApexRig makes its own profile for the game (named &quot;ApexRig: game.exe&quot;), starting from what the driver already uses, and removes it when you undo the change. Profiles made in AMD Software aren't shown or changed." />
+                                   Text="Settings for one game. ApexRig makes its own profile for the game (named &quot;ApexRig: game.exe&quot;), starting from what the driver already uses, and removes it when you undo the change. Profiles made in AMD Software aren't shown here. If a game already has one, ApexRig's profile takes over that game; after you undo, re-check the game in AMD Software." />
                     </StackPanel>
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>

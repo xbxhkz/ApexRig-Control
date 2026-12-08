@@ -13,15 +13,21 @@ public sealed class AmdAdapter : IAmdAdapter
 
     private readonly RegistryKey _root;
 
-    public static AmdAdapter Create() => new(Registry.LocalMachine, DisplayClassPath);
+    /// <param name="gpuName">The GPU ADLX picked (its discrete GPU), so a Ryzen iGPU listed first isn't used instead.</param>
+    public static AmdAdapter Create(string? gpuName = null) => new(Registry.LocalMachine, DisplayClassPath, gpuName);
 
-    internal AmdAdapter(RegistryKey root, string classPath)
+    /// <summary>
+    /// Picks the AMD display key whose <c>DriverDesc</c> matches <paramref name="gpuName"/> (case and surrounding spaces
+    /// ignored), else the first AMD key with a UMD subkey. On a Ryzen + Radeon PC the iGPU is often <c>0000</c>.
+    /// </summary>
+    internal AmdAdapter(RegistryKey root, string classPath, string? gpuName = null)
     {
         _root = root;
         try
         {
             using var cls = root.OpenSubKey(classPath);
             if (cls is null) return;
+            var wanted = gpuName?.Trim();
             foreach (var sub in cls.GetSubKeyNames().Order(StringComparer.Ordinal))
             {
                 using var key = cls.OpenSubKey(sub);
@@ -29,17 +35,22 @@ public sealed class AmdAdapter : IAmdAdapter
                     || !id.Contains("ven_1002", StringComparison.OrdinalIgnoreCase)) continue;
                 using var umd = key.OpenSubKey("UMD");
                 if (umd is null) continue;
-                DeviceName = key.GetValue("DriverDesc") as string;
-                UmdKeyPath = classPath + @"\" + sub + @"\UMD";
-                return;
+                var desc = key.GetValue("DriverDesc") as string;
+                var matches = !string.IsNullOrEmpty(wanted) && string.Equals(desc?.Trim(), wanted, StringComparison.OrdinalIgnoreCase);
+                if (UmdKeyPath is null || matches)
+                {
+                    DeviceName = desc;
+                    UmdKeyPath = classPath + @"\" + sub + @"\UMD";
+                }
+                if (matches || string.IsNullOrEmpty(wanted)) return;
             }
         }
         catch (Exception e) when (e is System.Security.SecurityException or UnauthorizedAccessException or IOException) { }
     }
 
     public bool IsPresent => UmdKeyPath is not null;
-    public string? DeviceName { get; }
-    public string? UmdKeyPath { get; }
+    public string? DeviceName { get; private set; }
+    public string? UmdKeyPath { get; private set; }
 
     public IReadOnlyList<AmdRawValue> UmdValues()
     {

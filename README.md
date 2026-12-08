@@ -40,7 +40,9 @@ The app and installer use the ARC icon.
   Enhanced Sync, anti-aliasing, anisotropic filtering, tessellation and more) and can reset the shader cache;
   **Explore** lists every raw value the driver keeps for the card, with defaults and a "Changed" marker, and edits
   number and text values (Critical, restart needed); **Games** gives a game its own ApexRig profile (anisotropic
-  filtering and tessellation for now), with export and import. Profiles made in AMD Software aren't shown or changed.
+  filtering and tessellation for now), with export and import. Profiles made in AMD Software aren't shown; if a game
+  already has one, ApexRig's profile takes over that game, and after undoing you may need to re-check the game in AMD
+  Software.
   Built and tested against simulated AMD drivers only — please report anything that looks wrong on a real card.
 - **History & Restore** — every change is recorded and can be undone; risky changes get a restore point first.
 

@@ -243,7 +243,10 @@ internal sealed unsafe class AdlCalls : IAdlCalls
             rc = _search(_ctx, file, empty, empty, area, &profile);
         try
         {
-            return rc == Adl.Ok && Adl.Copy(profile) is { } bytes ? Adl.ParseProfile(bytes) : null;
+            if (rc != Adl.Ok || profile == 0) return null;   // the driver applies no profile to this game
+            // A profile exists but can't be read: starting from an empty one would drop the game's driver settings.
+            return Adl.Copy(profile) is { } bytes && Adl.ParseProfile(bytes) is { } parsed ? parsed
+                : throw new InvalidOperationException("The AMD driver's profile for this game couldn't be read, so ApexRig won't replace it.");
         }
         finally { Adl.Free(profile); }
     }

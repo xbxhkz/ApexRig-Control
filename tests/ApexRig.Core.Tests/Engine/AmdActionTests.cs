@@ -64,6 +64,34 @@ public class AmdActionTests
     }
 
     [Fact]
+    public void Undo_all_reverts_linked_features_newest_first()
+    {
+        // Original: Chill on, Anti-Lag off. The driver turns the other one off whenever one is switched on.
+        _amd.State[Chill] = S(Chill, ("enabled", 1), ("minFps", 30), ("maxFps", 144));
+        _amd.OnWrite = (fake, s) =>
+        {
+            var other = s.Feature == AntiLag ? Chill : s.Feature == Chill ? AntiLag : (AmdFeature?)null;
+            if (other is { } o && s.Values["enabled"] == 1)
+                fake.State[o] = fake.State[o] with { Values = new Dictionary<string, int>(fake.State[o].Values) { ["enabled"] = 0 } };
+        };
+        var c = TweakBuilder.Catalog(
+            Safe("amd.al").WithActions(new AmdFeatureAction(S(AntiLag, ("enabled", 1)))),
+            Safe("amd.chill").WithActions(new AmdFeatureAction(S(Chill, ("enabled", 1), ("minFps", 30), ("maxFps", 100)))));
+        var journal = new MemoryJournal();
+        var exec = new BatchExecutor(H, journal, new FakeRestorePoints(), new FakeShell(), null, TimeProvider.System);
+        BatchPlan PlanOf(ChangeSet set) =>
+            new BatchPlanner(c, new StateDetector(H, new FakeWindowsInfo(), new FakeConditions(), null).DetectAll(c)).Plan(set);
+        void Apply(string id) { var set = new ChangeSet(); set.Set(id, ChangeKind.Apply); exec.Execute(PlanOf(set), RestorePointChoice.Default); }
+
+        Apply("amd.al");      // AL on, Chill off
+        Apply("amd.chill");   // Chill on (max 100), AL off
+        exec.Execute(PlanOf(new RevertService(journal).RevertAll()), RestorePointChoice.Default);
+
+        _amd.State[AntiLag].Values["enabled"].ShouldBe(0);
+        _amd.State[Chill].ShouldBe(S(Chill, ("enabled", 1), ("minFps", 30), ("maxFps", 144)));
+    }
+
+    [Fact]
     public void Unsupported_group_member_skipped()
     {
         _amd.Unsupported.Add(Boost);

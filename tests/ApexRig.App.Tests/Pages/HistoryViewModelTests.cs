@@ -72,7 +72,8 @@ public sealed class HistoryViewModelTests : IDisposable
         Apply("c.c");
         await vm.RevertBatchCommand.ExecuteAsync(vm.Batches[1]);
         _flowRuns.ShouldBe(1);
-        _stagedAtRun!.ShouldBe(new Dictionary<string, ChangeKind> { ["a.a"] = ChangeKind.Revert, ["b.b"] = ChangeKind.Revert });
+        // Newest change first: b.b was applied after a.a in the same batch.
+        _stagedAtRun!.ShouldBe(new Dictionary<string, ChangeKind> { ["b.b"] = ChangeKind.Revert, ["a.a"] = ChangeKind.Revert });
     }
 
     [Fact]
