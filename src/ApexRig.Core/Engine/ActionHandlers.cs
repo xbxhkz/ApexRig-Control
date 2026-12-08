@@ -27,8 +27,14 @@ public interface IActionHandler
 
 /// <summary>Routes each typed action to the matching Windows access interface.</summary>
 public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power,
-    INvidiaDrs nvidia) : IActionHandler
+    INvidiaDrs nvidia, IAmdSettings amd, IAmdProfiles amdProfiles) : IActionHandler
 {
+    private readonly IAmdSettings _amd = amd;
+    private readonly IAmdProfiles _amdProfiles = amdProfiles;
+
+    public ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power, INvidiaDrs nvidia)
+        : this(registry, services, tasks, power, nvidia, NoAmdSettings.Instance, NoAmdProfiles.Instance) { }
+
     private readonly IServiceAccess _services = services;
     private readonly IScheduledTaskAccess _tasks = tasks;
     private readonly IPowerAccess _power = power;
@@ -71,6 +77,12 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             null => ActionState.TargetMissing,
             var (_, isSet) => isSet ? ActionState.NotApplied : ActionState.Applied,
         },
+        AmdFeatureAction f => !_amd.IsSupported(f.Target.Feature) ? ActionState.TargetMissing
+            : _amd.Read(f.Target.Feature) == f.Target ? ActionState.Applied : ActionState.NotApplied,
+        AmdProfileCreateAction c => !_amdProfiles.IsAvailable ? ActionState.TargetMissing
+            : ProfileExists(c.Profile) ? ActionState.Applied : ActionState.NotApplied,
+        AmdPropertyAction p => !ProfileExists(p.Profile) ? ActionState.TargetMissing
+            : _amdProfiles.ReadProperty(p.Profile, p.Property) == p.Value ? ActionState.Applied : ActionState.NotApplied,
         _ => throw Unsupported(a),
     };
 
@@ -85,6 +97,13 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         PowerSettingAction p => CapturePower(p),
         NvidiaSettingAction n => CaptureNvidia(n.Profile, n.SettingId),
         NvidiaUnsetAction u => CaptureNvidia(u.Profile, u.SettingId),
+        AmdFeatureAction f => CaptureAmd(f.Target.Feature),
+        AmdProfileCreateAction c => _amdProfiles.IsAvailable
+            ? new AmdProfileCreateSnapshot(c.Profile, ProfileExists(c.Profile))
+            : throw new TargetMissingException("AMD game profiles"),
+        AmdPropertyAction p => ProfileExists(p.Profile)
+            ? new AmdPropertySnapshot(p.Profile, p.Property, _amdProfiles.ReadProperty(p.Profile, p.Property))
+            : throw new TargetMissingException($"AMD profile '{p.Profile}'"),
         _ => throw Unsupported(a),
     };
 
@@ -102,6 +121,12 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case PowerSettingAction p: _power.Write(Scheme(p), p.Subgroup, p.Setting, p.Ac, p.Dc); break;
             case NvidiaSettingAction n: _nvidia.Write(n.Profile, n.SettingId, n.Value); break;
             case NvidiaUnsetAction u: _nvidia.Unset(u.Profile, u.SettingId); break;
+            case AmdFeatureAction f: _amd.Write(f.Target); break;
+            case AmdProfileCreateAction c: if (!ProfileExists(c.Profile)) _amdProfiles.CreateProfile(c.Profile, c.Exe); break;
+            case AmdPropertyAction p:
+                if (p.Value is { } v) _amdProfiles.WriteProperty(p.Profile, p.Property, v);
+                else _amdProfiles.RemoveProperty(p.Profile, p.Property);
+                break;
             default: throw Unsupported(a);
         }
     }
@@ -124,6 +149,15 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
                 if (n.OriginalValue is { } v) _nvidia.Write(n.Profile, n.SettingId, v);
                 else _nvidia.Unset(n.Profile, n.SettingId);
                 break;
+            case AmdFeatureSnapshot f: RestoreAmd(f); break;
+            case AmdProfileCreateSnapshot c:
+                if (!c.Existed && ProfileExists(c.Profile)) _amdProfiles.DeleteProfile(c.Profile);
+                break;
+            case AmdPropertySnapshot p:
+                if (!ProfileExists(p.Profile)) throw new TargetMissingException($"AMD profile '{p.Profile}'");
+                if (p.Original is { } o) _amdProfiles.WriteProperty(p.Profile, p.Property, o);
+                else if (_amdProfiles.ReadProperty(p.Profile, p.Property) is not null) _amdProfiles.RemoveProperty(p.Profile, p.Property);
+                break;
             default: throw new NotSupportedException($"unsupported snapshot {s.GetType().Name}");
         }
     }
@@ -139,6 +173,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case PowerSettingAction p: _power.Write(Scheme(p), p.Subgroup, p.Setting, p.DefaultAc, p.DefaultDc); break;
             case NvidiaSettingAction n: _nvidia.Unset(n.Profile, n.SettingId); break;
             case NvidiaUnsetAction u: _nvidia.Unset(u.Profile, u.SettingId); break;
+            case AmdFeatureAction or AmdProfileCreateAction or AmdPropertyAction: break;   // never part of Windows Defaults
             default: throw Unsupported(a);
         }
     }
@@ -151,8 +186,29 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         ScheduledTaskAction t => _tasks.IsEnabled(t.TaskPath) is { } en ? en == t.WindowsDefault : null,
         PowerSettingAction p => _power.Read(Scheme(p), p.Subgroup, p.Setting) is { } v ? v.Ac == p.DefaultAc && v.Dc == p.DefaultDc : null,
         NvidiaSettingAction or NvidiaUnsetAction => null,   // never part of Windows Defaults
+        AmdFeatureAction or AmdProfileCreateAction or AmdPropertyAction => null,
         _ => throw Unsupported(a),
     };
+
+    private bool ProfileExists(string profile) => _amdProfiles.IsAvailable && _amdProfiles.Profiles().Any(p => p.Name == profile);
+
+    private AmdFeatureSnapshot CaptureAmd(AmdFeature feature)
+    {
+        if (!_amd.IsSupported(feature)) throw new TargetMissingException($"AMD {feature}");
+        return new AmdFeatureSnapshot(AmdFeatures.Group(feature).Where(_amd.IsSupported).Select(_amd.Read).ToList());
+    }
+
+    /// <summary>
+    /// Writes the group back, switched-off features first: turning a linked feature on can make the driver switch
+    /// another off, so the ones that were on go last and win.
+    /// </summary>
+    private void RestoreAmd(AmdFeatureSnapshot s)
+    {
+        var supported = s.Group.Where(g => _amd.IsSupported(g.Feature)).ToList();
+        if (supported.Count == 0) throw new TargetMissingException("AMD 3D settings");
+        foreach (var g in supported.OrderBy(g => g.Values.TryGetValue("enabled", out var e) ? e : 0))
+            if (_amd.Read(g.Feature) != g) _amd.Write(g);
+    }
 
     private NvidiaSnapshot CaptureNvidia(string profile, uint id)
     {

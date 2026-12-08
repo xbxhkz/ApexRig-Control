@@ -75,6 +75,7 @@ public sealed class BatchExecutor(
     private ItemResult Apply(TweakDefinition t, LogFn log)
     {
         var touched = 0;
+        var applied = new List<ActionSnapshot>();
         try
         {
             for (var i = 0; i < t.Actions.Count; i++)
@@ -84,6 +85,7 @@ public sealed class BatchExecutor(
                 var snap = handler.Capture(a);
                 log(JournalKind.Before, t.Id, TargetOf(a), i, snap);
                 handler.Apply(a);
+                applied.Add(snap);
                 touched++;
             }
         }
@@ -94,12 +96,29 @@ public sealed class BatchExecutor(
         catch (Exception ex)
         {
             log(JournalKind.Failed, t.Id, detail: ex.Message);
+            if (applied.Count > 0 && RollBack(applied)) log(JournalKind.Reverted, t.Id, detail: "rolled back after a failed step");
             return new ItemResult(t.Id, ItemOutcome.Failed, ex.Message);
         }
 
         if (touched == 0) return new ItemResult(t.Id, ItemOutcome.SkippedTargetMissing, null);
         log(JournalKind.Applied, t.Id);
         return new ItemResult(t.Id, ItemOutcome.Applied, null);
+    }
+
+    /// <summary>
+    /// Undoes the steps of a tweak that did apply before a later step failed, newest first, so a failed apply never
+    /// leaves the tweak half-applied. False when a step couldn't be undone: its Before stays revertible from History.
+    /// </summary>
+    private bool RollBack(List<ActionSnapshot> applied)
+    {
+        var ok = true;
+        for (var i = applied.Count - 1; i >= 0; i--)
+        {
+            try { handler.Restore(applied[i]); }
+            catch (TargetMissingException) { }
+            catch (Exception) { ok = false; }
+        }
+        return ok;
     }
 
     /// <summary>
@@ -201,6 +220,9 @@ public sealed class BatchExecutor(
             // NVIDIA profile names are case-sensitive (the driver has 'Kenshi' and 'kenshi').
             (NvidiaSettingAction a, NvidiaSnapshot s) => a.Profile == s.Profile && a.SettingId == s.SettingId,
             (NvidiaUnsetAction a, NvidiaSnapshot s) => a.Profile == s.Profile && a.SettingId == s.SettingId,
+            (AmdFeatureAction a, AmdFeatureSnapshot s) => s.Group.Any(g => g.Feature == a.Target.Feature),
+            (AmdProfileCreateAction a, AmdProfileCreateSnapshot s) => a.Profile == s.Profile,
+            (AmdPropertyAction a, AmdPropertySnapshot s) => a.Profile == s.Profile && a.Property == s.Property,
             (PowerSettingAction a, PowerSnapshot s) => a.Subgroup == s.Subgroup && a.Setting == s.Setting && (a.Scheme is null || a.Scheme == s.Scheme),
             _ => false,
         };

@@ -56,6 +56,20 @@ public class BatchExecutorTests
     }
 
     [Fact]
+    public void Failed_later_step_rolls_back_earlier_steps()
+    {
+        Reg.WriteFault = (_, _, name) => name == "second" ? new IOException("locked") : null;
+        var c = TweakBuilder.Catalog(Safe("a.a").WithActions(
+            new RegistrySetAction(RegHive.Machine, P, "first", new RegistryValue(RegKind.DWord, 1u), null),
+            new RegistrySetAction(RegHive.Machine, P, "second", new RegistryValue(RegKind.DWord, 1u), null)));
+        var r = Exec().Execute(Plan(c, ("a.a", ChangeKind.Apply)), RestorePointChoice.Default);
+        r.Items.Single().Outcome.ShouldBe(ItemOutcome.Failed);
+        Reg.Read(RegHive.Machine, P, "first").ShouldBeNull();
+        Kinds.ShouldBe([JournalKind.BatchStarted, JournalKind.RestorePoint, JournalKind.Before, JournalKind.Before, JournalKind.Failed,
+            JournalKind.Reverted, JournalKind.BatchCompleted]);
+    }
+
+    [Fact]
     public void User_hive_before_entry_targets_user_sid()
     {
         var c = TweakBuilder.Catalog(Safe("u.u").WithActions(Reg("n", RegHive.User)));

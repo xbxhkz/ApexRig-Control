@@ -13,6 +13,9 @@ public enum ActionState { Applied, NotApplied, TargetMissing }
 [JsonDerivedType(typeof(TaskSnapshot), "task")]
 [JsonDerivedType(typeof(PowerSnapshot), "power")]
 [JsonDerivedType(typeof(NvidiaSnapshot), "nvidia")]
+[JsonDerivedType(typeof(AmdFeatureSnapshot), "amdFeature")]
+[JsonDerivedType(typeof(AmdProfileCreateSnapshot), "amdCreate")]
+[JsonDerivedType(typeof(AmdPropertySnapshot), "amdProp")]
 public abstract record ActionSnapshot;
 
 public sealed record RegistrySnapshot(RegHive Hive, string Path, string Name, RegistryValue? Original) : ActionSnapshot;
@@ -79,3 +82,12 @@ public sealed class RegistryValueConverter : JsonConverter<RegistryValue>
 
 /// <summary>OriginalValue null = the profile did not set this value; restoring deletes it so the driver default applies.</summary>
 public sealed record NvidiaSnapshot(string Profile, uint SettingId, uint? OriginalValue) : ActionSnapshot;
+
+/// <summary>Every supported feature of the changed feature's linked group, as it was before.</summary>
+public sealed record AmdFeatureSnapshot(IReadOnlyList<Platform.AmdFeatureState> Group) : ActionSnapshot;
+
+/// <summary>Existed false: ApexRig created the profile, so revert deletes it.</summary>
+public sealed record AmdProfileCreateSnapshot(string Profile, bool Existed) : ActionSnapshot;
+
+/// <summary>Original null: the property wasn't set, so revert removes it.</summary>
+public sealed record AmdPropertySnapshot(string Profile, string Property, string? Original) : ActionSnapshot;

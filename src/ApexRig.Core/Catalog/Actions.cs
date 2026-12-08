@@ -20,3 +20,12 @@ public sealed record NvidiaSettingAction(string Profile, uint SettingId, uint Va
 
 /// <summary>Removes a profile's own value for an NVIDIA setting so the driver default applies.</summary>
 public sealed record NvidiaUnsetAction(string Profile, uint SettingId) : TweakAction;
+
+/// <summary>Sets one AMD (ADLX) feature system-wide. Capture snapshots the feature's whole linked group (<see cref="Platform.AmdFeatures.Group"/>).</summary>
+public sealed record AmdFeatureAction(Platform.AmdFeatureState Target) : TweakAction;
+
+/// <summary>Creates an AMD driver profile for a program (and assigns it) unless the profile already exists.</summary>
+public sealed record AmdProfileCreateAction(string Exe, string Profile) : TweakAction;
+
+/// <summary>Sets an AMD driver profile property; a null value removes it.</summary>
+public sealed record AmdPropertyAction(string Profile, string Property, string? Value) : TweakAction;
