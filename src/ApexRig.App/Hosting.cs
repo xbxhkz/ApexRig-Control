@@ -100,7 +100,10 @@ public static class Hosting
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());
-        s.AddSingleton<LiveConditions>();
+        s.AddSingleton<ICpuInfo>(CpuInfo.Shared);
+        s.AddSingleton(_ => ApexRig.Core.Cpu.CpuReferences.LoadEmbedded());
+        s.AddSingleton(sp => new LiveConditions(sp.GetRequiredService<ICpuInfo>(),
+            sp.GetRequiredService<ApexRig.Core.Cpu.CpuReference>()));
         s.AddSingleton<ILiveConditions>(sp => sp.GetRequiredService<LiveConditions>());
         s.AddSingleton<IRestorePoints, RestorePoints>();
         s.AddSingleton<IJournal>(_ => new FileJournal(paths.JournalFile));
