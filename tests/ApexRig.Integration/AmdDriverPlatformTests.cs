@@ -1,0 +1,107 @@
+using System.Net;
+using ApexRig.Windows.AmdDriver;
+
+namespace ApexRig.Integration;
+
+public sealed class AmdDriverPlatformTests : IDisposable
+{
+    private const string Refused = "AMD's site refused the download — try 'Use a file I downloaded'";
+    private static readonly Uri Package = new("https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-25.11.1-win11.exe");
+    private readonly string _dir = Directory.CreateTempSubdirectory("apexrig-amd").FullName;
+    private string File_ => Path.Combine(_dir, "pkg.exe");
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    private sealed class Stub(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public HttpRequestMessage? Seen;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Seen = request;
+            ct.ThrowIfCancellationRequested();
+            var r = respond(request);
+            r.RequestMessage ??= request;
+            return Task.FromResult(r);
+        }
+    }
+
+    private static HttpResponseMessage Bytes(int count, string type = "application/octet-stream")
+    {
+        var c = new ByteArrayContent(new byte[count]);
+        c.Headers.ContentType = new(type);
+        return new HttpResponseMessage(HttpStatusCode.OK) { Content = c };
+    }
+
+    private Task Download(Stub stub, CancellationToken? ct = null) =>
+        new AmdDownloader(stub).DownloadAsync(Package, File_, new Progress<double>(), ct ?? TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task Referer_sent_and_package_saved()
+    {
+        var stub = new Stub(_ => Bytes(2 * 1024 * 1024));
+        await Download(stub);
+        stub.Seen!.Headers.Referrer.ShouldBe(new Uri("https://www.amd.com/"));
+        new FileInfo(File_).Length.ShouldBe(2 * 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task Redirect_off_amd_refused()
+    {
+        var stub = new Stub(_ =>
+        {
+            var r = Bytes(2 * 1024 * 1024);
+            r.RequestMessage = new HttpRequestMessage(HttpMethod.Get, "https://example.com/x.exe");   // where the redirect ended
+            return r;
+        });
+        (await Should.ThrowAsync<InvalidOperationException>(() => Download(stub))).Message.ShouldBe(Refused);
+        File.Exists(File_).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Non_amd_url_refused_before_sending()
+    {
+        var stub = new Stub(_ => Bytes(2 * 1024 * 1024));
+        var ex = await Should.ThrowAsync<InvalidOperationException>(() =>
+            new AmdDownloader(stub).DownloadAsync(new Uri("https://amd.com.example/x.exe"), File_, new Progress<double>(), TestContext.Current.CancellationToken));
+        ex.Message.ShouldBe(Refused);
+        stub.Seen.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Html_response_refused_and_no_file()
+    {
+        var stub = new Stub(_ => Bytes(2 * 1024 * 1024, "text/html"));
+        (await Should.ThrowAsync<InvalidOperationException>(() => Download(stub))).Message.ShouldBe(Refused);
+        File.Exists(File_).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Tiny_file_refused_and_removed()
+    {
+        var stub = new Stub(_ => Bytes(4096));
+        (await Should.ThrowAsync<InvalidOperationException>(() => Download(stub))).Message.ShouldBe(Refused);
+        File.Exists(File_).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Cancelled_leaves_no_file()
+    {
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => Download(new Stub(_ => Bytes(2 * 1024 * 1024)), cts.Token));
+        File.Exists(File_).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Signature_rejects_microsoft_file()
+    {
+        Gate.Vm();
+        new AmdSignature().IsSignedByAmd(Path.Combine(Environment.SystemDirectory, "notepad.exe")).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("../x.inf")]
+    [InlineData("oem1.inf & calc")]
+    [InlineData("C:\\Windows\\INF\\oem1.inf")]
+    public void Delete_driver_rejects_non_oem_name(string name) =>
+        Should.Throw<ArgumentException>(() => new PnpUtil().DeleteDriver(name));
+}
