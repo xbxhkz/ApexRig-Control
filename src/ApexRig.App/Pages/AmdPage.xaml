@@ -323,6 +323,9 @@
                                        Visibility="{Binding DeepCleanAvailable, Converter={StaticResource VisibleWhen}}" />
                             <ui:Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,8"
                                        Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                            <ui:Button Content="Delete the downloaded files" Icon="{ui:SymbolIcon Delete24}" Margin="0,0,8,8"
+                                       Command="{Binding DeleteWorkFolderCommand}"
+                                       Visibility="{Binding CanDeleteWorkFolder, Converter={StaticResource VisibleWhen}}" />
                         </WrapPanel>
 
                         <ui:InfoBar Title="Done" Severity="Success" IsClosable="False" Margin="0,0,0,8"

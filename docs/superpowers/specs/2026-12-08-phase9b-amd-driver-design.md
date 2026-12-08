@@ -205,3 +205,7 @@ Run on a real Radeon PC (ideally one with a Ryzen iGPU too), with a restore poin
   that version's release notes (`…-win11-c.exe` for 26.11.2), while a card's own page may offer another variant
   (`…-win11-b.exe` on the RX 9070 XT's page). Check that the release-notes package lists your card; if it doesn't,
   ApexRig refuses it as the wrong card and the user falls back to "Use a file I downloaded".
+- [ ] **Blocker before switching deep clean on — its result and recovery screen:** the AMD tab doesn't yet read the deep
+  clean's state file. Before `AmdDriverInstallEnabled` turns deep clean on, port NVIDIA's `CheckDeepCleanState` / Finish /
+  Abandon / result banner to the AMD tab (vendor-aware: AMD wording, AMD work folder, and a portable-journal merge that
+  never clears NVIDIA's History). Until then, an AMD deep clean's result and an unfinished run would show nowhere.

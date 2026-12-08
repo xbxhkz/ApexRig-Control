@@ -73,6 +73,73 @@ public sealed class AmdDriverViewModelTests : IDisposable
         _dialogs.Critical.Count.ShouldBe(1);
     }
 
+    // ---- deleting the download (final review finding 3) ----
+
+    private (AmdDriverViewModel Vm, string Run) VmWithDownload()
+    {
+        var root = Path.Combine(Directory.CreateTempSubdirectory("apexrig-amdvm").FullName, AmdDriverViewModel.FolderName);
+        var run = Path.Combine(root, "local");
+        Directory.CreateDirectory(Path.Combine(run, "extracted"));
+        File.WriteAllText(Path.Combine(run, "local.exe"), "x");
+        var vm = Vm();
+        vm.WorkFolder = root;
+        _files.ExeResult = @"C:\Downloads\amd.exe";
+        return (vm, run);
+    }
+
+    [Fact]
+    public async Task Download_can_be_deleted_after_prepare()
+    {
+        var (vm, run) = VmWithDownload();
+        vm.CanDeleteWorkFolder.ShouldBeFalse();
+        _pipeline.Next = Prepared();
+        await vm.UseLocalFileCommand.ExecuteAsync(null);
+        vm.CanDeleteWorkFolder.ShouldBeTrue();
+
+        await vm.DeleteWorkFolderCommand.ExecuteAsync(null);
+
+        _files.Confirms.ShouldBe(1);
+        Directory.Exists(run).ShouldBeFalse();
+        vm.CanDeleteWorkFolder.ShouldBeFalse();
+        vm.Prepared.ShouldBeNull();   // nothing can run from deleted files
+        vm.OpenAmdInstallerCommand.CanExecute(null).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Download_can_be_deleted_after_a_failed_prepare()
+    {
+        var (vm, run) = VmWithDownload();
+        _pipeline.Throw = new InvalidOperationException(AmdInf.WrongCard);
+        await vm.UseLocalFileCommand.ExecuteAsync(null);
+        vm.CanDeleteWorkFolder.ShouldBeTrue();
+        await vm.DeleteWorkFolderCommand.ExecuteAsync(null);
+        Directory.Exists(run).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Declined_confirm_keeps_the_download()
+    {
+        var (vm, run) = VmWithDownload();
+        _pipeline.Next = Prepared();
+        await vm.UseLocalFileCommand.ExecuteAsync(null);
+        _files.ConfirmResult = false;
+        await vm.DeleteWorkFolderCommand.ExecuteAsync(null);
+        Directory.Exists(run).ShouldBeTrue();
+        vm.CanDeleteWorkFolder.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task Download_with_a_deep_clean_in_progress_is_kept()
+    {
+        var (vm, run) = VmWithDownload();
+        File.WriteAllText(Path.Combine(run, DeepCleanStateFile.FileName), "{}");
+        _pipeline.Next = Prepared();
+        await vm.UseLocalFileCommand.ExecuteAsync(null);
+        await vm.DeleteWorkFolderCommand.ExecuteAsync(null);
+        Directory.Exists(run).ShouldBeTrue();
+        _files.Confirms.ShouldBe(0);
+    }
+
     [Fact]
     public async Task Open_installer_needs_a_prepared_package()
     {

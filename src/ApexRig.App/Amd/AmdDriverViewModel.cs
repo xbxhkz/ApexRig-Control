@@ -205,11 +205,40 @@ public sealed partial class AmdDriverViewModel : ObservableObject
             IsRunning = false;
             _cts.Dispose();
             _cts = null;
+            _runFolder = workFolder;
+            CanDeleteWorkFolder = true;   // even after a failure the download can be removed (a missing folder is fine)
         }
     }
 
     [RelayCommand]
     private void Cancel() => _cts?.Cancel();
+
+    // ---- Deleting the download (it's admin-only, so the user can't easily remove it themselves) ----
+    private string? _runFolder;
+    [ObservableProperty] public partial bool CanDeleteWorkFolder { get; private set; }
+
+    [RelayCommand]
+    private async Task DeleteWorkFolder()
+    {
+        if (_runFolder is not { } folder || IsRunning) return;
+        if (File.Exists(Path.Combine(folder, DeepCleanStateFile.FileName)))
+        {
+            AppendLog($"Kept {folder}: a deep clean is using it.");
+            return;
+        }
+        if (!await _files.Confirm("Delete the driver download?", $"This deletes {folder} (the downloaded package and its extracted files).")) return;
+        try
+        {
+            await Task.Run(() => { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); });
+            Prepared = null;
+            ComparisonText = "";
+            DriverOnlyAdlxWarning = null;
+            CanDeleteWorkFolder = false;
+            _runFolder = null;
+            AppendLog($"Deleted {folder}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { AppendLog($"Couldn't delete {folder}: {ex.Message}"); }
+    }
 
     // ---- Changes ----
     private bool CanOpen() => Prepared is { SetupExe.Length: > 0 } && !IsRunning;

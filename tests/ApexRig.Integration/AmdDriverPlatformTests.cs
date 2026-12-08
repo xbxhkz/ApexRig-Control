@@ -91,6 +91,15 @@ public sealed class AmdDriverPlatformTests : IDisposable
         File.Exists(File_).ShouldBeFalse();
     }
 
+    [Theory]
+    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US", true)]
+    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher, OU=MOPR, O=Microsoft Corporation, L=Redmond, S=Washington, C=US", true)]
+    [InlineData("O=Microsoft Corporation, CN=Microsoft Windows Hardware Compatibility Publisher", true)]
+    [InlineData("CN=Microsoft Windows, O=Microsoft Corporation, L=Redmond, S=Washington, C=US", false)]
+    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher, O=Evil Corp, C=US", false)]
+    [InlineData("CN=Microsoft Windows Hardware Compatibility Publisher Evil, O=Microsoft Corporation", false)]
+    public void Whql_subject(string subject, bool whql) => AmdSignature.IsWhqlSubject(subject).ShouldBe(whql);
+
     [Fact]
     public void Signature_rejects_microsoft_file()
     {
