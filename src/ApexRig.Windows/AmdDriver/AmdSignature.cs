@@ -13,4 +13,13 @@ public sealed partial class AmdSignature : IAmdSignature
     public bool IsSignedByAmd(string file) => NvidiaSignature.SignerSubject(file) is { } subject && IsAmdSubject(subject);
 
     public static bool IsAmdSubject(string subject) => AmdOrg().IsMatch(subject);
+
+    [GeneratedRegex(@"(^|,\s*)CN=""?Microsoft Windows Hardware Compatibility Publisher""?,.*(^|,\s*)O=""?Microsoft Corporation""?(,|$)")]
+    private static partial Regex WhqlPublisher();
+
+    public bool IsDriverCatalogTrusted(string cat) =>
+        cat.EndsWith(".cat", StringComparison.OrdinalIgnoreCase)
+        && NvidiaSignature.SignerSubject(cat) is { } subject && (IsAmdSubject(subject) || IsWhqlSubject(subject));
+
+    public static bool IsWhqlSubject(string subject) => WhqlPublisher().IsMatch(subject);
 }

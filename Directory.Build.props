@@ -12,9 +12,12 @@
     <UpdateCheckEnabled Condition="'$(UpdateCheckEnabled)' == ''">true</UpdateCheckEnabled>
     <!-- Shows the NVIDIA Driver tab's deep clean option (off until it has been proven on a test machine). -->
     <DeepCleanEnabled Condition="'$(DeepCleanEnabled)' == ''">false</DeepCleanEnabled>
+    <!-- Lets ApexRig install AMD drivers itself (pnputil) and offers AMD deep clean (off until tested on a Radeon card). -->
+    <AmdDriverInstallEnabled Condition="'$(AmdDriverInstallEnabled)' == ''">false</AmdDriverInstallEnabled>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="ApexRig.UpdateCheckEnabled" Value="$(UpdateCheckEnabled)" />
     <AssemblyMetadata Include="ApexRig.DeepCleanEnabled" Value="$(DeepCleanEnabled)" />
+    <AssemblyMetadata Include="ApexRig.AmdDriverInstallEnabled" Value="$(AmdDriverInstallEnabled)" />
   </ItemGroup>
 </Project>

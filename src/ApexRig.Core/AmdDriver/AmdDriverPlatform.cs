@@ -13,6 +13,9 @@ public interface IAmdDownloader
 public interface IAmdSignature
 {
     bool IsSignedByAmd(string file);
+
+    /// <summary>A driver catalog (.cat) validly signed by AMD or by Microsoft's hardware publisher (WHQL catalogs are Microsoft's).</summary>
+    bool IsDriverCatalogTrusted(string cat);
 }
 
 /// <summary>pnputil.exe: exit code 0 is done, 3010 is done after a restart.</summary>
