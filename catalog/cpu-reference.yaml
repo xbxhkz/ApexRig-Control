@@ -1,0 +1,14 @@
+# CPU facts ApexRig's CPU conditions and checks rely on. Every entry is sourced; a model that can't be sourced is left
+# out (its checks then read Unknown, never OK).
+
+# Intel's fix for the 13th/14th Gen desktop Vmin Shift Instability issue: "the latest BIOS version containing
+# Microcode 0x12F or later".
+# source: https://www.intel.com/content/www/us/en/support/articles/000102331/processors.html (reviewed 2026-07-21)
+# Which processors are affected is decided by Intel's class rules in CpuModel.VminClass (Intel publishes no
+# per-model list).
+vminFixMicrocode: 0x12F
+
+# Ryzen X3D processors with two CCDs (one with 3D V-Cache, one without), which use AMD's 3D V-Cache driver to steer
+# games onto the cache CCD. Single-CCD X3D models (7800X3D, 9800X3D) have no such choice and are not listed.
+# source: AMD product pages (2 CCDs, "AMD 3D V-Cache Technology") for each model
+amdDualCcdX3d: [7900X3D, 7950X3D, 9900X3D, 9950X3D]
