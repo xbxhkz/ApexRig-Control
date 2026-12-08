@@ -42,7 +42,10 @@ The app and installer use the ARC icon.
   number and text values (Critical, restart needed); **Games** gives a game its own ApexRig profile (anisotropic
   filtering and tessellation for now), with export and import. Profiles made in AMD Software aren't shown; if a game
   already has one, ApexRig's profile takes over that game, and after undoing you may need to re-check the game in AMD
-  Software.
+  Software. **Driver** finds AMD's newest Adrenalin package (or uses one you downloaded), checks it's signed by AMD and
+  supports your card, shows whether it's newer than yours, then opens AMD's own installer after a restore point.
+  Installing the driver itself (driver only, clean install, deep clean) is built but switched off until it has been
+  tested on a Radeon card.
   Built and tested against simulated AMD drivers only — please report anything that looks wrong on a real card.
 - **History & Restore** — every change is recorded and can be undone; risky changes get a restore point first.
 

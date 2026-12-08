@@ -180,3 +180,24 @@ AMD card, so nothing that installs or removes a driver can be tested here.
   tab may stop working with a driver-only install".
 - **Up to date:** after download, the package INF's `DriverVer` is compared with the installed `DriverVersion` (both
   Windows driver numbering) and shown as newer / same / older. Before download, both versions are just shown.
+
+## 10. Hardware checklist (before switching `AmdDriverInstallEnabled` on)
+
+Run on a real Radeon PC (ideally one with a Ryzen iGPU too), with a restore point and AMD's own installer at hand:
+
+- [ ] **pnputil install works:** "Install driver only" on the extracted display INF completes (exit 0 or 3010), the card
+  comes back on the new driver (Device Manager shows the package's DriverVer), games run.
+- [ ] **INF folder layout:** the display INF is found under `Packages\Drivers\Display\…` and is the one that lists the
+  card; the audio INF is never picked.
+- [ ] **Signer of the store packages:** `DriverStore.Signer` (first `.sys`, else `.cat`) reads
+  `O="Advanced Micro Devices, Inc."` for AMD's display package. If it reads Microsoft's WHQL publisher instead, clean
+  install and deep clean remove nothing (fails safe) and the AMD rule needs the WHQL case before they're useful.
+- [ ] **Catalog check:** `AmdSignature.IsDriverCatalogTrusted` accepts the package's `.cat` (AMD or Microsoft WHQL).
+- [ ] **ADLX after driver-only:** with a driver-only install, does `amdadlx64.dll` load (Curated tab available)?
+- [ ] **AMD service names:** which of `AMD External Events Utility`, `amdfendr`, `amdfendrmgr`, `AMD Crash Defender
+  Service`, `amdlog` exist; is the kernel service `amdkmdag`?
+- [ ] **Leftover paths (deep clean):** Radeon Software's folders and keys are under `AMD\CNext`, `AMD\CIM`, `AMD\CN` and the
+  shader-cache folders, and nothing of AMD's chipset software or Ryzen Master is there (the allowlist was narrowed to
+  these on purpose; see the plan ledger).
+- [ ] **iGPU + dGPU:** clean install leaves the iGPU's package alone; deep clean is refused when the package doesn't list
+  the iGPU.

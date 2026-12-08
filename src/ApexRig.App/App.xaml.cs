@@ -91,6 +91,7 @@ public partial class App : Application
             using var host = Hosting.Build(AppInfo.ExeDirectory, catalog);
             var ui = new List<Type> { typeof(MainWindow) };
             ui.AddRange(ShellNavigation.Main.Concat(ShellNavigation.Footer).Select(n => n.PageType));
+            ui.Add(typeof(ApexRig.App.Amd.AmdDriverViewModel)); // the AMD Driver tab's view model
             var sampler = host.Services.GetRequiredService<ApexRig.Windows.Metrics.IDpcIsrSampler>();
             code = SelfTest.Run(host.Services, paths, ui, ProbeTraceEventNatives,
                 d => SelfTest.ClassifyEtw(sampler.Run(d, CancellationToken.None).UnavailableReason),
