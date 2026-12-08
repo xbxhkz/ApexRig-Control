@@ -35,6 +35,13 @@ The app and installer use the ARC icon.
   install** by default (NVIDIA's own clean-install option, which resets your driver settings); choose **Keep my
   settings** to install over the top. A deeper clean (Safe Mode, DDU-style) is built but switched off until it has
   been tested on a spare PC.
+- **AMD** (Radeon; appears only when an AMD graphics card is found, next to NVIDIA on laptops with both) —
+  **Curated** explains and changes AMD Software's system-wide settings (Anti-Lag, Chill, Boost, Image Sharpening,
+  Enhanced Sync, anti-aliasing, anisotropic filtering, tessellation and more) and can reset the shader cache;
+  **Explore** lists every raw value the driver keeps for the card, with defaults and a "Changed" marker, and edits
+  number and text values (Critical, restart needed); **Games** gives a game its own ApexRig profile (anisotropic
+  filtering and tessellation for now), with export and import. Profiles made in AMD Software aren't shown or changed.
+  Built and tested against simulated AMD drivers only — please report anything that looks wrong on a real card.
 - **History & Restore** — every change is recorded and can be undone; risky changes get a restore point first.
 
 ## Download
