@@ -69,8 +69,20 @@ public sealed partial class TweaksViewModel : ObservableObject
     partial void OnShowNotApplicableChanged(bool value) => Filter();
     partial void OnPendingOnlyChanged(bool value) => Filter();
 
-    /// <summary>The other vendor's CPU category (or both, when the vendor is unknown) is hidden, never shown disabled.</summary>
-    private bool IsHiddenCategory(string category) => CpuCategories.IsHidden(category, _checks?.Vendor ?? CpuVendor.Unknown);
+    /// <summary>
+    /// The other vendor's CPU category (or both, when the vendor is unknown) is hidden, never shown disabled. So is this
+    /// vendor's when nothing in it is for this CPU (a 9800X3D, a non-hybrid Intel), rather than an empty page.
+    /// </summary>
+    private bool IsHiddenCategory(string category) => category switch
+    {
+        _ when CpuCategories.IsHidden(category, _checks?.Vendor ?? CpuVendor.Unknown) => true,
+        CpuCategories.Intel or CpuCategories.Amd => !HasAnythingFor(category),
+        _ => false,
+    };
+
+    private bool HasAnythingFor(string cpuCategory) =>
+        _checks!.Visible.Any(v => v.Definition.Category == cpuCategory)
+        || AllCards.Any(c => c.Definition.Category == cpuCategory && _checks.CpuConditionsMet(c.Definition.AppliesTo.Requires));
 
     private TweakStatus StatusOf(string id) =>
         _state.Status.TryGetValue(id, out var s) ? s : new TweakStatus(id, TweakState.NotApplied, NotApplicableReason.None, []);

@@ -18,6 +18,13 @@ public sealed class CheckState(ICpuInfo cpu, CpuReference reference, IReadOnlyLi
 
     public event EventHandler? Changed;
 
+    /// <summary>True when every CPU condition in <paramref name="requires"/> holds for this PC; other conditions are ignored.</summary>
+    public bool CpuConditionsMet(IEnumerable<string> requires)
+    {
+        var facts = cpu.Facts;
+        return requires.Where(KnownConditions.Cpu.Contains).All(c => CpuConditions.Evaluate(c, facts, reference));
+    }
+
     public void Refresh()
     {
         _visible = Evaluate();

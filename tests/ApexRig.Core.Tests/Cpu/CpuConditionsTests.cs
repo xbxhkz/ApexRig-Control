@@ -31,6 +31,15 @@ public class CpuConditionsTests
     }
 
     [Fact]
+    public void Vcache_driver_needs_amd_and_the_installed_service()
+    {
+        Eval(KnownConditions.CpuAmdVcacheDriver, Ryzen9950X3D).ShouldBeTrue();
+        Eval(KnownConditions.CpuAmdVcacheDriver, Ryzen9950X3D with { AmdVcacheServiceInstalled = false }).ShouldBeFalse();
+        Eval(KnownConditions.CpuAmdVcacheDriver, Ryzen9950X3D with { AmdVcacheServiceInstalled = null }).ShouldBeFalse();
+        Eval(KnownConditions.CpuAmdVcacheDriver, Owner).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Single_ccd_x3d_is_not_dual() =>
         Eval(KnownConditions.CpuAmdDualCcdX3d, Ryzen9950X3D with { Name = "AMD Ryzen 7 9800X3D 8-Core Processor" }).ShouldBeFalse();
 

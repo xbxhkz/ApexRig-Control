@@ -48,6 +48,25 @@ public sealed class CheckCardTests : IDisposable
         vm.VisibleCards.Select(c => c.Definition.Id).ShouldBe(["intel.a", "other.a"], ignoreOrder: true);
     }
 
+    private static TweakBuilder Requiring(string id, string category, string condition) =>
+        In(id, category).With(t => t with { AppliesTo = t.AppliesTo with { Requires = [condition] } });
+
+    [Fact]
+    public void Cpu_category_with_nothing_for_this_cpu_is_hidden()
+    {
+        var x3d = Requiring("amd.x3d", CpuCategories.Amd, KnownConditions.CpuAmdDualCcdX3d);
+        Vm(Ryzen9950X3DNoDriver with { Name = "AMD Ryzen 7 9800X3D 8-Core Processor" }, x3d).Categories.ShouldNotContain(CpuCategories.Amd);
+        Vm(Ryzen9950X3DNoDriver, x3d).Categories.ShouldContain(CpuCategories.Amd);
+        var hybrid = Requiring("intel.hybrid", CpuCategories.Intel, KnownConditions.CpuIntelHybrid);
+        Vm(OwnersPc with { Name = "Intel(R) Core(TM) i7-9700K CPU", IsHybrid = false }, hybrid).Categories.ShouldNotContain(CpuCategories.Intel);
+        Vm(OwnersPc, hybrid).Categories.ShouldContain(CpuCategories.Intel);
+    }
+
+    [Fact]
+    public void Cpu_category_with_only_a_check_shows() =>
+        Vm(I9OldMicrocode with { IsHybrid = false }, Requiring("intel.hybrid", CpuCategories.Intel, KnownConditions.CpuIntelHybrid))
+            .Categories.ShouldContain(CpuCategories.Intel);
+
     [Fact]
     public void Unknown_vendor_hides_both_categories()
     {

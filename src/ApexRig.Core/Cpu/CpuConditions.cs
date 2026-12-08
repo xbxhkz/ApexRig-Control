@@ -13,6 +13,7 @@ public static class CpuConditions
         KnownConditions.CpuIntelHybrid => facts is { Vendor: CpuVendor.Intel, IsHybrid: true },
         KnownConditions.CpuAmdDualCcdX3d => facts.Vendor == CpuVendor.Amd
                                             && CpuModel.AmdModel(facts.Name) is { } model && reference.AmdDualCcdX3d.Contains(model),
+        KnownConditions.CpuAmdVcacheDriver => facts is { Vendor: CpuVendor.Amd, AmdVcacheServiceInstalled: true },
         KnownConditions.CpuRaptorLakeDesktop => facts.Vendor == CpuVendor.Intel && CpuModel.IsRaptorLakeDesktop(facts.Name),
         _ => throw new ArgumentException($"'{conditionId}' is not a CPU condition.", nameof(conditionId)),
     };

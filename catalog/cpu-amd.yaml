@@ -24,6 +24,6 @@
     - feature: Highest clock speeds for desktop work
       detail: Non-game programs default to the lower-clocked cache CCD.
   appliesTo:
-    requires: [cpu.amdDualCcdX3d]
+    requires: [cpu.amdDualCcdX3d, cpu.amdVcacheDriver]   # never write Preferences without AMD's driver (it would create a stub service key)
   actions:
     - registry.set: { hive: machine, path: 'SYSTEM\CurrentControlSet\Services\amd3dvcache\Preferences', name: DefaultType, type: dword, value: 1, default: { type: dword, value: 0 } }

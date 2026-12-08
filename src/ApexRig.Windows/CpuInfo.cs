@@ -37,7 +37,7 @@ public sealed partial class CpuInfo : ICpuInfo
             if (vendor == CpuVendor.Amd)
             {
                 using var svc = Registry.LocalMachine.OpenSubKey(VcacheService);
-                vcache = svc is not null;
+                vcache = VcacheDriverInstalled(svc);
             }
             return new CpuFacts(vendor, name, microcode, IsHybrid(), vcache);
         }
@@ -46,6 +46,13 @@ public sealed partial class CpuInfo : ICpuInfo
             return CpuFacts.Unknown;
         }
     }
+
+    /// <summary>
+    /// A real driver service has an ImagePath. The key alone isn't enough: writing the X3D tweak's DefaultType creates
+    /// <c>amd3dvcache\Preferences</c>, which would otherwise read as "driver installed" forever.
+    /// </summary>
+    internal static bool VcacheDriverInstalled(RegistryKey? service) =>
+        service?.GetValue("ImagePath") is string path && !string.IsNullOrWhiteSpace(path);
 
     /// <summary>More than one core efficiency class (performance + efficiency cores). False when it can't be read.</summary>
     private static bool IsHybrid()

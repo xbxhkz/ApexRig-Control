@@ -46,7 +46,7 @@ public class CpuTweaksContentTests
         t.Tier.ShouldBe(Tier.Advanced);
         t.Evidence.ShouldBe(Evidence.Reported);
         t.Restart.ShouldBe(RestartKind.Reboot);
-        t.AppliesTo.Requires.ShouldBe([KnownConditions.CpuAmdDualCcdX3d]);
+        t.AppliesTo.Requires.ShouldBe([KnownConditions.CpuAmdDualCcdX3d, KnownConditions.CpuAmdVcacheDriver]);   // never writes a stub driver key
         var a = t.Actions.OfType<RegistrySetAction>().Single();
         (a.Hive, a.Path, a.Name).ShouldBe((RegHive.Machine, @"SYSTEM\CurrentControlSet\Services\amd3dvcache\Preferences", "DefaultType"));
         a.Value.ShouldBe(new RegistryValue(RegKind.DWord, 1u));   // 1 = cache, 0 = frequency (docs/superpowers/evidence)
