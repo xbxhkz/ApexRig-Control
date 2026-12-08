@@ -170,6 +170,23 @@ public sealed class AmdDriverLookupTests
             .NewestAsync(TestContext.Current.CancellationToken)).ShouldBeNull();
 
     [Fact]
+    public async Task Stub_only_landing_page_follows_to_the_release_notes()
+    {
+        var asked = new List<Uri>();
+        var stub = new Stub(r =>
+        {
+            asked.Add(r.RequestUri!);
+            var html = r.RequestUri == AmdDriverLookup.Page
+                ? """<a href="https://drivers.amd.com/drivers/installer/26.20/whql/amd-software-adrenalin-edition-26.11.2-minimalsetup-261118_web.exe">x</a>"""
+                : """<a href="https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-26.11.2-win11-c.exe">x</a>""";
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(html) };
+        });
+        var r = await new AmdDriverLookup(stub).NewestAsync(TestContext.Current.CancellationToken);
+        r!.Url.ShouldBe(new Uri("https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-26.11.2-win11-c.exe"));
+        asked.ShouldBe([AmdDriverLookup.Page, ApexRig.Core.AmdDriver.AmdDriverPage.ReleaseNotes("26.11.2")]);
+    }
+
+    [Fact]
     public async Task Network_failure_is_null() =>
         (await new AmdDriverLookup(new Stub(_ => throw new HttpRequestException("offline")))
             .NewestAsync(TestContext.Current.CancellationToken)).ShouldBeNull();

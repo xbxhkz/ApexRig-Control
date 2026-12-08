@@ -4,7 +4,8 @@ using ApexRig.Core.AmdDriver;
 namespace ApexRig.Windows.AmdDriver;
 
 /// <summary>
-/// Reads AMD's drivers page (AMD publishes no version API) and takes the newest Adrenalin package link from it. AMD's
+/// Reads AMD's drivers page (AMD publishes no version API) and takes the newest Adrenalin package link from it, or,
+/// when it links only the minimal-setup stub, from that version's release-notes page. AMD's
 /// site answers non-browser clients with an error page, so a browser-like User-Agent is sent.
 /// </summary>
 public sealed class AmdDriverLookup(HttpMessageHandler handler) : IAmdDriverLookup
@@ -21,14 +22,24 @@ public sealed class AmdDriverLookup(HttpMessageHandler handler) : IAmdDriverLook
             {
                 Timeout = TimeSpan.FromSeconds(30), MaxResponseContentBufferSize = MaxPageBytes,
             };
-            using var req = new HttpRequestMessage(HttpMethod.Get, Page);
-            req.Headers.UserAgent.ParseAdd(BrowserAgent);
-            req.Headers.Accept.ParseAdd("text/html");
-            using var resp = await client.SendAsync(req, ct);
-            if (!resp.IsSuccessStatusCode) return null;
-            return AmdDriverPage.Parse(await resp.Content.ReadAsStringAsync(ct));
+            var landing = await GetAsync(client, Page, ct);
+            if (landing is null) return null;
+            if (AmdDriverPage.Parse(landing) is { } direct) return direct;
+            // The landing page links only the minimal-setup stub; the full package is on that version's release notes.
+            if (AmdDriverPage.NewestVersion(landing) is not { } version) return null;
+            var notes = await GetAsync(client, AmdDriverPage.ReleaseNotes(version), ct);
+            return notes is null ? null : AmdDriverPage.Parse(notes);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or InvalidOperationException) { return null; }
+    }
+
+    private static async Task<string?> GetAsync(HttpClient client, Uri url, CancellationToken ct)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.UserAgent.ParseAdd(BrowserAgent);
+        req.Headers.Accept.ParseAdd("text/html");
+        using var resp = await client.SendAsync(req, ct);
+        return resp.IsSuccessStatusCode ? await resp.Content.ReadAsStringAsync(ct) : null;
     }
 }
 

@@ -201,3 +201,7 @@ Run on a real Radeon PC (ideally one with a Ryzen iGPU too), with a restore poin
   these on purpose; see the plan ledger).
 - [ ] **iGPU + dGPU:** clean install leaves the iGPU's package alone; deep clean is refused when the package doesn't list
   the iGPU.
+- [ ] **Which package:** AMD's landing page links only the minimal-setup stub, so the lookup takes the full package from
+  that version's release notes (`…-win11-c.exe` for 26.11.2), while a card's own page may offer another variant
+  (`…-win11-b.exe` on the RX 9070 XT's page). Check that the release-notes package lists your card; if it doesn't,
+  ApexRig refuses it as the wrong card and the user falls back to "Use a file I downloaded".
