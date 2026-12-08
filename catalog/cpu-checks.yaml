@@ -34,6 +34,7 @@
   fix: >
     Install the latest AMD chipset driver for your motherboard's chipset from amd.com (Drivers and Support). It
     includes the 3D V-Cache Performance Optimizer driver. Keep Windows Game Mode on and the Xbox Game Bar app updated,
-    which the driver uses to recognise games.
+    which the driver uses to recognise games. Once it's installed, "Prefer the cache cores by default" in this
+    category can send every program to the cache CCD.
   sources:
     - https://www.amd.com/en/support/download/drivers.html

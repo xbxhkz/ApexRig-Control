@@ -37,4 +37,18 @@ public class CpuTweaksContentTests
         Catalog.Find("perf.game-dvr.disable")!.Warnings.ShouldNotContain(w => w.When == KnownConditions.CpuAmdDualCcdX3d);
         Catalog.Find("services.xbox.disable")!.Warnings.ShouldNotContain(w => w.When == KnownConditions.CpuAmdDualCcdX3d);
     }
+
+    [Fact]
+    public void X3d_prefer_cache_tweak()
+    {
+        var t = Catalog.Find("amd.x3d.prefer-cache-cores").ShouldNotBeNull();
+        t.Category.ShouldBe(CpuCategories.Amd);
+        t.Tier.ShouldBe(Tier.Advanced);
+        t.Evidence.ShouldBe(Evidence.Reported);
+        t.Restart.ShouldBe(RestartKind.Reboot);
+        t.AppliesTo.Requires.ShouldBe([KnownConditions.CpuAmdDualCcdX3d]);
+        var a = t.Actions.OfType<RegistrySetAction>().Single();
+        (a.Hive, a.Path, a.Name).ShouldBe((RegHive.Machine, @"SYSTEM\CurrentControlSet\Services\amd3dvcache\Preferences", "DefaultType"));
+        a.Value.ShouldBe(new RegistryValue(RegKind.DWord, 1u));   // 1 = cache, 0 = frequency (docs/superpowers/evidence)
+    }
 }
