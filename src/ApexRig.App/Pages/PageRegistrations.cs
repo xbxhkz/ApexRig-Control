@@ -23,7 +23,8 @@ public static class PageRegistrations
     {
         s.AddSingleton<DashboardViewModel>();
         s.AddSingleton<DashboardPage>();
-        s.AddSingleton<TweaksViewModel>();
+        s.AddSingleton(sp => new TweaksViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<ChangeSet>(),
+            sp.GetRequiredService<SettingsStore>(), sp.GetRequiredService<CheckState>()));
         s.AddSingleton<TweaksPage>();
         s.AddSingleton(sp => new HistoryViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<RevertService>(),
             set => sp.GetRequiredService<ApplyFlow>().RunAsync(set)));

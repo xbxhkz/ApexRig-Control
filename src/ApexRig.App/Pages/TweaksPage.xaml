@@ -9,6 +9,7 @@
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
@@ -25,7 +26,65 @@
             <CheckBox Content="Show not applicable" Margin="0,0,0,8" IsChecked="{Binding ShowNotApplicable}" />
         </WrapPanel>
 
-        <ItemsControl x:Name="CardList" Grid.Row="2" ItemsSource="{Binding VisibleCards}"
+        <!-- CPU checks: what ApexRig found about this processor and how to fix it (nothing to apply). At most a couple
+             per PC, so they sit above the virtualised tweak list instead of inside it. -->
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding VisibleChecks}" Margin="0,0,32,0">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <Border Margin="0,0,0,10" Padding="18,16" CornerRadius="16" Background="{StaticResource GlassFillBrush}"
+                            BorderThickness="3,0,0,0">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsProblem}" Value="True">
+                                        <Setter Property="BorderBrush" Value="{StaticResource TierCriticalBrush}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsOk}" Value="True">
+                                        <Setter Property="BorderBrush" Value="{StaticResource TierSafeBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <StackPanel>
+                            <WrapPanel>
+                                <ui:SymbolIcon Symbol="ShieldError24" FontSize="18" Margin="0,0,8,0" VerticalAlignment="Center"
+                                               Foreground="{StaticResource TierCriticalBrush}"
+                                               Visibility="{Binding IsProblem, Converter={StaticResource VisibleWhen}}" />
+                                <ui:SymbolIcon Symbol="ShieldCheckmark24" FontSize="18" Margin="0,0,8,0" VerticalAlignment="Center"
+                                               Foreground="{StaticResource TierSafeBrush}"
+                                               Visibility="{Binding IsOk, Converter={StaticResource VisibleWhen}}" />
+                                <ui:SymbolIcon Symbol="QuestionCircle24" FontSize="18" Margin="0,0,8,0" VerticalAlignment="Center"
+                                               Visibility="{Binding IsUnknown, Converter={StaticResource VisibleWhen}}" />
+                                <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                <Border Style="{StaticResource Pill}">
+                                    <TextBlock Text="Check" FontSize="11" FontWeight="SemiBold" />
+                                </Border>
+                                <Border Style="{StaticResource Pill}">
+                                    <TextBlock Text="{Binding OutcomeLabel}" FontSize="11" />
+                                </Border>
+                            </WrapPanel>
+                            <TextBlock Text="{Binding Text}" Style="{StaticResource BodyText}" Margin="0,6,0,0" />
+                            <Expander Header="How to fix" Margin="0,8,0,0" IsExpanded="{Binding IsProblem, Mode=OneTime}">
+                                <StackPanel Margin="4,6,0,4">
+                                    <TextBlock Text="{Binding Fix}" Style="{StaticResource BodyText}" Margin="0,0,0,8" />
+                                    <TextBlock Text="SOURCES" Style="{StaticResource SectionLabel}" />
+                                    <ItemsControl ItemsSource="{Binding Sources}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Style="{StaticResource BodyText}" Text="{Binding}" TextWrapping="Wrap" FontSize="12" />
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Expander>
+                        </StackPanel>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <ItemsControl x:Name="CardList" Grid.Row="3" ItemsSource="{Binding VisibleCards}"
                       VirtualizingPanel.IsVirtualizing="True"
                       VirtualizingPanel.VirtualizationMode="Recycling"
                       VirtualizingPanel.ScrollUnit="Pixel"
