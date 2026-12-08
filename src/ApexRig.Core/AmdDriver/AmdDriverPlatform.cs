@@ -42,3 +42,21 @@ public static class AmdDriverMessages
     public const string Refused = "AMD's site refused the download — try 'Use a file I downloaded'";
     public const string TooLarge = "The package is larger than 3 GB, which isn't a driver package.";
 }
+
+/// <summary>The newest Adrenalin package on AMD's drivers page. Never throws for network problems.</summary>
+public interface IAmdDriverLookup
+{
+    /// <returns>null when the page couldn't be read or no package link was found.</returns>
+    Task<AmdRelease?> NewestAsync(CancellationToken ct);
+}
+
+/// <summary>What the Driver tab needs from <see cref="AmdDriverPipeline"/>.</summary>
+public interface IAmdDriverPipeline
+{
+    event Action<AmdDriverStep, string>? Progress;
+    Task<AmdPrepared> PrepareAsync(AmdRelease? release, string? localFile, AmdCard card, string workFolder, CancellationToken ct);
+    Task<AmdDriverResult> OpenAmdInstallerAsync(AmdPrepared p, ApexRig.Core.Platform.RestorePointChoice rp, CancellationToken ct);
+    Task<AmdDriverResult> InstallAsync(AmdPrepared p, bool clean, ApexRig.Core.Platform.RestorePointChoice rp, CancellationToken ct);
+    Task<AmdDriverResult> DeepCleanAsync(AmdPrepared p, IReadOnlyList<AmdCard> allCards, DeepCleanLaunch deepClean,
+        ApexRig.Core.Platform.RestorePointChoice rp, bool suspendBitLocker, CancellationToken ct);
+}

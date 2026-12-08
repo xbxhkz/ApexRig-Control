@@ -57,7 +57,7 @@
                         Message="{Binding Warning}" IsOpen="{Binding Warning, Converter={StaticResource NotNullBool}}" />
         </StackPanel>
 
-        <TabControl x:Name="Tabs" Grid.Row="2" Margin="0,0,16,0">
+        <TabControl x:Name="Tabs" Grid.Row="2" Margin="0,0,16,0" SelectionChanged="OnTabChanged">
             <!-- CURATED: ADLX system-wide features -->
             <TabItem Header="Curated">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
@@ -257,6 +257,83 @@
                         </DockPanel>
                     </Grid>
                 </Grid>
+            </TabItem>
+
+            <!-- DRIVER: find, check and install AMD's driver (DataContext: AmdDriverViewModel, set in code-behind) -->
+            <TabItem x:Name="DriverTab" Header="Driver">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                    <StackPanel>
+                        <ui:InfoBar Title="No AMD graphics card" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
+                                    Message="ApexRig didn't find an AMD display device, so there's no AMD driver to look for."
+                                    IsOpen="{Binding IsAvailable, Converter={StaticResource Not}}" />
+
+                        <!-- Card and AMD's newest driver -->
+                        <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Padding="18,14" Margin="0,0,0,12"
+                                Visibility="{Binding IsAvailable, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap">
+                                    <Run Text="{Binding CardName, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" — installed driver " /><Run Text="{Binding InstalledVersion, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock Text="{Binding ReleaseStatus}" TextWrapping="Wrap" Margin="0,6,0,10" Foreground="{StaticResource TextSecondaryBrush}" />
+                                <WrapPanel IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}">
+                                    <ui:Button Content="Download and check" Icon="{ui:SymbolIcon ArrowDownload24}" Margin="0,0,8,8"
+                                               Command="{Binding PrepareCommand}" />
+                                    <ui:Button Content="Use a file I downloaded…" Icon="{ui:SymbolIcon FolderOpen24}" Margin="0,0,8,8"
+                                               Command="{Binding UseLocalFileCommand}" />
+                                    <ui:Button Content="Look again" Icon="{ui:SymbolIcon ArrowSync24}" Margin="0,0,8,8"
+                                               Command="{Binding FindNewestCommand}" />
+                                </WrapPanel>
+                                <DockPanel Margin="0,4,0,0">
+                                    <ui:Button DockPanel.Dock="Right" Content="Change…" Command="{Binding BrowseFolderCommand}" Margin="8,0,0,0"
+                                               IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" />
+                                    <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">
+                                        <Run Text="Working folder: " /><Run Text="{Binding WorkFolder, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding FreeSpaceText, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The checked package -->
+                        <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Padding="18,14" Margin="0,0,0,12"
+                                Visibility="{Binding Prepared, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel>
+                                <TextBlock Text="CHECKED PACKAGE" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap">
+                                    <Run Text="AMD's, fits your card · " /><Run Text="{Binding ComparisonText, Mode=OneWay}" FontWeight="SemiBold" />
+                                </TextBlock>
+                                <ui:InfoBar Title="AMD settings library missing" Severity="Warning" IsClosable="False" Margin="0,8,0,0"
+                                            Message="{Binding DriverOnlyAdlxWarning}" IsOpen="{Binding DriverOnlyAdlxWarning, Converter={StaticResource NotNullBool}}" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Install -->
+                        <ui:InfoBar Title="Critical" Severity="Error" IsClosable="False" IsOpen="True" Margin="0,0,0,8"
+                                    Message="Changes your graphics driver. A restore point is made first. If something goes wrong: Device Manager → Display adapters → your Radeon → Roll Back Driver, or restore the point." />
+                        <ui:InfoBar Title="Not switched on yet" Severity="Warning" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding InstallWarning}" IsOpen="{Binding InstallWarning, Converter={StaticResource NotNullBool}}" />
+                        <WrapPanel Margin="0,0,0,12">
+                            <ui:Button Content="Open AMD's installer" Appearance="Caution" Icon="{ui:SymbolIcon Open24}" Margin="0,0,8,8"
+                                       Command="{Binding OpenAmdInstallerCommand}" />
+                            <ui:Button Content="Install driver only" Icon="{ui:SymbolIcon Wrench24}" Margin="0,0,8,8"
+                                       Command="{Binding InstallDriverOnlyCommand}" />
+                            <ui:Button Content="Clean install" Icon="{ui:SymbolIcon Broom24}" Margin="0,0,8,8"
+                                       Command="{Binding InstallCleanCommand}" />
+                            <ui:Button Content="Deep clean, then install" Icon="{ui:SymbolIcon ShieldError24}" Margin="0,0,8,8"
+                                       Command="{Binding DeepCleanCommand}"
+                                       Visibility="{Binding DeepCleanAvailable, Converter={StaticResource VisibleWhen}}" />
+                            <ui:Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,8"
+                                       Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                        </WrapPanel>
+
+                        <ui:InfoBar Title="Done" Severity="Success" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding ResultText}" IsOpen="{Binding ResultIsSuccess}" />
+                        <ui:InfoBar Title="Stopped" Severity="Error" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding ResultText}" IsOpen="{Binding ResultIsError}" />
+                        <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Height="160"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="OnLogChanged"
+                                 Visibility="{Binding Log, Converter={StaticResource VisibleWhen}}" />
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
         </TabControl>
     </Grid>

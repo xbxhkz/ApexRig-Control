@@ -97,6 +97,13 @@ public static class Hosting
             deepClean: DeepCleanPreflight.EnabledInBuild
                 ? new DeepCleanLaunch(sp.GetRequiredService<DeepCleanPreflight>(), appExe, paths.IsPortable)
                 : null));
+        // AMD Driver tab: lookup and checks always; installing (pnputil) and AMD deep clean only when the build switch is on.
+        s.AddSingleton<ApexRig.Core.AmdDriver.IAmdDriverLookup>(_ => new ApexRig.Windows.AmdDriver.AmdDriverLookup(new System.Net.Http.HttpClientHandler()));
+        s.AddSingleton<ApexRig.Core.AmdDriver.IAmdDriverPipeline>(sp => new ApexRig.Core.AmdDriver.AmdDriverPipeline(
+            new ApexRig.Windows.AmdDriver.AmdDownloader(new System.Net.Http.HttpClientHandler()), new ApexRig.Windows.AmdDriver.AmdSignature(),
+            new ApexRig.Windows.NvidiaDriver.SevenZip(), new ApexRig.Windows.AmdDriver.PnpUtil(), new ApexRig.Windows.AmdDriver.AmdDriverStore(),
+            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(), sp.GetRequiredService<IRestorePoints>(), sp.GetRequiredService<IJournal>(),
+            SecureDirectory.EnsureAdminOnly, ApexRig.Windows.AmdDriver.AmdInstallerLauncher.StartAsync));
         // Deep clean (Driver tab): offered only when the build enables it; an earlier deep clean is always finishable.
         s.AddSingleton(sp => new DeepCleanPreflight(new UncachedConditions(), new PendingRestart(), new BitLockerSuspend(),
             new SafeBoot(), new DeepCleanService(), new DeepCleanPlatform(new ApexRig.Windows.NvidiaDriver.DriverInstaller()),

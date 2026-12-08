@@ -69,6 +69,15 @@ public static class PageRegistrations
             sp.GetRequiredService<ChangeSet>(), sp.GetRequiredService<SettingsStore>(), ApexRig.Core.Amd.AmdCatalog.LoadCurated(),
             ApexRig.Core.Amd.AmdCatalog.LoadProfileProperties(), ApexRig.Core.Amd.AmdCatalog.LoadUmdNames(),
             sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<IFileDialogs>()));
+        s.AddSingleton(sp => new ApexRig.App.Amd.AmdDriverViewModel(sp.GetRequiredService<ApexRig.Core.AmdDriver.IAmdCardInfo>(),
+            sp.GetRequiredService<IAmdSettings>(), sp.GetRequiredService<ApexRig.Core.AmdDriver.IAmdDriverLookup>(),
+            sp.GetRequiredService<ApexRig.Core.AmdDriver.IAmdDriverPipeline>(), sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(),
+            sp.GetRequiredService<IDialogService>(), sp.GetRequiredService<IFileDialogs>(), sp.GetRequiredService<CatalogState>(),
+            deepClean: ApexRig.Core.AmdDriver.AmdDriverSwitch.DeepCleanEnabled
+                ? new ApexRig.Core.NvidiaDriver.DeepClean.DeepCleanLaunch(
+                    sp.GetRequiredService<ApexRig.Core.NvidiaDriver.DeepClean.DeepCleanPreflight>(),
+                    Environment.ProcessPath ?? "", sp.GetRequiredService<ApexRig.Core.Storage.DataPaths>().IsPortable)
+                : null));
         s.AddSingleton<AmdPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();

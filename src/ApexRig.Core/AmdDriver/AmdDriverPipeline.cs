@@ -31,7 +31,7 @@ public sealed record AmdDriverResult(bool Success, bool RebootNeeded, string Mes
 public sealed class AmdDriverPipeline(
     IAmdDownloader downloader, IAmdSignature signature, IPackageExtractor extractor, IPnpUtil pnputil, IAmdDriverStore store,
     IDiskSpace disk, IRestorePoints restorePoints, IJournal journal, Action<string> secureFolder, Func<string, Task<int>> launch,
-    bool? installEnabled = null, TimeProvider? time = null, bool? deepCleanEnabled = null)
+    bool? installEnabled = null, TimeProvider? time = null, bool? deepCleanEnabled = null) : IAmdDriverPipeline
 {
     public const long MinFreeBytes = 6L * 1024 * 1024 * 1024;
     public const string Recovery =

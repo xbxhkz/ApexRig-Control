@@ -138,3 +138,39 @@ public sealed class AmdDriverStoreTests
         new AmdDriverStore().AmdDisplayPackages().ShouldAllBe(p => p.OemInf.StartsWith("oem", StringComparison.OrdinalIgnoreCase));
     }
 }
+
+public sealed class AmdDriverLookupTests
+{
+    private sealed class Stub(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        public HttpRequestMessage? Seen;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Seen = request;
+            return Task.FromResult(respond(request));
+        }
+    }
+
+    [Fact]
+    public async Task Newest_package_read_from_the_page_with_a_browser_agent()
+    {
+        var stub = new Stub(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StringContent("""<a href="https://drivers.amd.com/drivers/whql-amd-software-adrenalin-edition-25.11.1-win11.exe">x</a>"""),
+        });
+        var r = await new AmdDriverLookup(stub).NewestAsync(TestContext.Current.CancellationToken);
+        r!.Version.ShouldBe("25.11.1");
+        stub.Seen!.RequestUri.ShouldBe(AmdDriverLookup.Page);
+        stub.Seen.Headers.UserAgent.ToString().ShouldStartWith("Mozilla/5.0");
+    }
+
+    [Fact]
+    public async Task Error_status_is_null() =>
+        (await new AmdDriverLookup(new Stub(_ => new HttpResponseMessage(System.Net.HttpStatusCode.Forbidden)))
+            .NewestAsync(TestContext.Current.CancellationToken)).ShouldBeNull();
+
+    [Fact]
+    public async Task Network_failure_is_null() =>
+        (await new AmdDriverLookup(new Stub(_ => throw new HttpRequestException("offline")))
+            .NewestAsync(TestContext.Current.CancellationToken)).ShouldBeNull();
+}
