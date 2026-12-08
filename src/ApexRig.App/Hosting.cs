@@ -69,6 +69,17 @@ public static class Hosting
             ApexRig.Core.Nvidia.NvidiaCurated.LoadEmbedded(), ApexRig.Core.Nvidia.NvidiaSettingNames.LoadEmbedded(),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "nvidia-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.NvidiaTweakSource>());
+        // AMD driver settings (hidden when there's no AMD GPU). DEBUG: APEXRIG_FAKE_AMD=1 shows sample data.
+        var fakeAmd = DebugFakeAmd.Create();
+        s.AddSingleton<IAmdSettings>(_ => fakeAmd?.Settings ?? (IAmdSettings)ApexRig.Windows.Amd.AdlxSettings.Create());
+        s.AddSingleton<IAmdProfiles>(sp => fakeAmd?.Profiles
+            ?? ApexRig.Windows.Amd.AdlProfiles.Create(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "amd-profiles.json")));
+        s.AddSingleton<IAmdAdapter>(_ => fakeAmd?.Adapter ?? (IAmdAdapter)ApexRig.Windows.Amd.AmdAdapter.Create());
+        s.AddSingleton(sp => new ApexRig.Core.Dynamic.AmdTweakSource(sp.GetRequiredService<IAmdSettings>(), sp.GetRequiredService<IAmdProfiles>(),
+            sp.GetRequiredService<IAmdAdapter>(), ApexRig.Core.Amd.AmdCatalog.LoadCurated(), ApexRig.Core.Amd.AmdCatalog.LoadProfileProperties(),
+            ApexRig.Core.Amd.AmdCatalog.LoadUmdNames(),
+            new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "amd-requests.json"))));
+        s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.AmdTweakSource>());
         // NVIDIA driver builder (Driver tab): lookup, download, verify, extract, slim and install.
         s.AddSingleton<ApexRig.Core.NvidiaDriver.IGpuInfo, ApexRig.Windows.NvidiaDriver.GpuInfo>();
         s.AddSingleton<ApexRig.Core.NvidiaDriver.IDriverCatalog>(_ => new ApexRig.Core.NvidiaDriver.DriverCatalogClient(new System.Net.Http.HttpClientHandler()));
@@ -117,7 +128,8 @@ public static class Hosting
         s.AddSingleton<IJournal>(_ => new FileJournal(paths.JournalFile));
         s.AddSingleton<IActionHandler>(sp => new ActionDispatcher(
             sp.GetRequiredService<IRegistryAccess>(), sp.GetRequiredService<IServiceAccess>(),
-            sp.GetRequiredService<IScheduledTaskAccess>(), sp.GetRequiredService<IPowerAccess>(), sp.GetRequiredService<INvidiaDrs>()));
+            sp.GetRequiredService<IScheduledTaskAccess>(), sp.GetRequiredService<IPowerAccess>(), sp.GetRequiredService<INvidiaDrs>(),
+            sp.GetRequiredService<IAmdSettings>(), sp.GetRequiredService<IAmdProfiles>()));
         s.AddSingleton(sp => new BatchExecutor(
             sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IJournal>(), sp.GetRequiredService<IRestorePoints>(),
             sp.GetRequiredService<IShellControl>(), user.User, sp.GetRequiredService<TimeProvider>()));

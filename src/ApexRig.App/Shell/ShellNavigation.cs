@@ -17,12 +17,14 @@ public static class ShellNavigation
         new("Power", typeof(PowerPage), SymbolRegular.Battery1024),
         new("Interrupts", typeof(InterruptsPage), SymbolRegular.DeveloperBoard24),
         new("NVIDIA", typeof(NvidiaPage), SymbolRegular.Games24),
+        new("AMD", typeof(AmdPage), SymbolRegular.Games24),
         new("History & Restore", typeof(HistoryPage), SymbolRegular.History24),
     ];
 
-    /// <summary>The main items for this PC: the NVIDIA page only appears when an NVIDIA driver is available.</summary>
-    public static IReadOnlyList<NavItem> MainFor(bool nvidiaAvailable) =>
-        nvidiaAvailable ? Main : Main.Where(n => n.PageType != typeof(NvidiaPage)).ToList();
+    /// <summary>The main items for this PC: each GPU page only appears when that vendor's driver is available (both on a
+    /// laptop with two GPUs).</summary>
+    public static IReadOnlyList<NavItem> MainFor(bool nvidiaAvailable, bool amdAvailable) =>
+        Main.Where(n => (nvidiaAvailable || n.PageType != typeof(NvidiaPage)) && (amdAvailable || n.PageType != typeof(AmdPage))).ToList();
 
     public static IReadOnlyList<NavItem> Footer { get; } =
     [

@@ -8,16 +8,32 @@ public class ShellLayoutTests
     [Fact]
     public void Nav_order_matches_spec()
     {
-        ShellNavigation.Main.Select(n => n.Label).ShouldBe(["Dashboard", "Tweaks", "Presets", "Impact", "Power", "Interrupts", "NVIDIA", "History & Restore"]);
+        ShellNavigation.Main.Select(n => n.Label).ShouldBe(["Dashboard", "Tweaks", "Presets", "Impact", "Power", "Interrupts", "NVIDIA", "AMD", "History & Restore"]);
         ShellNavigation.Footer.Select(n => n.Label).ShouldBe(["Settings"]);
     }
 
     [Fact]
     public void Nvidia_hidden_when_unavailable()
     {
-        ShellNavigation.MainFor(nvidiaAvailable: false).Select(n => n.Label)
+        ShellNavigation.MainFor(nvidiaAvailable: false, amdAvailable: false).Select(n => n.Label)
             .ShouldBe(["Dashboard", "Tweaks", "Presets", "Impact", "Power", "Interrupts", "History & Restore"]);
-        ShellNavigation.MainFor(nvidiaAvailable: true).Single(n => n.Label == "NVIDIA").PageType.ShouldBe(typeof(NvidiaPage));
+        ShellNavigation.MainFor(nvidiaAvailable: true, amdAvailable: false).Single(n => n.Label == "NVIDIA").PageType.ShouldBe(typeof(NvidiaPage));
+    }
+
+    [Fact]
+    public void Nav_hides_amd_without_amd()
+    {
+        ShellNavigation.MainFor(nvidiaAvailable: true, amdAvailable: false).ShouldNotContain(n => n.Label == "AMD");
+        ShellNavigation.MainFor(nvidiaAvailable: false, amdAvailable: true).Single(n => n.Label == "AMD").PageType.ShouldBe(typeof(AmdPage));
+    }
+
+    [Fact]
+    public void Nav_shows_both_on_hybrid_laptop()
+    {
+        var labels = ShellNavigation.MainFor(nvidiaAvailable: true, amdAvailable: true).Select(n => n.Label).ToList();
+        labels.ShouldContain("NVIDIA");
+        labels.ShouldContain("AMD");
+        labels.IndexOf("AMD").ShouldBe(labels.IndexOf("NVIDIA") + 1);
     }
 
     [Fact]

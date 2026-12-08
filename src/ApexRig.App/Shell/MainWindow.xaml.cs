@@ -25,7 +25,8 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
 
         dialogs.Host = DialogHost;
-        _main = ShellNavigation.MainFor(services.GetRequiredService<ApexRig.Core.Platform.INvidiaDrs>().IsAvailable);
+        _main = ShellNavigation.MainFor(services.GetRequiredService<ApexRig.Core.Platform.INvidiaDrs>().IsAvailable,
+            services.GetRequiredService<ApexRig.App.Amd.AmdViewModel>().IsAvailable);
         MainNav.ItemsSource = _main;
         FooterNav.ItemsSource = ShellNavigation.Footer;
         MainNav.SelectionChanged += (_, e) => OnNavSelected(MainNav, FooterNav, e);

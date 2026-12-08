@@ -63,6 +63,11 @@ public static class PageRegistrations
             sp.GetRequiredService<ApexRig.App.Nvidia.DeepCleanSupport>(),
             () => new ApexRig.Windows.NvidiaDriver.DriverInstaller().InstalledPackages()));
         s.AddSingleton<NvidiaPage>();
+        s.AddSingleton(sp => new ApexRig.App.Amd.AmdViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<IAmdSettings>(),
+            sp.GetRequiredService<IAmdProfiles>(), sp.GetRequiredService<IAmdAdapter>(), sp.GetRequiredService<AmdTweakSource>(),
+            sp.GetRequiredService<ChangeSet>(), sp.GetRequiredService<SettingsStore>(), ApexRig.Core.Amd.AmdCatalog.LoadCurated(),
+            ApexRig.Core.Amd.AmdCatalog.LoadUmdNames(), sp.GetRequiredService<IDialogService>()));
+        s.AddSingleton<AmdPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();
     }
