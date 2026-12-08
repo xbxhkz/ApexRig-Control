@@ -19,6 +19,13 @@
   breaks:
     - feature: Game-time resource prioritization
       detail: Background apps compete equally with the game for CPU time.
+  warnings:
+    - when: cpu.amdDualCcdX3d
+      severity: medium
+      message: >-
+        Your AMD X3D processor relies on Windows Game Mode to recognise games, so AMD's 3D V-Cache driver can move
+        them onto the cores with the extra cache. With Game Mode off, games may run on the other cores and lose
+        performance.
   actions:
     - registry.set: { hive: user, path: 'Software\Microsoft\GameBar', name: AutoGameModeEnabled, type: dword, value: 0, default: absent }
 

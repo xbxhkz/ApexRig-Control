@@ -26,4 +26,15 @@ public class CpuTweaksContentTests
         foreach (var t in Catalog.Tweaks.Where(t => t.Category == CpuCategories.Amd))
             t.AppliesTo.Requires.ShouldContain(r => r == KnownConditions.CpuAmd || r == KnownConditions.CpuAmdDualCcdX3d, t.Id);
     }
+
+    [Fact]
+    public void X3d_warning_on_game_detection_tweaks()
+    {
+        var w = Catalog.Find("perf.game-mode.disable")!.Warnings.Single(w => w.When == KnownConditions.CpuAmdDualCcdX3d);
+        w.Severity.ShouldBe(Severity.Medium);
+        w.Message.ShouldContain("Game Mode");
+        // Capture and Xbox Live sign-in don't decide which CCD a game runs on: no warning there.
+        Catalog.Find("perf.game-dvr.disable")!.Warnings.ShouldNotContain(w => w.When == KnownConditions.CpuAmdDualCcdX3d);
+        Catalog.Find("services.xbox.disable")!.Warnings.ShouldNotContain(w => w.When == KnownConditions.CpuAmdDualCcdX3d);
+    }
 }
