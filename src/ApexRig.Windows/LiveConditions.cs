@@ -65,9 +65,8 @@ public sealed class LiveConditions : ILiveConditions
                 KnownConditions.HypervisorPresent =>
                     Wmi(@"root\cimv2", "SELECT HypervisorPresent FROM Win32_ComputerSystem")
                         .Any(o => o["HypervisorPresent"] is true),
-                KnownConditions.NvidiaPresent =>
-                    Wmi(@"root\cimv2", "SELECT PNPDeviceID FROM Win32_VideoController")
-                        .Any(o => (o["PNPDeviceID"] as string)?.Contains("VEN_10DE", StringComparison.OrdinalIgnoreCase) == true),
+                KnownConditions.NvidiaPresent => VideoControllerFrom("VEN_10DE"),
+                KnownConditions.AmdPresent => VideoControllerFrom("VEN_1002"),
                 _ => false,
             };
         }
@@ -83,6 +82,11 @@ public sealed class LiveConditions : ILiveConditions
         NetworkInterface.GetAllNetworkInterfaces().Where(n => n.NetworkInterfaceType == NetworkInterfaceType.Wireless80211);
 
     private static string SystemDrive() => Environment.GetEnvironmentVariable("SystemDrive") ?? "C:";
+
+    /// <summary>A display adapter whose PNP device id names this PCI vendor (VEN_10DE NVIDIA, VEN_1002 AMD).</summary>
+    private static bool VideoControllerFrom(string vendor) =>
+        Wmi(@"root\cimv2", "SELECT PNPDeviceID FROM Win32_VideoController")
+            .Any(o => (o["PNPDeviceID"] as string)?.Contains(vendor, StringComparison.OrdinalIgnoreCase) == true);
 
     private static List<ManagementBaseObject> Wmi(string scope, string query)
     {

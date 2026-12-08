@@ -86,6 +86,7 @@ public sealed partial class TweakCardViewModel : ObservableObject
             KnownConditions.HasWifiAdapter => "Wi-Fi adapter not found",
             KnownConditions.IsLaptop => "Only for laptops and tablets",
             KnownConditions.NvidiaPresent => "NVIDIA graphics not found",
+            KnownConditions.AmdPresent => "AMD graphics not found",
             KnownConditions.HypervisorPresent => "Hyper-V / virtualization is not in use",
             KnownConditions.BitlockerOn => "BitLocker is not on",
             KnownConditions.CpuIntel => "Only for Intel processors",
