@@ -24,7 +24,7 @@ public sealed class AmdViewModelTests : IDisposable
         _source = new AmdTweakSource(s, _profiles, _adapter, AmdCatalog.LoadCurated(), AmdCatalog.LoadProfileProperties(), AmdCatalog.LoadUmdNames());
         _w = new TestWorld(_amd, _profiles, [_source]);
         return new AmdViewModel(_w.State, s, _profiles, _adapter, _source, _w.Set, _w.Settings, AmdCatalog.LoadCurated(),
-            AmdCatalog.LoadUmdNames(), _dialogs);
+            AmdCatalog.LoadProfileProperties(), AmdCatalog.LoadUmdNames(), _dialogs, new ApexRig.App.Tests.Presets.FakeFiles());
     }
 
     public void Dispose() => _w?.Dispose();

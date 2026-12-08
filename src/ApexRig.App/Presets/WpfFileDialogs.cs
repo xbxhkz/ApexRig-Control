@@ -17,6 +17,12 @@ public sealed class WpfFileDialogs(DialogService dialogs) : IFileDialogs
         return Task.FromResult(d.ShowDialog() == true ? d.FileName : null);
     }
 
+    public Task<string?> OpenExe()
+    {
+        var d = new OpenFileDialog { Filter = "Programs (*.exe)|*.exe", Title = "Pick the game's program", CheckFileExists = true };
+        return Task.FromResult(d.ShowDialog() == true ? d.FileName : null);
+    }
+
     public Task<string?> PickFolder(string title, string? initial)
     {
         var d = new OpenFolderDialog { Title = title, Multiselect = false };

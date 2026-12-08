@@ -100,6 +100,12 @@ public sealed class AmdTweakSource : IDynamicTweakSource
         }
     }
 
+    /// <summary>The games with requests (normalised file names).</summary>
+    public IReadOnlyList<string> RequestedGames()
+    {
+        lock (_gate) return [.. _games.Keys];
+    }
+
     /// <summary>The game's requested field values (null = reset), for the Games tab.</summary>
     public IReadOnlyDictionary<(AmdFeature Feature, string Field), int?> GameRequests(string exe)
     {

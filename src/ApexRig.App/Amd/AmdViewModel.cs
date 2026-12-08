@@ -1,5 +1,6 @@
 using ApexRig.App.Apply;
 using ApexRig.App.Nvidia;
+using ApexRig.App.Presets;
 using ApexRig.App.Services;
 using ApexRig.Core.Amd;
 using ApexRig.Core.Catalog;
@@ -32,9 +33,11 @@ public sealed partial class AmdViewModel : ObservableObject
     private List<AmdRawRow> _allRaw = [];
 
     public AmdViewModel(CatalogState state, IAmdSettings amd, IAmdProfiles profiles, IAmdAdapter adapter, AmdTweakSource source,
-        ChangeSet pending, SettingsStore settings, IReadOnlyList<AmdCuratedSetting> curated, IReadOnlyList<AmdUmdName> umdNames,
-        IDialogService dialogs)
+        ChangeSet pending, SettingsStore settings, IReadOnlyList<AmdCuratedSetting> curated, IReadOnlyList<AmdProfileProperty> properties,
+        IReadOnlyList<AmdUmdName> umdNames, IDialogService dialogs, IFileDialogs files)
     {
+        _properties = properties;
+        _files = files;
         _state = state;
         _amd = amd;
         Profiles = profiles;
@@ -168,6 +171,7 @@ public sealed partial class AmdViewModel : ObservableObject
         CuratedRows = CuratedAvailable ? BuildCurated() : [];
         _allRaw = ExploreAvailable ? BuildRaw() : [];
         ApplyFilter();
+        ReloadGames();
     }
 
     private List<AmdFeatureRow> BuildCurated()
@@ -250,5 +254,6 @@ public sealed partial class AmdViewModel : ObservableObject
     {
         foreach (var r in CuratedRows) r.IsPending = _pending.Items.ContainsKey(AmdTweakSource.GlobalId(r.Feature));
         foreach (var r in _allRaw) r.IsPending = _pending.Items.ContainsKey(AmdTweakSource.UmdId(r.Name));
+        UpdateGamesPending();
     }
 }

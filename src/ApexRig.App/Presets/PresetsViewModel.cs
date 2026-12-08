@@ -17,6 +17,10 @@ public interface IFileDialogs
 
     /// <returns>null when the user cancels.</returns>
     Task<string?> PickFolder(string title, string? initial);
+
+    /// <summary>Picks a program (.exe), e.g. a game for the AMD Games tab.</summary>
+    /// <returns>null when the user cancels.</returns>
+    Task<string?> OpenExe();
 }
 
 /// <summary>
