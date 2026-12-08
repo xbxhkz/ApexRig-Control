@@ -15,8 +15,11 @@ public sealed class RegistryAccess(InteractiveUser? user) : IRegistryAccess
         using var key = OpenBase(hive).OpenSubKey(FullPath(hive, path), writable: false);
         if (key is null || !key.GetValueNames().Contains(name, StringComparer.OrdinalIgnoreCase)) return null;
         var kind = key.GetValueKind(name);
-        var data = key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
-        return (kind, data) switch
+        return FromRaw(kind, key.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames));
+    }
+
+    internal static RegistryValue FromRaw(RegistryValueKind kind, object? data) =>
+        (kind, data) switch
         {
             (RegistryValueKind.String, string s) => new RegistryValue(RegKind.String, s),
             (RegistryValueKind.ExpandString, string s) => new RegistryValue(RegKind.ExpandString, s),
@@ -26,7 +29,6 @@ public sealed class RegistryAccess(InteractiveUser? user) : IRegistryAccess
             (_, byte[] b) => new RegistryValue(RegKind.Binary, b),
             _ => new RegistryValue(RegKind.Binary, Array.Empty<byte>()),
         };
-    }
 
     public void Write(RegHive hive, string path, string name, RegistryValue value)
     {
