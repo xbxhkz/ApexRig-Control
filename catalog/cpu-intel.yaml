@@ -1,0 +1,28 @@
+# Intel CPU — tweaks only for Intel processors. Checks for Intel processors live in cpu-checks.yaml.
+
+- id: intel.hybrid.prefer-performance-cores
+  title: Prefer performance cores for busy threads
+  category: Intel CPU
+  subcategory: Scheduling
+  tags: [p-cores, e-cores, hybrid, thread director, scheduling]
+  tier: advanced
+  evidence: disputed
+  reversibility: exact
+  restart: none
+  affects: [Gaming, Power]
+  description: >
+    On Intel processors with performance (P) and efficiency (E) cores, tells Windows to prefer P-cores for both
+    longer-running and short-running threads while plugged in, through the active power plan's hidden heterogeneous
+    scheduling policies. On battery Windows keeps deciding automatically.
+  implications: >
+    Some games run steadier when their threads stay on P-cores, but Windows' default (Automatic, guided by Intel
+    Thread Director) already does this well in most games, and results vary by game. Uses more power and runs a
+    little warmer when plugged in. Measure with the Impact page before and after.
+  breaks:
+    - feature: Background efficiency
+      detail: Background work that Windows would have put on E-cores may run on P-cores instead, using more power.
+  appliesTo:
+    requires: [cpu.intelHybrid]
+  actions:
+    - powercfg.setting: { scheme: active, subgroup: 54533251-82be-4824-96c1-47b60b740d00, setting: 93b8b6dc-0698-4d1c-9ee4-0644e900c85d, ac: 2, dc: 5, default: { ac: 5, dc: 5 } }
+    - powercfg.setting: { scheme: active, subgroup: 54533251-82be-4824-96c1-47b60b740d00, setting: bae08b81-2d5e-4688-ad6a-13243356654b, ac: 2, dc: 5, default: { ac: 5, dc: 5 } }

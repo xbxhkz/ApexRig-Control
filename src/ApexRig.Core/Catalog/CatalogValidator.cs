@@ -13,11 +13,21 @@ public static class KnownConditions
     public const string BitlockerOn = "security.bitlockerOn";
     public const string HypervisorPresent = "virtualization.hypervisorPresent";
     public const string NvidiaPresent = "gpu.nvidiaPresent";
+    public const string CpuIntel = "cpu.intel";
+    public const string CpuAmd = "cpu.amd";
+    public const string CpuIntelHybrid = "cpu.intelHybrid";
+    public const string CpuAmdDualCcdX3d = "cpu.amdDualCcdX3d";
+    public const string CpuAmdVcacheDriver = "cpu.amdVcacheDriver";
+    public const string CpuRaptorLakeDesktop = "cpu.raptorLakeDesktop";
 
-    public static IReadOnlySet<string> All { get; } = new HashSet<string>(StringComparer.Ordinal)
+    /// <summary>The conditions about the CPU, evaluated by <see cref="Cpu.CpuConditions"/>.</summary>
+    public static IReadOnlySet<string> Cpu { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
-        ActiveIsWifi, HasWifiAdapter, IsLaptop, OnBattery, BitlockerOn, HypervisorPresent, NvidiaPresent,
+        CpuIntel, CpuAmd, CpuIntelHybrid, CpuAmdDualCcdX3d, CpuAmdVcacheDriver, CpuRaptorLakeDesktop,
     };
+
+    public static IReadOnlySet<string> All { get; } = new HashSet<string>(
+        [ActiveIsWifi, HasWifiAdapter, IsLaptop, OnBattery, BitlockerOn, HypervisorPresent, NvidiaPresent, .. Cpu], StringComparer.Ordinal);
 }
 
 public static partial class CatalogValidator

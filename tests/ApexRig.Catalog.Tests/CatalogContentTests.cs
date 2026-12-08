@@ -137,6 +137,8 @@ public class CatalogContentTests
         ["Performance & Gaming"] = "perf",
         ["GPU & Display"] = "gpu",
         ["Input"] = "input",
+        ["Intel CPU"] = "intel",
+        ["AMD CPU"] = "amd",
         ["Services"] = "services",
         ["Scheduled Tasks"] = "tasks",
         ["Network"] = "network",

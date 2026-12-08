@@ -5,6 +5,7 @@ using ApexRig.Core.Journal;
 using ApexRig.Core.Storage;
 using ApexRig.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 
 namespace ApexRig.App.Pages;
 
@@ -12,8 +13,13 @@ public sealed partial class DashboardViewModel : ObservableObject
 {
     private readonly CatalogState _state;
 
-    public DashboardViewModel(CatalogState state, WindowsInfo windows, UserContext user, DataPaths paths, UpdateService updates)
+    private readonly CheckState _checks;
+
+    public DashboardViewModel(CatalogState state, WindowsInfo windows, UserContext user, DataPaths paths, UpdateService updates,
+        CheckState checks)
     {
+        _checks = checks;
+        checks.Changed += (_, _) => UpdateCheckNote();
         Updates = updates;
         _state = state;
         WindowsText = $"Windows 11 {windows.DisplayVersion} (build {windows.Build}) · {windows.Edition}";
@@ -22,6 +28,28 @@ public sealed partial class DashboardViewModel : ObservableObject
         DataText = paths.IsPortable ? $"Portable — {paths.Root}" : $"Installed — {paths.Root}";
         state.Refreshed += (_, _) => Update();
         Update();
+        UpdateCheckNote();
+    }
+
+    /// <summary>Raised by "Open" on the CPU check note: the shell opens Tweaks on that category.</summary>
+    public event EventHandler<string>? OpenCategoryRequested;
+
+    [ObservableProperty] public partial string? CheckNoteText { get; private set; }
+    [ObservableProperty] public partial string? CheckNoteCategory { get; private set; }
+    public bool HasCheckNote => CheckNoteText is not null;
+
+    [RelayCommand]
+    private void OpenCheck()
+    {
+        if (CheckNoteCategory is { } c) OpenCategoryRequested?.Invoke(this, c);
+    }
+
+    private void UpdateCheckNote()
+    {
+        var note = CheckNote.From(_checks.Visible);
+        CheckNoteText = note?.Text;
+        CheckNoteCategory = note?.Category;
+        OnPropertyChanged(nameof(HasCheckNote));
     }
 
     /// <summary>"Hello, alex" from "PClex" or "alex@contoso.com"; "Hello" when unknown.</summary>

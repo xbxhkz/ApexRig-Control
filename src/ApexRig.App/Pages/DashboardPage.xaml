@@ -13,6 +13,18 @@
                         Message="A previous apply was interrupted. Open History &amp; Restore to review and revert it."
                         IsOpen="{Binding HasIncompleteChanges}" />
 
+            <!-- A CPU check found a problem: one line, linking to the check in its Tweaks category. -->
+            <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16" Padding="20,14" BorderThickness="3,0,0,0"
+                    BorderBrush="{StaticResource TierCriticalBrush}"
+                    Visibility="{Binding HasCheckNote, Converter={StaticResource VisibleWhen}}">
+                <DockPanel>
+                    <ui:Button DockPanel.Dock="Right" Content="Open" Appearance="Primary" Margin="12,0,0,0"
+                               VerticalAlignment="Center" Command="{Binding OpenCheckCommand}" />
+                    <TextBlock Text="{Binding CheckNoteText}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
+                               TextWrapping="Wrap" />
+                </DockPanel>
+            </Border>
+
             <!-- Opt-in update check (only when the build enables it). Glass cards, not InfoBars: this WPF-UI
                  InfoBar doesn't render extra content, so its buttons would be invisible. -->
             <Border Style="{StaticResource GlassCard}" Margin="0,0,0,16" Padding="20,14"

@@ -88,6 +88,12 @@ public sealed partial class TweakCardViewModel : ObservableObject
             KnownConditions.NvidiaPresent => "NVIDIA graphics not found",
             KnownConditions.HypervisorPresent => "Hyper-V / virtualization is not in use",
             KnownConditions.BitlockerOn => "BitLocker is not on",
+            KnownConditions.CpuIntel => "Only for Intel processors",
+            KnownConditions.CpuAmd => "Only for AMD processors",
+            KnownConditions.CpuIntelHybrid => "Only for Intel processors with performance and efficiency cores",
+            KnownConditions.CpuAmdDualCcdX3d => "Only for AMD Ryzen X3D processors with two CCDs",
+            KnownConditions.CpuAmdVcacheDriver => "Needs AMD's 3D V-Cache driver (part of AMD's chipset driver)",
+            KnownConditions.CpuRaptorLakeDesktop => "Only for Intel 13th/14th Gen desktop processors",
             _ => "Not applicable to this PC",
         };
 }

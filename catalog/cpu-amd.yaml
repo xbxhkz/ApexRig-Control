@@ -1,0 +1,29 @@
+# AMD CPU — tweaks only for AMD processors. Checks for AMD processors live in cpu-checks.yaml.
+
+# Owner-gated (phase 8 plan, Task 8): AMD doesn't document DefaultType. Evidence for 1 = cache / 0 = frequency is in
+# docs/superpowers/evidence/2026-12-08-amd3dvcache-defaulttype.md; untested on real hardware.
+- id: amd.x3d.prefer-cache-cores
+  title: Prefer the cache cores by default
+  category: AMD CPU
+  subcategory: Scheduling
+  tags: [x3d, v-cache, ccd, cache, scheduling]
+  tier: advanced
+  evidence: reported
+  reversibility: exact
+  restart: reboot
+  affects: [Gaming]
+  description: >
+    On Ryzen X3D processors with two CCDs, tells AMD's 3D V-Cache driver to prefer the CCD with the extra cache for
+    every program, not only the ones Windows recognises as games. AMD doesn't document this setting; ApexRig uses the
+    value community tools use.
+  implications: >
+    Programs Windows doesn't recognise as games (some launchers, emulators, simulators) also run on the cache CCD,
+    which helps cache-hungry ones. Work that likes high clock speeds (compiling, encoding) can run slower, because the
+    cache CCD clocks lower. Needs the BIOS option "CPPC Dynamic Preferred Cores" set to Auto or Driver.
+  breaks:
+    - feature: Highest clock speeds for desktop work
+      detail: Non-game programs default to the lower-clocked cache CCD.
+  appliesTo:
+    requires: [cpu.amdDualCcdX3d, cpu.amdVcacheDriver]   # never write Preferences without AMD's driver (it would create a stub service key)
+  actions:
+    - registry.set: { hive: machine, path: 'SYSTEM\CurrentControlSet\Services\amd3dvcache\Preferences', name: DefaultType, type: dword, value: 1, default: { type: dword, value: 0 } }

@@ -3,6 +3,7 @@ using System.Management;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using ApexRig.Core.Catalog;
+using ApexRig.Core.Cpu;
 using ApexRig.Core.Platform;
 using ApexRig.Windows.Native;
 
@@ -15,7 +16,20 @@ namespace ApexRig.Windows;
 public sealed class LiveConditions : ILiveConditions
 {
     private static readonly ushort[] PortableChassis = [8, 9, 10, 14, 30, 31, 32];
+    private static readonly Lazy<CpuReference> EmbeddedCpuReference = new(CpuReferences.LoadEmbedded);
     private readonly ConcurrentDictionary<string, Lazy<bool>> _cache = new(StringComparer.Ordinal);
+    private readonly ICpuInfo _cpu;
+    private readonly CpuReference? _cpuReference;
+
+    /// <summary>This PC, with the CPU read once per app run (<see cref="CpuInfo.Shared"/>).</summary>
+    public LiveConditions() : this(CpuInfo.Shared, null) { }
+
+    /// <param name="cpuReference">Null: the embedded catalog/cpu-reference.yaml.</param>
+    public LiveConditions(ICpuInfo cpu, CpuReference? cpuReference)
+    {
+        _cpu = cpu;
+        _cpuReference = cpuReference;
+    }
 
     public void Reset() => _cache.Clear();
 
@@ -23,6 +37,8 @@ public sealed class LiveConditions : ILiveConditions
     {
         if (!KnownConditions.All.Contains(conditionId))
             throw new ArgumentException($"Unknown condition '{conditionId}'.", nameof(conditionId));
+        if (KnownConditions.Cpu.Contains(conditionId))
+            return CpuConditions.Evaluate(conditionId, _cpu.Facts, _cpuReference ?? EmbeddedCpuReference.Value);
         return _cache.GetOrAdd(conditionId, id => new Lazy<bool>(() => Evaluate(id))).Value;
     }
 

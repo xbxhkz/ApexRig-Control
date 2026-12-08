@@ -10,14 +10,22 @@ public enum PowerValueKind { Percent, Seconds, Choice }
 /// <summary>One curated power plan setting: what it is, what changing it costs, and what ApexRig suggests.</summary>
 public sealed record PowerSettingRef(string Key, string Title, Guid Subgroup, Guid Setting, PowerValueKind Kind,
     string Description, string Implications, IReadOnlyList<BreakItem> Breaks, Tier Tier,
-    IReadOnlyList<(uint Value, string Label)> Choices, uint? ApexRecommendedAc, uint? ApexRecommendedDc, bool HiddenByDefault);
+    IReadOnlyList<(uint Value, string Label)> Choices, uint? ApexRecommendedAc, uint? ApexRecommendedDc, bool HiddenByDefault)
+{
+    /// <summary>Conditions this PC must meet for the setting to be offered (e.g. <c>cpu.intelHybrid</c>).</summary>
+    public IReadOnlyList<string> Requires { get; init; } = [];
+}
 
 /// <summary>Loads catalog/power-settings.yaml. Unknown keys are rejected with file and line, like the tweak catalog.</summary>
 public static class PowerSettingsReference
 {
     public const string ResourceName = "reference/power-settings.yaml";
     private static readonly HashSet<string> Allowed =
-        ["key", "title", "subgroup", "setting", "kind", "tier", "description", "implications", "breaks", "choices", "recommended", "hidden"];
+        ["key", "title", "subgroup", "setting", "kind", "tier", "description", "implications", "breaks", "choices", "recommended", "hidden", "requires"];
+
+    /// <summary>The settings this PC meets every requirement of.</summary>
+    public static IReadOnlyList<PowerSettingRef> For(IReadOnlyList<PowerSettingRef> reference, ApexRig.Core.Platform.ILiveConditions conditions) =>
+        reference.Where(r => r.Requires.All(conditions.IsTrue)).ToList();
 
     public static IReadOnlyList<PowerSettingRef> LoadEmbedded()
     {
@@ -81,7 +89,15 @@ public static class PowerSettingsReference
             result.Add(new PowerSettingRef(Str(m, "key"), Str(m, "title"), G("subgroup"), G("setting"), kind,
                 Str(m, "description").Trim(), Str(m, "implications").Trim(),
                 Maps("breaks").Select(b => new BreakItem(Str(b, "feature"), Str(b, "detail").Trim())).ToList(),
-                E<Tier>("tier"), choices, recAc, recDc, hidden));
+                E<Tier>("tier"), choices, recAc, recDc, hidden)
+            {
+                Requires = Opt(m, "requires") switch
+                {
+                    null => [],
+                    YamlSequenceNode seq => seq.Select(n => n is YamlScalarNode { Value: { } v } ? v : throw Error(n.Start, "'requires' entries must be text")).ToList(),
+                    var n => throw Error(n.Start, "'requires' must be a list"),
+                },
+            });
         }
         return result;
     }

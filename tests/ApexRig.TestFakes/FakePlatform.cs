@@ -19,3 +19,9 @@ public sealed class FakeConditions : ILiveConditions
     public bool IsTrue(string conditionId) =>
         _values.TryGetValue(conditionId, out var v) ? v : throw new ArgumentException($"unknown condition {conditionId}");
 }
+
+/// <summary>A CPU for tests: set <see cref="Facts"/> to the processor the test needs.</summary>
+public sealed class FakeCpuInfo : ApexRig.Core.Platform.ICpuInfo
+{
+    public ApexRig.Core.Cpu.CpuFacts Facts { get; set; } = ApexRig.Core.Cpu.CpuFacts.Unknown;
+}

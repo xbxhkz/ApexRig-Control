@@ -17,10 +17,10 @@ public class CatalogValidatorTests
         V(Safe("a.b"), Critical("c.d").DependsOn("a.b").Warn("network.activeIsWifi")).ShouldBeEmpty();
 
     [Fact]
-    public void KnownConditions_has_exactly_the_seven_plan_conditions() =>
-        KnownConditions.All.OrderBy(x => x).ShouldBe(new[]
+    public void KnownConditions_has_exactly_the_plan_conditions() =>
+        KnownConditions.All.OrderBy(x => x, StringComparer.Ordinal).ShouldBe(new[]
         {
-            "gpu.nvidiaPresent", "hardware.hasWifiAdapter", "network.activeIsWifi", "power.isLaptop",
+            "cpu.amd", "cpu.amdDualCcdX3d", "cpu.amdVcacheDriver", "cpu.intel", "cpu.intelHybrid", "cpu.raptorLakeDesktop", "gpu.nvidiaPresent", "hardware.hasWifiAdapter", "network.activeIsWifi", "power.isLaptop",
             "power.onBattery", "security.bitlockerOn", "virtualization.hypervisorPresent",
         });
 

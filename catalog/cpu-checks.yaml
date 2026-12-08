@@ -1,0 +1,40 @@
+# CPU checks: cards that tell people something about their processor and how to fix it. Nothing here is applied.
+# The text lives here; the logic lives in src/ApexRig.Core/Cpu/CpuChecks.cs, keyed by id. Every claim is sourced.
+
+- id: check.intel.raptor-lake-vmin
+  title: 13th/14th Gen instability fix (microcode 0x12F)
+  category: Intel CPU
+  requires: [cpu.raptorLakeDesktop]
+  severity: high
+  problem: >
+    Your processor is one of Intel's 13th/14th Gen desktop models with the "Vmin Shift Instability" issue, which can
+    cause crashes and, over time, permanent damage. Intel's fix is microcode 0x12F or later, and this PC is running
+    an older microcode.
+  ok: >
+    Your processor either isn't affected by Intel's 13th/14th Gen instability issue or already runs Intel's fix
+    (microcode 0x12F or later).
+  fix: >
+    Update the BIOS from your motherboard maker's support page to a version that includes Intel microcode 0x12F or
+    later, then load the "Intel Default Settings" profile in the BIOS. Intel has also extended the warranty on
+    affected processors by two years.
+  sources:
+    - https://www.intel.com/content/www/us/en/support/articles/000102331/processors.html
+    - https://community.intel.com/t5/Mobile-and-Desktop-Processors/Intel-Core-13th-and-14th-Gen-Vmin-Shift-Instabilty-Update-New/m-p/1686948
+
+- id: check.amd.vcache-driver
+  title: AMD 3D V-Cache driver
+  category: AMD CPU
+  requires: [cpu.amdDualCcdX3d]
+  severity: medium
+  problem: >
+    Your Ryzen X3D processor has two CCDs, and AMD's 3D V-Cache driver isn't installed. That driver moves games onto
+    the CCD with the extra cache; without it, games may run on the other CCD and lose performance.
+  ok: >
+    AMD's 3D V-Cache driver is installed, so games can be moved onto the CCD with the extra cache.
+  fix: >
+    Install the latest AMD chipset driver for your motherboard's chipset from amd.com (Drivers and Support). It
+    includes the 3D V-Cache Performance Optimizer driver. Keep Windows Game Mode on and the Xbox Game Bar app updated,
+    which the driver uses to recognise games. Once it's installed, "Prefer the cache cores by default" in this
+    category can send every program to the cache CCD.
+  sources:
+    - https://www.amd.com/en/support/download/drivers.html

@@ -46,7 +46,8 @@ public static class Hosting
         s.AddSingleton<IPowerAccess, PowerAccess>();
         // Requests persist in the data folder so History can still undo them after a restart (review C1).
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.PowerTweakSource(sp.GetRequiredService<IPowerAccess>(),
-            ApexRig.Core.Dynamic.PowerSettingsReference.LoadEmbedded(),
+            ApexRig.Core.Dynamic.PowerSettingsReference.For(ApexRig.Core.Dynamic.PowerSettingsReference.LoadEmbedded(),
+                sp.GetRequiredService<LiveConditions>()),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "power-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.PowerTweakSource>());
         s.AddSingleton<IDeviceInventory, DeviceInventory>();
@@ -100,7 +101,17 @@ public static class Hosting
         s.AddSingleton<IShellControl>(_ => new ShellControl(user.User));
         s.AddSingleton<WindowsInfo>();
         s.AddSingleton<IWindowsInfo>(sp => sp.GetRequiredService<WindowsInfo>());
-        s.AddSingleton<LiveConditions>();
+        s.AddSingleton<ICpuInfo>(DebugFakeCpu() ?? (ICpuInfo)CpuInfo.Shared);
+        s.AddSingleton(_ => ApexRig.Core.Cpu.CpuReferences.LoadEmbedded());
+        s.AddSingleton(sp => new LiveConditions(sp.GetRequiredService<ICpuInfo>(),
+            sp.GetRequiredService<ApexRig.Core.Cpu.CpuReference>()));
+        s.AddSingleton(sp =>
+        {
+            var checks = new CheckState(sp.GetRequiredService<ICpuInfo>(), sp.GetRequiredService<ApexRig.Core.Cpu.CpuReference>(),
+                ApexRig.Core.Cpu.CheckCatalog.LoadEmbedded(), sp.GetRequiredService<LiveConditions>());
+            sp.GetRequiredService<CatalogState>().Refreshed += (_, _) => checks.Refresh();   // re-run with the catalog
+            return checks;
+        });
         s.AddSingleton<ILiveConditions>(sp => sp.GetRequiredService<LiveConditions>());
         s.AddSingleton<IRestorePoints, RestorePoints>();
         s.AddSingleton<IJournal>(_ => new FileJournal(paths.JournalFile));
@@ -129,6 +140,32 @@ public static class Hosting
         s.AddSingleton<MainWindowViewModel>();
         s.AddSingleton<MainWindow>();
         return builder.Build();
+    }
+
+    /// <summary>
+    /// Debug builds only, for screenshots of the CPU categories and checks on hardware this PC doesn't have:
+    /// <c>APEXRIG_FAKE_CPU=GenuineIntel|14th Gen Intel(R) Core(TM) i9-14900K|0x129|hybrid|</c>
+    /// (vendor id | name | microcode | "hybrid" or empty | V-Cache service "true"/"false"/empty).
+    /// </summary>
+    private static ICpuInfo? DebugFakeCpu()
+    {
+#if DEBUG
+        if (Environment.GetEnvironmentVariable("APEXRIG_FAKE_CPU") is not { Length: > 0 } spec) return null;
+        var p = spec.Split('|');
+        if (p.Length != 5) return null;
+        uint? microcode = p[2].StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            && uint.TryParse(p[2][2..], System.Globalization.NumberStyles.HexNumber, null, out var mc) ? mc : null;
+        bool? vcache = bool.TryParse(p[4], out var v) ? v : null;
+        var facts = new ApexRig.Core.Cpu.CpuFacts(ApexRig.Core.Cpu.CpuModel.VendorFrom(p[0]), p[1], microcode, p[3] == "hybrid", vcache);
+        return new FixedCpu(facts);
+#else
+        return null;
+#endif
+    }
+
+    private sealed class FixedCpu(ApexRig.Core.Cpu.CpuFacts facts) : ICpuInfo
+    {
+        public ApexRig.Core.Cpu.CpuFacts Facts => facts;
     }
 
     /// <summary>Live conditions read afresh every time (the shared instance caches until the catalog refreshes, so it could
