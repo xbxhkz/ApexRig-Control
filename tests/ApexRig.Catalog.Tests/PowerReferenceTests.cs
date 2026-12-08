@@ -8,9 +8,9 @@ public class PowerReferenceTests
     private static readonly IReadOnlyList<PowerSettingRef> Refs = PowerSettingsReference.LoadEmbedded();
 
     [Fact]
-    public void Reference_loads_ten_settings_with_unique_keys()
+    public void Reference_loads_twelve_settings_with_unique_keys()
     {
-        Refs.Count.ShouldBe(10);
+        Refs.Count.ShouldBe(12);
         Refs.Select(r => r.Key).ShouldBeUnique();
         Refs.Select(r => (r.Subgroup, r.Setting)).ShouldBeUnique();
     }
@@ -45,12 +45,13 @@ public class PowerReferenceTests
     public void Tiers_and_recommendations_match_spec()
     {
         Refs.Where(r => r.Tier == Tier.Advanced).Select(r => r.Key)
-            .ShouldBe(["cpu-min-state", "cpu-max-state", "cpu-boost-mode", "core-parking-min", "energy-perf-pref"], ignoreOrder: true);
+            .ShouldBe(["cpu-min-state", "cpu-max-state", "cpu-boost-mode", "core-parking-min", "energy-perf-pref",
+                "hetero-sched-policy", "hetero-short-sched-policy"], ignoreOrder: true);
         var min = Refs.Single(r => r.Key == "cpu-min-state");
         (min.ApexRecommendedAc, min.ApexRecommendedDc).ShouldBe((100u, 5u));
         Refs.Single(r => r.Key == "sleep-after").ApexRecommendedAc.ShouldBeNull();
         Refs.Where(r => r.HiddenByDefault).Select(r => r.Key)
-            .ShouldBe(["cpu-boost-mode", "core-parking-min", "energy-perf-pref"], ignoreOrder: true);
+            .ShouldBe(["cpu-boost-mode", "core-parking-min", "energy-perf-pref", "hetero-sched-policy", "hetero-short-sched-policy"], ignoreOrder: true);
     }
 
     [Fact]
@@ -58,5 +59,41 @@ public class PowerReferenceTests
     {
         Refs.Single(r => r.Key == "core-parking-min").Description.ShouldContain("disputed", Case.Insensitive);
         Refs.Single(r => r.Key == "cpu-boost-mode").Implications.ShouldContain("heat", Case.Insensitive);
+    }
+
+    [Fact]
+    public void Hybrid_scheduling_settings_need_an_intel_hybrid_cpu()
+    {
+        foreach (var key in new[] { "hetero-sched-policy", "hetero-short-sched-policy" })
+        {
+            var r = Refs.Single(r => r.Key == key);
+            r.Requires.ShouldBe([KnownConditions.CpuIntelHybrid]);
+            r.Kind.ShouldBe(PowerValueKind.Choice);
+            r.Choices.Select(c => c.Value).ShouldBe([0u, 1u, 2u, 3u, 4u, 5u]);
+            r.Subgroup.ShouldBe(Guid.Parse("54533251-82be-4824-96c1-47b60b740d00"));
+        }
+        Refs.Single(r => r.Key == "hetero-sched-policy").Setting.ShouldBe(Guid.Parse("93b8b6dc-0698-4d1c-9ee4-0644e900c85d"));
+        Refs.Single(r => r.Key == "hetero-short-sched-policy").Setting.ShouldBe(Guid.Parse("bae08b81-2d5e-4688-ad6a-13243356654b"));
+    }
+
+    [Fact]
+    public void Every_requirement_is_a_known_condition() =>
+        Refs.SelectMany(r => r.Requires).Where(c => !KnownConditions.All.Contains(c)).ShouldBeEmpty();
+
+    [Fact]
+    public void Requires_is_parsed_and_unknown_keys_still_rejected()
+    {
+        const string Yaml = """
+            - key: x
+              title: X
+              subgroup: 54533251-82be-4824-96c1-47b60b740d00
+              setting: 93b8b6dc-0698-4d1c-9ee4-0644e900c85d
+              kind: percent
+              tier: advanced
+              description: d
+              implications: i
+              requires: [cpu.intelHybrid]
+            """;
+        PowerSettingsReference.LoadFromYaml("t.yaml", Yaml).Single().Requires.ShouldBe(["cpu.intelHybrid"]);
     }
 }

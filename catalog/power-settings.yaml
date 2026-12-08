@@ -165,3 +165,48 @@
   implications: >
     Shorter saves power and reduces burn-in risk on OLED screens. A matter of taste, so ApexRig makes no
     recommendation.
+
+- key: hetero-sched-policy
+  title: Heterogeneous thread scheduling policy
+  subgroup: 54533251-82be-4824-96c1-47b60b740d00
+  setting: 93b8b6dc-0698-4d1c-9ee4-0644e900c85d
+  kind: choice
+  tier: advanced
+  hidden: true
+  requires: [cpu.intelHybrid]
+  description: >
+    On Intel processors with performance (P) and efficiency (E) cores, which kind of core Windows prefers for
+    longer-running work. Automatic lets Windows decide with the CPU's Thread Director hints.
+  implications: >
+    "Prefer performant processors" steers busy threads to P-cores first, which can help some games and raises power
+    use. "Performant processors" only keeps them off E-cores when it can. Windows' Automatic default usually does
+    well, so measure with the Impact page before keeping a change.
+  choices:
+    - { value: 0, label: All processors }
+    - { value: 1, label: Performant processors }
+    - { value: 2, label: Prefer performant processors }
+    - { value: 3, label: Efficient processors }
+    - { value: 4, label: Prefer efficient processors }
+    - { value: 5, label: Automatic }
+
+- key: hetero-short-sched-policy
+  title: Short-running thread scheduling policy
+  subgroup: 54533251-82be-4824-96c1-47b60b740d00
+  setting: bae08b81-2d5e-4688-ad6a-13243356654b
+  kind: choice
+  tier: advanced
+  hidden: true
+  requires: [cpu.intelHybrid]
+  description: >
+    The same choice as the heterogeneous thread scheduling policy, for short-lived threads on Intel processors with
+    performance (P) and efficiency (E) cores.
+  implications: >
+    Steering short threads to P-cores can make the system feel snappier at the cost of power. Windows' Automatic
+    default usually does well.
+  choices:
+    - { value: 0, label: All processors }
+    - { value: 1, label: Performant processors }
+    - { value: 2, label: Prefer performant processors }
+    - { value: 3, label: Efficient processors }
+    - { value: 4, label: Prefer efficient processors }
+    - { value: 5, label: Automatic }
