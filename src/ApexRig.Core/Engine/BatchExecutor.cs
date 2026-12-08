@@ -49,7 +49,7 @@ public sealed class BatchExecutor(
         foreach (var change in plan.Changes)
             items.Add(change.Kind switch
             {
-                ChangeKind.Apply => Apply(change.Tweak, Log),
+                ChangeKind.Apply => Apply(change.Tweak, batch, Log),
                 ChangeKind.ResetToDefault => ResetToDefault(change.Tweak, Log),
                 _ => Revert(change.Tweak, batch, plan.RevertBatchId, Log),
             });
@@ -72,10 +72,10 @@ public sealed class BatchExecutor(
         RestorePointGate.Create(restorePoints, choice, $"ApexRig-Control: before {plan.Changes.Count} change(s)", batch,
             (kind, snap, detail) => log(kind, snap: snap, detail: detail));
 
-    private ItemResult Apply(TweakDefinition t, LogFn log)
+    private ItemResult Apply(TweakDefinition t, Guid batch, LogFn log)
     {
         var touched = 0;
-        var applied = new List<ActionSnapshot>();
+        var captured = new List<(int Index, string Target, ActionSnapshot Snapshot)>();
         try
         {
             for (var i = 0; i < t.Actions.Count; i++)
@@ -84,8 +84,8 @@ public sealed class BatchExecutor(
                 if (handler.Detect(a) == ActionState.TargetMissing) continue;
                 var snap = handler.Capture(a);
                 log(JournalKind.Before, t.Id, TargetOf(a), i, snap);
+                captured.Add((i, TargetOf(a), snap));
                 handler.Apply(a);
-                applied.Add(snap);
                 touched++;
             }
         }
@@ -96,7 +96,7 @@ public sealed class BatchExecutor(
         catch (Exception ex)
         {
             log(JournalKind.Failed, t.Id, detail: ex.Message);
-            if (applied.Count > 0 && RollBack(applied)) log(JournalKind.Reverted, t.Id, detail: "rolled back after a failed step");
+            if (touched > 0) RollBack(t.Id, batch, captured, log);
             return new ItemResult(t.Id, ItemOutcome.Failed, ex.Message);
         }
 
@@ -106,19 +106,21 @@ public sealed class BatchExecutor(
     }
 
     /// <summary>
-    /// Undoes the steps of a tweak that did apply before a later step failed, newest first, so a failed apply never
-    /// leaves the tweak half-applied. False when a step couldn't be undone: its Before stays revertible from History.
+    /// A later step failed after earlier ones applied: undo every step this apply touched (the failed one too, in
+    /// case it half-happened), newest first, so a failed apply never leaves the tweak half-applied. Each undone step
+    /// gets a Reverted entry naming this batch and step, which closes its Before; a step that can't be undone keeps
+    /// its Before, revertible from History.
     /// </summary>
-    private bool RollBack(List<ActionSnapshot> applied)
+    private void RollBack(string tweakId, Guid batch, List<(int Index, string Target, ActionSnapshot Snapshot)> captured, LogFn log)
     {
-        var ok = true;
-        for (var i = applied.Count - 1; i >= 0; i--)
+        for (var i = captured.Count - 1; i >= 0; i--)
         {
-            try { handler.Restore(applied[i]); }
+            var (index, target, snap) = captured[i];
+            try { handler.Restore(snap); }
             catch (TargetMissingException) { }
-            catch (Exception) { ok = false; }
+            catch (Exception) { continue; }
+            log(JournalKind.Reverted, tweakId, target, index, detail: batch.ToString());
         }
-        return ok;
     }
 
     /// <summary>
@@ -209,9 +211,15 @@ public sealed class BatchExecutor(
     /// </summary>
     private static bool SnapshotMatchesCatalog(TweakDefinition t, JournalEntry b)
     {
-        if (b.ActionIndex is not { } i || i < 0 || i >= t.Actions.Count) return false;
+        if (b.Snapshot is AmdFeatureSnapshot or AmdProfileCreateSnapshot or AmdPropertySnapshot)
+            return t.Actions.Any(a => Matches(a, b.Snapshot));   // a game's tweak gains actions as settings are added
+        return b.ActionIndex is { } i && i >= 0 && i < t.Actions.Count && Matches(t.Actions[i], b.Snapshot);
+    }
+
+    private static bool Matches(TweakAction action, ActionSnapshot? snapshot)
+    {
         static bool Same(string x, string y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
-        return (t.Actions[i], b.Snapshot) switch
+        return (action, snapshot) switch
         {
             (RegistrySetAction a, RegistrySnapshot s) => a.Hive == s.Hive && Same(a.Path, s.Path) && Same(a.Name, s.Name),
             (RegistryDeleteAction a, RegistrySnapshot s) => a.Hive == s.Hive && Same(a.Path, s.Path) && Same(a.Name, s.Name),

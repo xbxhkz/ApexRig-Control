@@ -66,7 +66,8 @@ public class BatchExecutorTests
         r.Items.Single().Outcome.ShouldBe(ItemOutcome.Failed);
         Reg.Read(RegHive.Machine, P, "first").ShouldBeNull();
         Kinds.ShouldBe([JournalKind.BatchStarted, JournalKind.RestorePoint, JournalKind.Before, JournalKind.Before, JournalKind.Failed,
-            JournalKind.Reverted, JournalKind.BatchCompleted]);
+            JournalKind.Reverted, JournalKind.Reverted, JournalKind.BatchCompleted]);
+        ApexRig.Core.Journal.JournalQueries.RevertibleBefores(Journal.Entries, "a.a").ShouldBeEmpty();   // rolled back = closed
     }
 
     [Fact]
