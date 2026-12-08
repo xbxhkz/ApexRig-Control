@@ -72,6 +72,8 @@ public static class SelfTest
             : MsiReference.LoadEmbedded().Count == 0 ? "no MSI reference"
             : ApexRig.Core.NvidiaDriver.ComponentReference.LoadEmbedded().Count == 0 ? "no NVIDIA driver component reference"
             : ApexRig.Core.Nvidia.NvidiaSettingHelp.LoadEmbedded().Count == 0 ? "no NVIDIA setting help"
+            : ApexRig.Core.Cpu.CpuReferences.LoadEmbedded().AmdDualCcdX3d.Count == 0 ? "no CPU reference"
+            : ApexRig.Core.Cpu.CheckCatalog.LoadEmbedded().Count == 0 ? "no CPU checks"
             : null));
         steps.Add(("natives", nativeProbe));
         steps.Add(("7za", () => SevenZipProbe(paths.Root)));

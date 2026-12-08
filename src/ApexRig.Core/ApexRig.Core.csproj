@@ -16,5 +16,6 @@
     <EmbeddedResource Include="..\..\catalog\nvidia-driver-components.yaml" LogicalName="reference/nvidia-driver-components.yaml" />
     <EmbeddedResource Include="..\..\catalog\nvidia-setting-help.yaml" LogicalName="reference/nvidia-setting-help.yaml" />
     <EmbeddedResource Include="..\..\catalog\cpu-reference.yaml" LogicalName="reference/cpu-reference.yaml" />
+    <EmbeddedResource Include="..\..\catalog\cpu-checks.yaml" LogicalName="reference/cpu-checks.yaml" />
   </ItemGroup>
 </Project>
