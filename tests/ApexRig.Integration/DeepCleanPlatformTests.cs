@@ -93,7 +93,7 @@ public sealed class DeepCleanPlatformTests
         public bool DisplayPackageLeft = true, DisplayServiceExists = true;
         public IReadOnlyList<UserProfile> Profiles() => [new(Alex, @"C:\Users\Alex")];
         public bool ServiceExists(string name) => name == NvidiaLeftovers.DisplayService ? DisplayServiceExists : true;
-        public bool NoNvidiaDisplayPackageLeft() => !DisplayPackageLeft;
+        public bool NoDisplayPackageLeft(DeepCleanVendor vendor) => !DisplayPackageLeft;
         public bool DeleteService(string name) { Calls.Add("service " + name); return true; }
         public IReadOnlyList<string> DeleteFolder(string folder) { Calls.Add("folder " + folder); return []; }
         public bool DeleteMachineKey(string path) { Calls.Add(@"key HKLM\" + path); return true; }

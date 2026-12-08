@@ -64,15 +64,16 @@ public sealed class DeepCleanRunner(
         if (safeMode && state.Stage >= DeepCleanStage.Installing) return;   // a Safe Mode boot the user chose: install in normal Windows
 
         var notRemoved = state.NotRemoved.ToList();
+        var vendor = DeepCleanVendor.For(state.Vendor);
         try
         {
             notRemoved = state.NotRemoved.ToList();
             // A fresh inventory before each step: an earlier step (or a restart) may have removed or renumbered things,
             // e.g. NVIDIA's uninstallers free oemNN.inf names that Windows reuses for other packages.
-            DeepCleanPlan Plan() => DeepCleanPlanner.Plan(platform.Inventory(),
+            DeepCleanPlan Plan() => DeepCleanPlanner.Plan(platform.Inventory(vendor),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
                 Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+                Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), vendor);
 
             if (state.Stage == DeepCleanStage.Staged)
                 Save(ref state, statePath, DeepCleanStage.SafeModeStarted, notRemoved,
@@ -97,14 +98,14 @@ public sealed class DeepCleanRunner(
                     nr =>
                     {
                         foreach (var d in Plan().Drivers)
-                            if (!platform.DeleteDriver(d)) nr.Add($"Driver package {d}");
+                            if (!platform.DeleteDriver(d, vendor)) nr.Add($"Driver package {d}");
                         return Task.CompletedTask;
                     }),
                 new(DeepCleanStage.DriverStoreCleaned, DeepCleanStage.LeftoversRemoved,
                     "Deep clean: removing NVIDIA services, folders and registry keys",
                     nr =>
                     {
-                        nr.AddRange(platform.RemoveLeftovers(Plan()));
+                        nr.AddRange(platform.RemoveLeftovers(Plan(), vendor));
                         return Task.CompletedTask;
                     }),
             ];

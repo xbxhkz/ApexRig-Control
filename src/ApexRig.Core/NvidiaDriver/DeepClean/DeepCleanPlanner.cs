@@ -7,31 +7,19 @@ public sealed record DeepCleanPlan(IReadOnlyList<string> Packages, IReadOnlyList
     IReadOnlyList<string> Services, IReadOnlyList<string> Folders, IReadOnlyList<string> RegistryKeys);
 
 /// <summary>
-/// Turns an inventory into a deep-clean plan. Only NVIDIA's own things are ever listed: driver packages need provider
-/// <c>NVIDIA</c> or <c>NVIDIA Corporation</c> and an <c>O=NVIDIA Corporation</c> signer; services, folders and keys come
-/// from fixed allowlists.
+/// Turns an inventory into a deep-clean plan for one vendor (<see cref="DeepCleanVendor"/>; NVIDIA when none is given).
+/// Only that vendor's own things are ever listed: driver packages need one of its provider names and its signer
+/// organisation; services, folders and keys come from its fixed allowlists.
 /// </summary>
 public static partial class DeepCleanPlanner
 {
     public const string NvidiaProvider = "NVIDIA";
 
     /// <summary>Provider names NVIDIA's packages use (HD Audio's <c>nvhda.inf</c> says "NVIDIA Corporation").</summary>
-    public static readonly IReadOnlyList<string> NvidiaProviders = [NvidiaProvider, "NVIDIA Corporation"];
+    public static IReadOnlyList<string> NvidiaProviders => DeepCleanVendor.Nvidia.Providers;
     public const string NvidiaOrganization = "NVIDIA Corporation";
 
-    public static readonly IReadOnlyList<string> AllowedServices =
-        ["NVDisplay.ContainerLocalSystem", "NvContainerLocalSystem", "NvTelemetryContainer", "FvSvc"];
-
-    /// <summary>NVPCF is class SoftwareDevice on current drivers (System on older ones).</summary>
-    private static readonly HashSet<string> DriverClasses = new(["Display", "Media", "USB", "System", "SoftwareComponent", "SoftwareDevice"],
-        StringComparer.OrdinalIgnoreCase);
-
-    private static readonly HashSet<string> DeviceClasses = new(["Display", "Media", "USB", "System", "SoftwareDevice"],
-        StringComparer.OrdinalIgnoreCase);
-
-    private static readonly string[] MachineKeys = [@"HKLM\SOFTWARE\NVIDIA Corporation", @"HKLM\SOFTWARE\WOW6432Node\NVIDIA Corporation"];
-    private const string UserKey = @"Software\NVIDIA Corporation";
-    private static readonly string[] UserLocalFolders = ["NVIDIA", "NVIDIA Corporation"];
+    public static IReadOnlyList<string> AllowedServices => DeepCleanVendor.Nvidia.Services;
 
     [GeneratedRegex(@"^oem[0-9]+\.inf\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OemInf();
@@ -42,19 +30,22 @@ public static partial class DeepCleanPlanner
     [GeneratedRegex(@"^[A-Za-z0-9_.\-]+\z", RegexOptions.CultureInvariant)]
     private static partial Regex PackageName();
 
-    public static DeepCleanPlan Plan(DeepCleanInventory inv, string programFiles, string programFilesX86, string programData)
+    public static DeepCleanPlan Plan(DeepCleanInventory inv, string programFiles, string programFilesX86, string programData,
+        DeepCleanVendor? vendor = null)
     {
+        var v = vendor ?? DeepCleanVendor.Nvidia;
+
         // Dependents first, the display driver itself last.
         var packages = inv.Packages.Where(p => p is not null && PackageName().IsMatch(p) && p.Trim('.').Length > 0)   // no "." / ".."
             .Distinct(StringComparer.Ordinal)
             .OrderBy(p => p.Equals(PackageComponents.DisplayDriver, StringComparison.Ordinal)).ToList();
 
-        var devices = inv.Devices.Where(IsNvidiaDevice).Select(d => d.InstanceId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var devices = inv.Devices.Where(d => IsDevice(v, d)).Select(d => d.InstanceId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
-        var drivers = inv.Drivers.Where(IsNvidiaDriver).Select(d => d.PublishedName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var drivers = inv.Drivers.Where(d => IsDriver(v, d)).Select(d => d.PublishedName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
         var present = inv.Services.Where(s => s is not null).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        var services = AllowedServices.Where(present.Contains).ToList();
+        var services = v.Services.Where(present.Contains).ToList();
 
         var folders = new List<string>();
         void AddFolder(string? root, string name)
@@ -63,18 +54,20 @@ public static partial class DeepCleanPlanner
             var full = Path.GetFullPath(Path.Combine(rootFull, name));
             if (!folders.Contains(full, StringComparer.OrdinalIgnoreCase)) folders.Add(full);
         }
-        AddFolder(programFiles, "NVIDIA Corporation");
-        AddFolder(programFilesX86, "NVIDIA Corporation");
-        AddFolder(programData, "NVIDIA Corporation");
-        AddFolder(programData, "NVIDIA");
+        foreach (var name in v.ProgramFolders)
+        {
+            AddFolder(programFiles, name);
+            AddFolder(programFilesX86, name);
+        }
+        foreach (var name in v.ProgramDataFolders) AddFolder(programData, name);
 
-        var keys = new List<string>(MachineKeys);
+        var keys = new List<string>(v.MachineKeys);
         foreach (var profile in inv.UserProfiles.Where(p => p is not null))
         {
-            foreach (var name in UserLocalFolders) AddFolder(profile.ProfilePath, Path.Combine("AppData", "Local", name));
+            foreach (var name in v.UserLocalFolders) AddFolder(profile.ProfilePath, Path.Combine("AppData", "Local", name));
             if (profile.Sid is { } sid && Sid().IsMatch(sid))
             {
-                var key = $@"HKU\{sid}\{UserKey}";
+                var key = $@"HKU\{sid}\{v.UserKey}";
                 if (!keys.Contains(key, StringComparer.OrdinalIgnoreCase)) keys.Add(key);
             }
         }
@@ -82,30 +75,32 @@ public static partial class DeepCleanPlanner
         return new DeepCleanPlan(packages, devices, drivers, services, folders, keys);
     }
 
-    /// <remarks>System-class devices only as NVPCF (<c>ACPI\NVDA…</c>): the GPU's HD Audio controller is a System-class
-    /// <c>VEN_10DE</c> device running Microsoft's <c>hdaudbus.inf</c>, which is never removed.</remarks>
-    private static bool IsNvidiaDevice(PnpDevice? d) =>
-        d is { InstanceId: { } id, Class: { } cls } && DeviceClasses.Contains(cls)
-        && (id.StartsWith(@"ACPI\NVDA", StringComparison.OrdinalIgnoreCase)
-            || (HasNvidiaVendorToken(id) && !cls.Equals("System", StringComparison.OrdinalIgnoreCase)));
+    /// <remarks>System-class devices only through the vendor's ACPI prefix (NVIDIA's NVPCF, <c>ACPI\NVDA…</c>): the GPU's
+    /// HD Audio controller is a System-class device running Microsoft's <c>hdaudbus.inf</c>, which is never removed.</remarks>
+    private static bool IsDevice(DeepCleanVendor v, PnpDevice? d) =>
+        d is { InstanceId: { } id, Class: { } cls } && v.DeviceClasses.Contains(cls)
+        && ((v.AcpiPrefix is { } acpi && id.StartsWith(acpi, StringComparison.OrdinalIgnoreCase))
+            || (HasVendorToken(id, v.VendorToken) && !cls.Equals("System", StringComparison.OrdinalIgnoreCase)));
 
-    /// <summary><c>VEN_10DE</c> as a whole <c>&amp;</c>-separated token of the device-id part (between the first and
-    /// second <c>\</c>), never in the instance suffix (e.g. a USB serial number).</summary>
-    private static bool HasNvidiaVendorToken(string instanceId)
+    /// <summary>The vendor token (e.g. <c>VEN_10DE</c>) as a whole <c>&amp;</c>-separated token of the device-id part
+    /// (between the first and second <c>\</c>), never in the instance suffix (e.g. a USB serial number).</summary>
+    private static bool HasVendorToken(string instanceId, string token)
     {
         var parts = instanceId.Split('\\');
         return parts.Length >= 2
-            && parts[1].Split('&').Any(t => t.Equals("VEN_10DE", StringComparison.OrdinalIgnoreCase));
+            && parts[1].Split('&').Any(t => t.Equals(token, StringComparison.OrdinalIgnoreCase));
     }
 
-    /// <summary>A driver-store package a deep clean may delete: <c>oemNN.inf</c>, NVIDIA provider, allowed class,
-    /// <c>O=NVIDIA Corporation</c> signer. Checked again just before each delete.</summary>
-    public static bool IsNvidiaDriver(StoreDriver? d) =>
+    /// <summary>A driver-store package a deep clean may delete for <paramref name="v"/>: <c>oemNN.inf</c>, one of its
+    /// providers, an allowed class, its <c>O=</c> signer organisation. Checked again just before each delete.</summary>
+    public static bool IsDriver(DeepCleanVendor v, StoreDriver? d) =>
         d is { PublishedName: { } name, Provider: { } provider, Class: { } cls }
         && OemInf().IsMatch(name)
-        && NvidiaProviders.Contains(provider, StringComparer.OrdinalIgnoreCase)
-        && DriverClasses.Contains(cls)
-        && SignerOrganization(d.Signer) is { } org && org.Equals(NvidiaOrganization, StringComparison.OrdinalIgnoreCase);
+        && v.Providers.Contains(provider, StringComparer.OrdinalIgnoreCase)
+        && v.DriverClasses.Contains(cls)
+        && SignerOrganization(d.Signer) is { } org && org.Equals(v.Organization, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IsNvidiaDriver(StoreDriver? d) => IsDriver(DeepCleanVendor.Nvidia, d);
 
     /// <summary>The <c>O=</c> value of an X.500 subject (quoted values allowed); null when absent or ambiguous.</summary>
     internal static string? SignerOrganization(string? subject)

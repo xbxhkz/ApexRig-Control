@@ -20,9 +20,15 @@ public sealed partial class DriverStore
     [GeneratedRegex(@"^oem[0-9]+\.inf\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex OemInf();
 
-    /// <summary>Every package, with <see cref="StoreDriver.Signer"/> for NVIDIA-provider ones.</summary>
-    public IReadOnlyList<StoreDriver> List() =>
-        ListRaw().Select(d => IsNvidiaProvider(d.Provider) ? d with { Signer = Signer(d.PublishedName) } : d).ToList();
+    /// <summary>Every package, with <see cref="StoreDriver.Signer"/> for the vendor's providers (NVIDIA when none is given).</summary>
+    public IReadOnlyList<StoreDriver> List(DeepCleanVendor? vendor = null) =>
+        ListRaw().Select(d => IsProvider(vendor, d.Provider) ? d with { Signer = Signer(d.PublishedName) } : d).ToList();
+
+    /// <summary>NVIDIA: any provider starting "NVIDIA" (as before 0.10). Other vendors: exactly one of their provider names.</summary>
+    public static bool IsProvider(DeepCleanVendor? vendor, string? provider) =>
+        vendor is null || vendor.Kind == DeepCleanVendorKind.Nvidia
+            ? IsNvidiaProvider(provider)
+            : provider is not null && vendor.Providers.Contains(provider, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Every package, without signers (cheap).</summary>
     /// <exception cref="InvalidOperationException">pnputil couldn't list the store.</exception>
@@ -37,22 +43,22 @@ public sealed partial class DriverStore
 
     /// <summary>Deletes the package, uninstalling it from any device using it first.</summary>
     /// <returns>true when it's gone (including when it already was).</returns>
-    public static bool Delete(string oemInf) =>
-        Delete(oemInf, ListRaw, Signer, args => SystemTools.Run("pnputil.exe", args));
+    public static bool Delete(string oemInf, DeepCleanVendor? vendor = null) =>
+        Delete(oemInf, ListRaw, Signer, args => SystemTools.Run("pnputil.exe", args), vendor);
 
     /// <summary>
     /// Lists the store again and deletes <paramref name="oemInf"/> only if it is still a package a deep clean may delete
-    /// (<see cref="DeepCleanPlanner.IsNvidiaDriver"/>: NVIDIA provider, allowed class, NVIDIA signer). <c>oemNN.inf</c>
-    /// names are reused: one NVIDIA's uninstallers freed may now be another vendor's package.
+    /// for <paramref name="vendor"/> (<see cref="DeepCleanPlanner.IsDriver"/>: its provider, allowed class, its signer; NVIDIA
+    /// when none is given). <c>oemNN.inf</c> names are reused: one an uninstaller freed may now be another vendor's package.
     /// </summary>
-    /// <returns>true when it's gone; false when it couldn't be deleted or is no longer NVIDIA's.</returns>
+    /// <returns>true when it's gone; false when it couldn't be deleted or is no longer the vendor's.</returns>
     public static bool Delete(string oemInf, Func<IReadOnlyList<StoreDriver>> list, Func<string, string?> signer,
-        Func<string[], ToolResult> pnputil)
+        Func<string[], ToolResult> pnputil, DeepCleanVendor? vendor = null)
     {
         if (!OemInf().IsMatch(oemInf)) return false;
         var current = list().FirstOrDefault(d => d.PublishedName.Equals(oemInf, StringComparison.OrdinalIgnoreCase));
         if (current is null) return true;
-        if (!DeepCleanPlanner.IsNvidiaDriver(current with { Signer = signer(oemInf) })) return false;
+        if (!DeepCleanPlanner.IsDriver(vendor ?? DeepCleanVendor.Nvidia, current with { Signer = signer(oemInf) })) return false;
         var r = pnputil(["/delete-driver", oemInf, "/uninstall", "/force"]);
         if (r.ExitCode is 0 or 3010) return true;   // 3010: done, a restart completes it
         return !list().Any(d => d.PublishedName.Equals(oemInf, StringComparison.OrdinalIgnoreCase));

@@ -105,3 +105,36 @@ public sealed class AmdDriverPlatformTests : IDisposable
     public void Delete_driver_rejects_non_oem_name(string name) =>
         Should.Throw<ArgumentException>(() => new PnpUtil().DeleteDriver(name));
 }
+
+public sealed class AmdDriverStoreTests
+{
+    private const string AmdSigner = "CN=\"Advanced Micro Devices, Inc.\", O=\"Advanced Micro Devices, Inc.\", C=US";
+
+    [Fact]
+    public void Combine_pairs_amd_display_packages_with_present_devices()
+    {
+        IReadOnlyList<ApexRig.Core.NvidiaDriver.DeepClean.StoreDriver> store =
+        [
+            new("oem10.inf", "Advanced Micro Devices, Inc.", "Display", AmdSigner),
+            new("oem11.inf", "Advanced Micro Devices, Inc.", "Display", AmdSigner),
+            new("oem12.inf", "Advanced Micro Devices, Inc.", "System", AmdSigner),     // chipset: not a display package
+            new("oem13.inf", "NVIDIA", "Display", "CN=NVIDIA Corporation, O=NVIDIA Corporation"),
+        ];
+        var r = AmdDriverStore.Combine(store,
+        [
+            (@"PCI\VEN_1002&DEV_7550&SUBSYS_24111002&REV_C0\4&2A1B3C&0&0008", "oem10.inf"),
+            (@"PCI\VEN_1002&DEV_164E&SUBSYS_88771043&REV_C9\3&11583659&0&41", "OEM11.INF"),
+            (@"PCI\VEN_10DE&DEV_2C58\4&1", "oem11.inf"),
+        ]);
+        r.Select(x => x.OemInf).ShouldBe(["oem10.inf", "oem11.inf"]);
+        r[0].BoundHardwareIds.ShouldBe([@"PCI\VEN_1002&DEV_7550"]);
+        r[1].BoundHardwareIds.ShouldBe([@"PCI\VEN_1002&DEV_164E", @"PCI\VEN_10DE&DEV_2C58\4&1"]);
+    }
+
+    [Fact]
+    public void Real_store_lists_only_oem_names()
+    {
+        Gate.Vm();
+        new AmdDriverStore().AmdDisplayPackages().ShouldAllBe(p => p.OemInf.StartsWith("oem", StringComparison.OrdinalIgnoreCase));
+    }
+}

@@ -317,10 +317,10 @@ public sealed class DeepCleanPreflightTests : IDisposable
     private sealed class FakePlatform(List<string> calls) : IDeepCleanPlatform
     {
         public string? Throw;
-        public DeepCleanInventory Inventory() => throw new InvalidOperationException("not used by the preflight");
+        public DeepCleanInventory Inventory(DeepCleanVendor vendor) => throw new InvalidOperationException("not used by the preflight");
         public bool RemoveDevice(string id) => throw new InvalidOperationException("not used by the preflight");
-        public bool DeleteDriver(string oemInf) => throw new InvalidOperationException("not used by the preflight");
-        public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan) => throw new InvalidOperationException("not used by the preflight");
+        public bool DeleteDriver(string oemInf, DeepCleanVendor vendor) => throw new InvalidOperationException("not used by the preflight");
+        public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan, DeepCleanVendor vendor) => throw new InvalidOperationException("not used by the preflight");
 
         public void Restart()
         {

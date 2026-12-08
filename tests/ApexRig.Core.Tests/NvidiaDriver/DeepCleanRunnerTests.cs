@@ -457,7 +457,7 @@ public sealed class DeepCleanRunnerTests : IDisposable
         private int _inventories;
         public List<string> Locked { get; } = [];
 
-        public DeepCleanInventory Inventory()
+        public DeepCleanInventory Inventory(DeepCleanVendor vendor)
         {
             calls.Add("inventory");
             if (InventoryAt?.Invoke(++_inventories) is { } custom) return custom;
@@ -474,7 +474,7 @@ public sealed class DeepCleanRunnerTests : IDisposable
             return !FailDevices;
         }
 
-        public bool DeleteDriver(string oemInf)
+        public bool DeleteDriver(string oemInf, DeepCleanVendor vendor)
         {
             calls.Add("driver.delete " + oemInf);
             if (PowerCutOnDriverDelete) throw new OperationCanceledException("power cut");
@@ -482,7 +482,7 @@ public sealed class DeepCleanRunnerTests : IDisposable
             return !FailDrivers;
         }
 
-        public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan)
+        public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan, DeepCleanVendor vendor)
         {
             calls.Add("leftovers");
             OnLeftovers?.Invoke();

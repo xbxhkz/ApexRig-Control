@@ -15,9 +15,11 @@ public enum DeepCleanStage { Staged, SafeModeStarted, PackagesRemoved, DevicesRe
 /// <param name="StagedExe">ApexRig's exe the service runs from: inside <paramref name="WorkFolder"/> (portable copy) or
 /// the installed exe in Program Files (see <see cref="DeepCleanStateFile.Read"/>).</param>
 /// <param name="NotRemoved">Things that couldn't be removed (locked, in use), shown in the result.</param>
+/// <param name="Vendor">Whose driver is being cleaned. Absent in files written before 0.10 (NVIDIA only), which read as NVIDIA.
+/// For AMD, <paramref name="Keep"/> holds one entry: the display INF's path relative to <paramref name="ExtractedPath"/>.</param>
 public sealed record DeepCleanState(int Version, Guid BatchId, string ReleaseVersion, IReadOnlyList<string> Keep, string WorkFolder,
     string ExtractedPath, string StagedExe, DeepCleanStage Stage, bool BitLockerSuspended, string? Message,
-    IReadOnlyList<string> NotRemoved, DateTimeOffset UpdatedAt);
+    IReadOnlyList<string> NotRemoved, DateTimeOffset UpdatedAt, DeepCleanVendorKind Vendor = DeepCleanVendorKind.Nvidia);
 
 /// <summary>
 /// Reads and writes the deep-clean state. The service runs as LocalSystem from it, so it is treated as untrusted:

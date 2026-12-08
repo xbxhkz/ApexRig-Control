@@ -9,18 +9,20 @@ namespace ApexRig.Windows.NvidiaDriver.DeepClean;
 /// <summary>The deep clean's Windows side: inventory, device and driver-store removal, leftovers, restart.</summary>
 public sealed partial class DeepCleanPlatform(IDriverInstaller installer) : IDeepCleanPlatform
 {
-    public DeepCleanInventory Inventory()
+    public DeepCleanInventory Inventory(DeepCleanVendor vendor)
     {
         using var services = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services");
-        return new DeepCleanInventory(installer.InstalledPackages(), DeviceRemover.List(), new DriverStore().List(),
+        // NVIDIA's own installer packages exist only for NVIDIA; AMD's software is removed with its driver packages.
+        var packages = vendor.Kind == DeepCleanVendorKind.Nvidia ? installer.InstalledPackages() : [];
+        return new DeepCleanInventory(packages, DeviceRemover.List(), new DriverStore().List(vendor),
             services?.GetSubKeyNames() ?? [], new WindowsLeftoverEffects().Profiles());
     }
 
     public bool RemoveDevice(string id) => DeviceRemover.Remove(id);
 
-    public bool DeleteDriver(string oemInf) => DriverStore.Delete(oemInf);
+    public bool DeleteDriver(string oemInf, DeepCleanVendor vendor) => DriverStore.Delete(oemInf, vendor);
 
-    public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan) => NvidiaLeftovers.Remove(plan);
+    public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan, DeepCleanVendor vendor) => NvidiaLeftovers.Remove(plan, vendor);
 
     public void Restart()
     {

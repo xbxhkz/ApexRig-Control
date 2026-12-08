@@ -758,10 +758,10 @@ public sealed class DriverViewModelTests : IDisposable
 
     private sealed class DcPlatform(List<string> calls) : IDeepCleanPlatform
     {
-        public DeepCleanInventory Inventory() => new([], [], [], [], []);
+        public DeepCleanInventory Inventory(DeepCleanVendor vendor) => new([], [], [], [], []);
         public bool RemoveDevice(string id) => true;
-        public bool DeleteDriver(string oemInf) => true;
-        public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan) => [];
+        public bool DeleteDriver(string oemInf, DeepCleanVendor vendor) => true;
+        public IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan, DeepCleanVendor vendor) => [];
         public void Restart() => calls.Add("restart");
         public void DeleteOnReboot(string path) => calls.Add("deleteOnReboot");
     }

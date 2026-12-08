@@ -11,8 +11,8 @@ public interface ILeftoverEffects
     /// <summary>The PC's user profiles (from <c>ProfileList</c>).</summary>
     IReadOnlyList<UserProfile> Profiles();
     bool ServiceExists(string name);
-    /// <summary>The driver store lists packages, none of them an NVIDIA display driver.</summary>
-    bool NoNvidiaDisplayPackageLeft();
+    /// <summary>The driver store lists packages, none of them a display driver of <paramref name="vendor"/>.</summary>
+    bool NoDisplayPackageLeft(DeepCleanVendor vendor);
     /// <returns>true when it's gone or marked for deletion.</returns>
     bool DeleteService(string name);
     /// <returns>What was left (in use, locked, a link).</returns>
@@ -24,38 +24,40 @@ public interface ILeftoverEffects
 }
 
 /// <summary>
-/// NVIDIA's leftover services, folders and registry keys. Every entry of the plan must be one the planner itself would
-/// list for this PC (its fixed allowlist, over the PC's own profiles) before anything is deleted; folders are deleted
-/// without following links; locked files are left and reported.
+/// A vendor's leftover services, folders and registry keys (NVIDIA's unless another <see cref="DeepCleanVendor"/> is
+/// given). Every entry of the plan must be one the planner itself would list for this PC (the vendor's fixed allowlist,
+/// over the PC's own profiles) before anything is deleted; folders are deleted without following links; locked files are
+/// left and reported.
 /// </summary>
 public static partial class NvidiaLeftovers
 {
     public const string DisplayService = "nvlddmkm";
 
-    [GeneratedRegex(@"^HKU\\(?<sid>S-1-[0-9]+(-[0-9]+)+)\\(?<path>Software\\NVIDIA Corporation)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^HKU\\(?<sid>S-1-[0-9]+(-[0-9]+)+)\\(?<path>.+)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex UserKey();
 
     /// <returns>What couldn't be removed or was left on purpose.</returns>
-    public static IReadOnlyList<string> Remove(DeepCleanPlan plan) =>
+    public static IReadOnlyList<string> Remove(DeepCleanPlan plan, DeepCleanVendor? vendor = null) =>
         Remove(plan, new WindowsLeftoverEffects(), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
             Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86),
-            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData));
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), vendor);
 
     public static IReadOnlyList<string> Remove(DeepCleanPlan plan, ILeftoverEffects fx, string programFiles, string programFilesX86,
-        string programData)
+        string programData, DeepCleanVendor? vendor = null)
     {
+        var v = vendor ?? DeepCleanVendor.Nvidia;
         var left = new List<string>();
         // What the planner lists for this PC's real profiles: the only folders and keys that may go.
-        var allowed = DeepCleanPlanner.Plan(new DeepCleanInventory([], [], [], [], fx.Profiles()), programFiles, programFilesX86, programData);
+        var allowed = DeepCleanPlanner.Plan(new DeepCleanInventory([], [], [], [], fx.Profiles()), programFiles, programFilesX86, programData, v);
         var allowedFolders = allowed.Folders.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var allowedKeys = allowed.RegistryKeys.ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var name in plan.Services.Where(s => DeepCleanPlanner.AllowedServices.Contains(s, StringComparer.OrdinalIgnoreCase)))
+        foreach (var name in plan.Services.Where(s => v.Services.Contains(s, StringComparer.OrdinalIgnoreCase)))
             if (!fx.DeleteService(name)) left.Add($"Service {name}");
 
-        // The display driver's own service key, only once no NVIDIA display driver package is left (spec §5.2 step 5).
-        if (fx.ServiceExists(DisplayService) && fx.NoNvidiaDisplayPackageLeft() && !fx.DeleteService(DisplayService))
-            left.Add($"Service {DisplayService}");
+        // The display driver's own service key, only once none of the vendor's display packages is left (spec §5.2 step 5).
+        if (v.KernelService is { } kernel && fx.ServiceExists(kernel) && fx.NoDisplayPackageLeft(v) && !fx.DeleteService(kernel))
+            left.Add($"Service {kernel}");
 
         foreach (var folder in plan.Folders)
         {
@@ -75,11 +77,11 @@ public static partial class NvidiaLeftovers
             {
                 if (!fx.DeleteMachineKey(key[5..])) left.Add(key);
             }
-            else if (UserKey().Match(key) is { Success: true } m)
+            else if (UserKey().Match(key) is { Success: true } m && m.Groups["path"].Value.Equals(v.UserKey, StringComparison.OrdinalIgnoreCase))
             {
                 switch (fx.DeleteUserKey(m.Groups["sid"].Value, m.Groups["path"].Value))
                 {
-                    case null: left.Add($"{key} (that user's NVIDIA settings were left in place: the user wasn't signed in)"); break;
+                    case null: left.Add($"{key} (that user's {v.Name} settings were left in place: the user wasn't signed in)"); break;
                     case false: left.Add(key); break;
                 }
             }
@@ -117,13 +119,13 @@ public sealed class WindowsLeftoverEffects : ILeftoverEffects
         return key is not null;
     }
 
-    public bool NoNvidiaDisplayPackageLeft()
+    public bool NoDisplayPackageLeft(DeepCleanVendor vendor)
     {
         IReadOnlyList<StoreDriver> all;
         try { all = DriverStore.ListRaw(); }
         catch (InvalidOperationException) { return false; }
         // An empty list means pnputil's output wasn't understood: never take that as "nothing left".
-        return all.Count > 0 && !all.Any(d => DriverStore.IsNvidiaProvider(d.Provider) && d.Class.Equals("Display", StringComparison.OrdinalIgnoreCase));
+        return all.Count > 0 && !all.Any(d => DriverStore.IsProvider(vendor, d.Provider) && d.Class.Equals("Display", StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Stops the service (waiting a little), then deletes it with <c>sc delete</c>.</summary>

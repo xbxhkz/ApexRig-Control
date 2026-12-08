@@ -30,19 +30,20 @@ public interface IDeepCleanService
 /// <summary>The PC-changing parts of a deep clean. Every remove is safe to repeat (an earlier run may have done it).</summary>
 public interface IDeepCleanPlatform
 {
-    DeepCleanInventory Inventory();
+    DeepCleanInventory Inventory(DeepCleanVendor vendor);
 
     /// <returns>false when the device couldn't be removed (already gone counts as removed).</returns>
     bool RemoveDevice(string id);
 
     /// <summary>Deletes an <c>oemNN.inf</c> driver package from the driver store (uninstalling it from devices first).</summary>
     /// <returns>false when it couldn't be deleted (already gone counts as deleted).</returns>
-    bool DeleteDriver(string oemInf);
+    /// <remarks>Re-checked against <paramref name="vendor"/>'s rule just before the delete.</remarks>
+    bool DeleteDriver(string oemInf, DeepCleanVendor vendor);
 
-    /// <summary>Services, folders and registry keys of the plan (allowlisted again), plus <c>nvlddmkm</c>'s service key
-    /// when no NVIDIA display driver package is left in the store.</summary>
+    /// <summary>Services, folders and registry keys of the plan (allowlisted again for <paramref name="vendor"/>), plus its
+    /// kernel service's key (<c>nvlddmkm</c>, <c>amdkmdag</c>) when none of its display driver packages is left in the store.</summary>
     /// <returns>What couldn't be removed (locked, in use, a link that wasn't followed).</returns>
-    IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan);
+    IReadOnlyList<string> RemoveLeftovers(DeepCleanPlan plan, DeepCleanVendor vendor);
 
     void Restart();
 
