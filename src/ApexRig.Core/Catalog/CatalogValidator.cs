@@ -14,6 +14,7 @@ public static class KnownConditions
     public const string HypervisorPresent = "virtualization.hypervisorPresent";
     public const string NvidiaPresent = "gpu.nvidiaPresent";
     public const string AmdPresent = "gpu.amdPresent";
+    public const string IntelPresent = "gpu.intelPresent";
     public const string CpuIntel = "cpu.intel";
     public const string CpuAmd = "cpu.amd";
     public const string CpuIntelHybrid = "cpu.intelHybrid";
@@ -28,7 +29,7 @@ public static class KnownConditions
     };
 
     public static IReadOnlySet<string> All { get; } = new HashSet<string>(
-        [ActiveIsWifi, HasWifiAdapter, IsLaptop, OnBattery, BitlockerOn, HypervisorPresent, NvidiaPresent, AmdPresent, .. Cpu], StringComparer.Ordinal);
+        [ActiveIsWifi, HasWifiAdapter, IsLaptop, OnBattery, BitlockerOn, HypervisorPresent, NvidiaPresent, AmdPresent, IntelPresent, .. Cpu], StringComparer.Ordinal);
 }
 
 public static partial class CatalogValidator
