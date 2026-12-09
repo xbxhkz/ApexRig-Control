@@ -54,7 +54,10 @@ The app and installer use the ARC icon.
   ones are hidden); **Explore** lists every raw value the driver keeps for the adapter and edits number and text values
   (Critical, restart needed); **Games** sets those values for one game by its program name, with export and import.
   Intel's library can't list or remove a game's settings, so the Games list shows the games changed in ApexRig, and
-  undo puts the game's previous values back rather than removing its entry.
+  undo puts the game's previous values back rather than removing its entry. **Driver** opens the right Intel download
+  page for your graphics in your browser (Intel's site can't be checked by ApexRig), then checks the file you
+  downloaded: signed by Intel, supports your graphics, newer or older than yours. It then opens Intel's own installer
+  after a restore point. Installing the driver only (pnputil) is built but switched off until it has been tested.
   Tested on Intel integrated graphics only, not on an Arc card — please report anything that looks wrong.
 - **History & Restore** — every change is recorded and can be undone; risky changes get a restore point first.
 
