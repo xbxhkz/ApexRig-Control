@@ -46,7 +46,7 @@ internal static unsafe class Igcl
         [IntelFeature.TextureFilteringQuality] = [0, 1, 2], [IntelFeature.AdaptiveTessellation] = [0, 1],
         [IntelFeature.SharpeningFilter] = [0, 1], [IntelFeature.Msaa] = [0, 1, 2, 4, 8, 16],
         [IntelFeature.GamingFlipModes] = [1, 2, 4, 8, 16, 32, 64], [IntelFeature.VrrWindowedBlt] = [0, 1, 2],
-        [IntelFeature.LowLatency] = [0, 1, 2],
+        [IntelFeature.LowLatency] = [0, 1, 2], [IntelFeature.FrameGeneration] = [0, 1, 2, 3],
     };
 
     public static readonly IReadOnlyDictionary<int, IntelFeature> FeatureById = FeatureId.ToDictionary(kv => kv.Value, kv => kv.Key);

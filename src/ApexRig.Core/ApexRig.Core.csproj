@@ -7,7 +7,7 @@
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="..\..\catalog\**\*.yaml" Exclude="..\..\catalog\presets.yaml;..\..\catalog\power-settings.yaml;..\..\catalog\msi-reference.yaml;..\..\catalog\nvidia-setting-names.yaml;..\..\catalog\nvidia-settings.yaml;..\..\catalog\nvidia-driver-components.yaml;..\..\catalog\nvidia-setting-help.yaml;..\..\catalog\cpu-reference.yaml;..\..\catalog\cpu-checks.yaml;..\..\catalog\amd-settings.yaml;..\..\catalog\amd-profile-properties.yaml;..\..\catalog\amd-umd-names.yaml" LogicalName="catalog/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\catalog\**\*.yaml" Exclude="..\..\catalog\presets.yaml;..\..\catalog\power-settings.yaml;..\..\catalog\msi-reference.yaml;..\..\catalog\nvidia-setting-names.yaml;..\..\catalog\nvidia-settings.yaml;..\..\catalog\nvidia-driver-components.yaml;..\..\catalog\nvidia-setting-help.yaml;..\..\catalog\cpu-reference.yaml;..\..\catalog\cpu-checks.yaml;..\..\catalog\amd-settings.yaml;..\..\catalog\amd-profile-properties.yaml;..\..\catalog\amd-umd-names.yaml;..\..\catalog\intel-settings.yaml;..\..\catalog\intel-raw-names.yaml;..\..\catalog\intel-arc-devices.yaml" LogicalName="catalog/%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\catalog\presets.yaml" LogicalName="presets/presets.yaml" Condition="Exists('..\..\catalog\presets.yaml')" />
     <EmbeddedResource Include="..\..\catalog\power-settings.yaml" LogicalName="reference/power-settings.yaml" />
     <EmbeddedResource Include="..\..\catalog\msi-reference.yaml" LogicalName="reference/msi-reference.yaml" />
@@ -18,6 +18,9 @@
     <EmbeddedResource Include="..\..\catalog\amd-settings.yaml" LogicalName="reference/amd-settings.yaml" />
     <EmbeddedResource Include="..\..\catalog\amd-profile-properties.yaml" LogicalName="reference/amd-profile-properties.yaml" />
     <EmbeddedResource Include="..\..\catalog\amd-umd-names.yaml" LogicalName="reference/amd-umd-names.yaml" />
+    <EmbeddedResource Include="..\..\catalog\intel-settings.yaml" LogicalName="reference/intel-settings.yaml" />
+    <EmbeddedResource Include="..\..\catalog\intel-raw-names.yaml" LogicalName="reference/intel-raw-names.yaml" />
+    <EmbeddedResource Include="..\..\catalog\intel-arc-devices.yaml" LogicalName="reference/intel-arc-devices.yaml" />
     <EmbeddedResource Include="..\..\catalog\cpu-reference.yaml" LogicalName="reference/cpu-reference.yaml" />
     <EmbeddedResource Include="..\..\catalog\cpu-checks.yaml" LogicalName="reference/cpu-checks.yaml" />
   </ItemGroup>

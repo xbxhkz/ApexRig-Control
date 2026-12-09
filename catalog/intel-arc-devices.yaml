@@ -1,0 +1,15 @@
+# PCI device ids of Intel Arc discrete GPUs (Alchemist DG2 and Battlemage BMG), from Intel's Linux kernel id table
+# (include/drm/intel/pciids.h at commit aee2d33da882d2349ae1d69e4f81f0f341e2ded7: INTEL_DG2_G10/G11/G12 and
+# INTEL_BMG). Data-center Flex/Max cards and integrated "Arc Graphics" are not listed. Used to show the Intel page
+# automatically for Arc cards when Intel's control library can't say whether the GPU is discrete.
+
+- ids: [DEV_5690, DEV_5691, DEV_5692, DEV_5693, DEV_5694, DEV_5695, DEV_5696, DEV_5697, DEV_56A0, DEV_56A1, DEV_56A2,
+        DEV_56A3, DEV_56A4, DEV_56A5, DEV_56A6, DEV_56B0, DEV_56B1, DEV_56B2, DEV_56B3, DEV_56BA, DEV_56BB, DEV_56BC,
+        DEV_56BD, DEV_56BE, DEV_56BF]
+  sources: [https://raw.githubusercontent.com/torvalds/linux/aee2d33da882d2349ae1d69e4f81f0f341e2ded7/include/drm/intel/pciids.h]
+
+- ids: [DEV_E202, DEV_E209, DEV_E20B, DEV_E20C, DEV_E20D, DEV_E210, DEV_E211, DEV_E212, DEV_E216, DEV_E220, DEV_E221,
+        DEV_E222, DEV_E223]
+  sources:
+    - https://raw.githubusercontent.com/torvalds/linux/aee2d33da882d2349ae1d69e4f81f0f341e2ded7/include/drm/intel/pciids.h
+    - https://www.intel.com/content/www/us/en/products/sku/241676/intel-arc-b570-graphics.html
