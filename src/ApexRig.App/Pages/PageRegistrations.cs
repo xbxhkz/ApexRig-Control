@@ -79,6 +79,12 @@ public static class PageRegistrations
                     Environment.ProcessPath ?? "", sp.GetRequiredService<ApexRig.Core.Storage.DataPaths>().IsPortable)
                 : null));
         s.AddSingleton<AmdPage>();
+        s.AddSingleton(sp => new ApexRig.App.Intel.IntelViewModel(sp.GetRequiredService<CatalogState>(), sp.GetRequiredService<IIntelSettings>(),
+            sp.GetRequiredService<IIntelAdapter>(), sp.GetRequiredService<IntelTweakSource>(), sp.GetRequiredService<ChangeSet>(),
+            sp.GetRequiredService<SettingsStore>(), ApexRig.Core.Intel.IntelCatalog.LoadCurated(), ApexRig.Core.Intel.IntelCatalog.LoadRawNames(),
+            ApexRig.Core.Intel.IntelCatalog.LoadArcDevices(), sp.GetRequiredService<ApexRig.App.Intel.IntelDisplayIds>(),
+            sp.GetRequiredService<IFileDialogs>()));
+        s.AddSingleton<IntelPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();
     }

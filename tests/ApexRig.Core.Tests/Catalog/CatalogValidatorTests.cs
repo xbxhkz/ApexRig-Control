@@ -20,7 +20,7 @@ public class CatalogValidatorTests
     public void KnownConditions_has_exactly_the_plan_conditions() =>
         KnownConditions.All.OrderBy(x => x, StringComparer.Ordinal).ShouldBe(new[]
         {
-            "cpu.amd", "cpu.amdDualCcdX3d", "cpu.amdVcacheDriver", "cpu.intel", "cpu.intelHybrid", "cpu.raptorLakeDesktop", "gpu.amdPresent", "gpu.nvidiaPresent", "hardware.hasWifiAdapter", "network.activeIsWifi", "power.isLaptop",
+            "cpu.amd", "cpu.amdDualCcdX3d", "cpu.amdVcacheDriver", "cpu.intel", "cpu.intelHybrid", "cpu.raptorLakeDesktop", "gpu.amdPresent", "gpu.intelPresent", "gpu.nvidiaPresent", "hardware.hasWifiAdapter", "network.activeIsWifi", "power.isLaptop",
             "power.onBattery", "security.bitlockerOn", "virtualization.hypervisorPresent",
         });
 

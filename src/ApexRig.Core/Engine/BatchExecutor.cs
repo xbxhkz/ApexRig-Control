@@ -211,7 +211,8 @@ public sealed class BatchExecutor(
     /// </summary>
     private static bool SnapshotMatchesCatalog(TweakDefinition t, JournalEntry b)
     {
-        if (b.Snapshot is AmdFeatureSnapshot or AmdProfileCreateSnapshot or AmdPropertySnapshot)
+        if (b.Snapshot is AmdFeatureSnapshot or AmdProfileCreateSnapshot or AmdPropertySnapshot
+            or IntelFeatureSnapshot or IntelAppEntrySnapshot or IntelPerAppSwitchSnapshot)
             return t.Actions.Any(a => Matches(a, b.Snapshot));   // a game's tweak gains actions as settings are added
         return b.ActionIndex is { } i && i >= 0 && i < t.Actions.Count && Matches(t.Actions[i], b.Snapshot);
     }
@@ -219,6 +220,7 @@ public sealed class BatchExecutor(
     private static bool Matches(TweakAction action, ActionSnapshot? snapshot)
     {
         static bool Same(string x, string y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
+        static bool SameApp(string? x, string? y) => string.Equals(x, y, StringComparison.OrdinalIgnoreCase);
         return (action, snapshot) switch
         {
             (RegistrySetAction a, RegistrySnapshot s) => a.Hive == s.Hive && Same(a.Path, s.Path) && Same(a.Name, s.Name),
@@ -231,6 +233,9 @@ public sealed class BatchExecutor(
             (AmdFeatureAction a, AmdFeatureSnapshot s) => s.Group.Any(g => g.Feature == a.Target.Feature),
             (AmdProfileCreateAction a, AmdProfileCreateSnapshot s) => a.Profile == s.Profile,
             (AmdPropertyAction a, AmdPropertySnapshot s) => a.Profile == s.Profile && a.Property == s.Property,
+            (IntelFeatureAction a, IntelFeatureSnapshot s) => s.Group.Count > 0 && s.Group[0].Feature == a.Feature && SameApp(a.App, s.App),
+            (IntelAppEntryAction a, IntelAppEntrySnapshot s) => Same(a.App, s.App),
+            (IntelPerAppSwitchAction, IntelPerAppSwitchSnapshot) => true,
             (PowerSettingAction a, PowerSnapshot s) => a.Subgroup == s.Subgroup && a.Setting == s.Setting && (a.Scheme is null || a.Scheme == s.Scheme),
             _ => false,
         };

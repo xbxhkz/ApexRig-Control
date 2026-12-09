@@ -29,3 +29,12 @@ public sealed record AmdProfileCreateAction(string Exe, string Profile) : TweakA
 
 /// <summary>Sets an AMD driver profile property; a null value removes it.</summary>
 public sealed record AmdPropertyAction(string Profile, string Property, string? Value) : TweakAction;
+
+/// <summary>Sets one Intel (IGCL) feature, system-wide (App null) or for one program. Capture also saves the features it conflicts with.</summary>
+public sealed record IntelFeatureAction(Platform.IntelFeature Feature, string? App, int Value) : TweakAction;
+
+/// <summary>Marks that ApexRig created a program's Intel settings entry, so revert can remove it (when IGCL allows).</summary>
+public sealed record IntelAppEntryAction(string App) : TweakAction;
+
+/// <summary>Turns on IGCL's global-or-per-app switch, which per-program values need on some drivers.</summary>
+public sealed record IntelPerAppSwitchAction() : TweakAction;

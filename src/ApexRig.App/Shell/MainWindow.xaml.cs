@@ -14,7 +14,7 @@ namespace ApexRig.App.Shell;
 public partial class MainWindow : FluentWindow
 {
     private readonly IServiceProvider _services;
-    private readonly IReadOnlyList<NavItem> _main;
+    private IReadOnlyList<NavItem> _main = [];
     private bool _syncingSelection;
 
     public MainWindow(MainWindowViewModel vm, IServiceProvider services,
@@ -25,9 +25,16 @@ public partial class MainWindow : FluentWindow
         InitializeComponent();
 
         dialogs.Host = DialogHost;
-        _main = ShellNavigation.MainFor(services.GetRequiredService<ApexRig.Core.Platform.INvidiaDrs>().IsAvailable,
-            services.GetRequiredService<ApexRig.App.Amd.AmdViewModel>().IsAvailable);
-        MainNav.ItemsSource = _main;
+        var nvidia = services.GetRequiredService<ApexRig.Core.Platform.INvidiaDrs>().IsAvailable;
+        var amd = services.GetRequiredService<ApexRig.App.Amd.AmdViewModel>().IsAvailable;
+        var intel = services.GetRequiredService<ApexRig.App.Intel.IntelViewModel>();
+        SetMain(ShellNavigation.MainFor(nvidia, amd, intel.IsAvailable));
+        // The Settings switch "Show the Intel graphics page" applies at once: rebuild the sidebar when it changes.
+        intel.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ApexRig.App.Intel.IntelViewModel.IsAvailable))
+                SetMain(ShellNavigation.MainFor(nvidia, amd, intel.IsAvailable));
+        };
         FooterNav.ItemsSource = ShellNavigation.Footer;
         MainNav.SelectionChanged += (_, e) => OnNavSelected(MainNav, FooterNav, e);
         FooterNav.SelectionChanged += (_, e) => OnNavSelected(FooterNav, MainNav, e);
@@ -55,6 +62,17 @@ public partial class MainWindow : FluentWindow
     }
 
     public Wpf.Ui.Controls.ContentDialogHost Dialogs => DialogHost;
+
+    /// <summary>Replaces the main sidebar items, keeping the selected item selected when it is still there.</summary>
+    private void SetMain(IReadOnlyList<NavItem> items)
+    {
+        var selected = MainNav.SelectedItem as NavItem;
+        _main = items;
+        _syncingSelection = true;
+        MainNav.ItemsSource = _main;
+        MainNav.SelectedItem = selected is not null && _main.Contains(selected) ? selected : null;
+        _syncingSelection = false;
+    }
 
     public void Navigate(Type pageType)
     {

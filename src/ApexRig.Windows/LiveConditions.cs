@@ -67,6 +67,7 @@ public sealed class LiveConditions : ILiveConditions
                         .Any(o => o["HypervisorPresent"] is true),
                 KnownConditions.NvidiaPresent => VideoControllerFrom("VEN_10DE"),
                 KnownConditions.AmdPresent => VideoControllerFrom("VEN_1002"),
+                KnownConditions.IntelPresent => VideoControllerFrom("VEN_8086"),
                 _ => false,
             };
         }

@@ -76,6 +76,9 @@ public static class SelfTest
             : ApexRig.Core.Amd.AmdCatalog.LoadCurated().Count == 0 ? "no AMD settings"
             : ApexRig.Core.Amd.AmdCatalog.LoadUmdNames().Count == 0 ? "no AMD UMD names"
             : ApexRig.Core.Amd.AmdCatalog.LoadProfileProperties() is null ? "no AMD profile properties"
+            : ApexRig.Core.Intel.IntelCatalog.LoadCurated().Count == 0 ? "no Intel settings"
+            : ApexRig.Core.Intel.IntelCatalog.LoadRawNames() is null ? "no Intel raw names"
+            : ApexRig.Core.Intel.IntelCatalog.LoadArcDevices().DeviceIds.Count == 0 ? "no Intel Arc devices"
             : ApexRig.Core.Cpu.CheckCatalog.LoadEmbedded().Count == 0 ? "no CPU checks"
             : null));
         steps.Add(("natives", nativeProbe));

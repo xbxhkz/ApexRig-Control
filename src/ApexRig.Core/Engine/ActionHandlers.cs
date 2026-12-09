@@ -27,9 +27,14 @@ public interface IActionHandler
 
 /// <summary>Routes each typed action to the matching Windows access interface.</summary>
 public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power,
-    INvidiaDrs nvidia, IAmdSettings amd, IAmdProfiles amdProfiles) : IActionHandler
+    INvidiaDrs nvidia, IAmdSettings amd, IAmdProfiles amdProfiles, IIntelSettings intel) : IActionHandler
 {
     private readonly IAmdSettings _amd = amd;
+    private readonly IIntelSettings _intel = intel;
+
+    public ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power,
+        INvidiaDrs nvidia, IAmdSettings amd, IAmdProfiles amdProfiles)
+        : this(registry, services, tasks, power, nvidia, amd, amdProfiles, NoIntelSettings.Instance) { }
     private readonly IAmdProfiles _amdProfiles = amdProfiles;
 
     public ActionDispatcher(IRegistryAccess registry, IServiceAccess services, IScheduledTaskAccess tasks, IPowerAccess power, INvidiaDrs nvidia)
@@ -83,6 +88,12 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             : ProfileExists(c.Profile) ? ActionState.Applied : ActionState.NotApplied,
         AmdPropertyAction p => !ProfileExists(p.Profile) ? ActionState.TargetMissing
             : _amdProfiles.ReadProperty(p.Profile, p.Property) == p.Value ? ActionState.Applied : ActionState.NotApplied,
+        IntelFeatureAction f => IntelInfo(f.Feature, f.App) is null ? ActionState.TargetMissing
+            : _intel.Read(f.Feature, f.App) == f.Value ? ActionState.Applied : ActionState.NotApplied,
+        IntelAppEntryAction e => !_intel.IsAvailable ? ActionState.TargetMissing
+            : _intel.HasEntry(e.App) ? ActionState.Applied : ActionState.NotApplied,
+        IntelPerAppSwitchAction => !_intel.IsAvailable ? ActionState.TargetMissing
+            : _intel.PerAppSwitchOn ? ActionState.Applied : ActionState.NotApplied,
         _ => throw Unsupported(a),
     };
 
@@ -104,6 +115,13 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         AmdPropertyAction p => ProfileExists(p.Profile)
             ? new AmdPropertySnapshot(p.Profile, p.Property, _amdProfiles.ReadProperty(p.Profile, p.Property))
             : throw new TargetMissingException($"AMD profile '{p.Profile}'"),
+        IntelFeatureAction f => CaptureIntel(f),
+        IntelAppEntryAction e => _intel.IsAvailable
+            ? new IntelAppEntrySnapshot(e.App, _intel.HasEntry(e.App))
+            : throw new TargetMissingException("Intel graphics settings"),
+        IntelPerAppSwitchAction => _intel.IsAvailable
+            ? new IntelPerAppSwitchSnapshot(_intel.PerAppSwitchOn)
+            : throw new TargetMissingException("Intel graphics settings"),
         _ => throw Unsupported(a),
     };
 
@@ -127,6 +145,9 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
                 if (p.Value is { } v) _amdProfiles.WriteProperty(p.Profile, p.Property, v);
                 else _amdProfiles.RemoveProperty(p.Profile, p.Property);
                 break;
+            case IntelFeatureAction f: _intel.Write(f.Feature, f.App, f.Value); break;
+            case IntelAppEntryAction: break;   // the entry appears with the program's first value; this only records whether it existed
+            case IntelPerAppSwitchAction: if (!_intel.PerAppSwitchOn) _intel.SetPerAppSwitch(true); break;
             default: throw Unsupported(a);
         }
     }
@@ -158,6 +179,14 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
                 if (p.Original is { } o) _amdProfiles.WriteProperty(p.Profile, p.Property, o);
                 else if (_amdProfiles.ReadProperty(p.Profile, p.Property) is not null) _amdProfiles.RemoveProperty(p.Profile, p.Property);
                 break;
+            case IntelFeatureSnapshot f: RestoreIntel(f); break;
+            case IntelAppEntrySnapshot e:
+                // IGCL has no way to remove an entry on today's drivers: the values were already put back, the entry stays.
+                if (!e.Existed && _intel.CanRemoveApp && _intel.HasEntry(e.App)) _intel.RemoveApp(e.App);
+                break;
+            case IntelPerAppSwitchSnapshot sw:
+                if (!sw.WasOn && _intel.IsAvailable && _intel.PerAppSwitchOn) _intel.SetPerAppSwitch(false);
+                break;
             default: throw new NotSupportedException($"unsupported snapshot {s.GetType().Name}");
         }
     }
@@ -174,6 +203,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
             case NvidiaSettingAction n: _nvidia.Unset(n.Profile, n.SettingId); break;
             case NvidiaUnsetAction u: _nvidia.Unset(u.Profile, u.SettingId); break;
             case AmdFeatureAction or AmdProfileCreateAction or AmdPropertyAction: break;   // never part of Windows Defaults
+            case IntelFeatureAction or IntelAppEntryAction or IntelPerAppSwitchAction: break;
             default: throw Unsupported(a);
         }
     }
@@ -187,6 +217,7 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         PowerSettingAction p => _power.Read(Scheme(p), p.Subgroup, p.Setting) is { } v ? v.Ac == p.DefaultAc && v.Dc == p.DefaultDc : null,
         NvidiaSettingAction or NvidiaUnsetAction => null,   // never part of Windows Defaults
         AmdFeatureAction or AmdProfileCreateAction or AmdPropertyAction => null,
+        IntelFeatureAction or IntelAppEntryAction or IntelPerAppSwitchAction => null,
         _ => throw Unsupported(a),
     };
 
@@ -208,6 +239,31 @@ public sealed class ActionDispatcher(IRegistryAccess registry, IServiceAccess se
         if (supported.Count == 0) throw new TargetMissingException("AMD 3D settings");
         foreach (var g in supported.OrderBy(g => g.Values.TryGetValue("enabled", out var e) ? e : 0))
             if (_amd.Read(g.Feature) != g) _amd.Write(g);
+    }
+
+    /// <summary>The feature's info when it can be set at that scope (per-app needs IGCL's per-app support); else null.</summary>
+    private IntelFeatureInfo? IntelInfo(IntelFeature f, string? app) =>
+        _intel.IsAvailable && _intel.Supported().FirstOrDefault(i => i.Feature == f) is { } info && (app is null || info.PerApp) ? info : null;
+
+    private IntelFeatureSnapshot CaptureIntel(IntelFeatureAction a)
+    {
+        var info = IntelInfo(a.Feature, a.App) ?? throw new TargetMissingException($"Intel {a.Feature}");
+        var group = new List<IntelFeatureValue> { new(a.Feature, _intel.Read(a.Feature, a.App)) };
+        foreach (var c in info.Conflicts.Distinct().Where(c => c != a.Feature && IntelInfo(c, a.App) is not null))
+            group.Add(new(c, _intel.Read(c, a.App)));
+        return new IntelFeatureSnapshot(a.App, group);
+    }
+
+    /// <summary>
+    /// Writes the conflicting features back first and the changed feature last: the driver may switch a conflicting
+    /// feature off while the changed one is still on, so the changed one has to be back at its old value at the end.
+    /// </summary>
+    private void RestoreIntel(IntelFeatureSnapshot s)
+    {
+        if (s.Group.Count == 0 || IntelInfo(s.Group[0].Feature, s.App) is null)
+            throw new TargetMissingException($"Intel {(s.Group.Count > 0 ? s.Group[0].Feature.ToString() : "3D settings")}");
+        foreach (var g in s.Group.Skip(1).Append(s.Group[0]))
+            if (IntelInfo(g.Feature, s.App) is not null && _intel.Read(g.Feature, s.App) != g.Value) _intel.Write(g.Feature, s.App, g.Value);
     }
 
     private NvidiaSnapshot CaptureNvidia(string profile, uint id)

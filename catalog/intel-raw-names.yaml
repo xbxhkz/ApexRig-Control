@@ -1,0 +1,3 @@
+# Known raw Intel driver values in the adapter's class key (Explore tab). Intel doesn't document them; an entry is
+# added only with a source that states its meaning. None is sourced yet, so Explore shows the raw names.
+[]

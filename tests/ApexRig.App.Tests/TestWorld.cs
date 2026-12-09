@@ -30,6 +30,7 @@ public sealed class TestWorld : IDisposable
     public FakeNvidia Nvidia { get; }
     public FakeAmdSettings Amd { get; }
     public FakeAmdProfiles AmdProfiles { get; }
+    public FakeIntelSettings Intel { get; }
 
     public TestWorld(params TweakBuilder[] tweaks) : this([], tweaks) { }
 
@@ -43,20 +44,24 @@ public sealed class TestWorld : IDisposable
         : this(new FakePower(), nvidia, sources, tweaks) { }
 
     public TestWorld(FakePower power, FakeNvidia nvidia, IEnumerable<ApexRig.Core.Dynamic.IDynamicTweakSource> sources,
-        params TweakBuilder[] tweaks) : this(power, nvidia, new FakeAmdSettings(), new FakeAmdProfiles(), sources, tweaks) { }
+        params TweakBuilder[] tweaks) : this(power, nvidia, new FakeAmdSettings(), new FakeAmdProfiles(), new FakeIntelSettings(), sources, tweaks) { }
 
     public TestWorld(FakeAmdSettings amd, FakeAmdProfiles amdProfiles, IEnumerable<ApexRig.Core.Dynamic.IDynamicTweakSource> sources,
-        params TweakBuilder[] tweaks) : this(new FakePower(), new FakeNvidia(), amd, amdProfiles, sources, tweaks) { }
+        params TweakBuilder[] tweaks) : this(new FakePower(), new FakeNvidia(), amd, amdProfiles, new FakeIntelSettings(), sources, tweaks) { }
 
-    private TestWorld(FakePower power, FakeNvidia nvidia, FakeAmdSettings amd, FakeAmdProfiles amdProfiles,
+    public TestWorld(FakeIntelSettings intel, IEnumerable<ApexRig.Core.Dynamic.IDynamicTweakSource> sources, params TweakBuilder[] tweaks)
+        : this(new FakePower(), new FakeNvidia(), new FakeAmdSettings(), new FakeAmdProfiles(), intel, sources, tweaks) { }
+
+    private TestWorld(FakePower power, FakeNvidia nvidia, FakeAmdSettings amd, FakeAmdProfiles amdProfiles, FakeIntelSettings intel,
         IEnumerable<ApexRig.Core.Dynamic.IDynamicTweakSource> sources, params TweakBuilder[] tweaks)
     {
+        Intel = intel;
         Power = power;
         Nvidia = nvidia;
         Amd = amd;
         AmdProfiles = amdProfiles;
         Settings = new SettingsStore(Path.Combine(_dir, "settings.json"));
-        Handler = new ActionDispatcher(Reg, Svc, Tasks, Power, Nvidia, Amd, AmdProfiles);
+        Handler = new ActionDispatcher(Reg, Svc, Tasks, Power, Nvidia, Amd, AmdProfiles, Intel);
         State = new CatalogState(TweakBuilder.Catalog(tweaks), () => new StateDetector(Handler, Windows, Conditions, User), Journal, sources);
         State.Refresh();
     }

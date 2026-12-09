@@ -1,0 +1,181 @@
+# Curated Intel driver settings (Phase 10a): the 3D features Intel's control library (IGCL) exposes. Values are the
+# IGCL enum values from igcl_api.h (pinned in IgclLayoutTests); number features store a value, 0 = off. Text is
+# ApexRig's own summary of Intel's IGCL documentation and support articles. Evidence: measured = consistently
+# measurable; reported = widely reported, varies by game; disputed = mixed results; cosmetic = changes looks, not speed.
+# A driver only shows the features it reports as supported; some report a feature as a number where the header has an
+# on/off choice (the owner's Arrow Lake does for adaptive tessellation and sharpening), so labels cover both.
+
+- feature: frameLimit
+  title: Frame rate limit
+  evidence: measured
+  tier: safe
+  description: >
+    Caps the frame rate at the number you choose, for every game (or one game), whether plugged in or on battery.
+  implications: >
+    A cap a few FPS under your monitor's refresh rate gives steadier frame times and lower power and heat; a cap below
+    what the game can reach costs smoothness. The driver may turn Frame Pacing and Endurance Gaming off while it's set;
+    ApexRig restores the ones it can read on undo and warns before applying about any it can't.
+  labels: { 0: "Off" }
+  sources:
+    - https://intel.github.io/drivers.gpu.control-library/Control/api.html
+    - https://www.intel.com/content/www/us/en/products/docs/arc-discrete-graphics/software/arc-control.html
+
+- feature: enduranceGaming
+  title: Endurance Gaming (battery frame cap)
+  evidence: measured
+  tier: safe
+  description: >
+    On battery only, caps the frame rate at the number you choose to make a laptop's charge last longer.
+  implications: >
+    Longer battery life and less heat while gaming unplugged; lower FPS on battery. Has no effect when plugged in.
+  labels: { 0: "Off" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: framePacing
+  title: Frame pacing
+  evidence: reported
+  tier: safe
+  description: >
+    Evens out the time between frames so motion looks smoother, with a choice of how much smoothing to apply.
+  implications: >
+    Smoother-looking motion in games with uneven frame times; more smoothing can add a little input lag, which the
+    competitive mode tries to avoid.
+  labels: { 0: "Off", 1: "On (no smoothing)", 2: "On (maximum smoothing)", 3: "Competitive gaming" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: lowLatency
+  title: Low latency mode
+  evidence: reported
+  tier: safe
+  description: >
+    Reduces how many frames the CPU queues ahead of the GPU, so your input reaches the screen sooner. Boost also keeps
+    the GPU clocked up.
+  implications: >
+    Lower input lag when the GPU is the bottleneck, mostly in older DirectX 9 and 11 games; little change when the CPU
+    is. Boost uses more power.
+  labels: { 0: "Off", 1: "On", 2: "On + Boost" }
+  sources:
+    - https://intel.github.io/drivers.gpu.control-library/Control/api.html
+    - https://www.intel.com/content/www/us/en/products/docs/arc-discrete-graphics/software/arc-control.html
+
+- feature: gamingFlipModes
+  title: Vertical sync mode
+  evidence: reported
+  tier: safe
+  description: >
+    How finished frames are shown: as the game chooses, with V-Sync forced on or off, Smooth Sync (blurs screen tears
+    with a dithering filter, for monitors without Adaptive Sync), Speed Frame, or a capped rate.
+  implications: >
+    V-Sync on removes tearing but adds input lag; off is fastest but tears. Smooth Sync is a middle ground for
+    fixed-refresh monitors. Application choice keeps the game's own setting.
+  labels:
+    1: "Application choice"
+    2: "V-Sync off"
+    4: "V-Sync on"
+    8: "Smooth Sync"
+    16: "Speed Frame"
+    32: "Capped FPS"
+    64: "V-Sync off (all games)"
+  sources:
+    - https://www.intel.com/content/www/us/en/support/articles/000095281/graphics.html
+    - https://intel.github.io/drivers.gpu.control-library/Control/api.html
+
+- feature: vrrWindowedBlt
+  title: Variable refresh rate in windowed games
+  evidence: reported
+  tier: safe
+  description: >
+    Lets Adaptive Sync (variable refresh) work for games running in a window or borderless window, not only full screen.
+  implications: >
+    Tear-free, smoother windowed gaming on an Adaptive Sync monitor; a few desktop apps may flicker with it on.
+  labels: { 0: "Auto", 1: "On", 2: "Off" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: anisotropic
+  title: Anisotropic filtering
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Keeps textures sharp when seen at an angle (roads, floors). Overrides the game's own setting unless set to
+    application choice.
+  implications: >
+    Sharper distant textures at a very small performance cost on modern GPUs.
+  labels: { 0: "Application choice", 2: "2x", 4: "4x", 8: "8x", 16: "16x" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: textureFilteringQuality
+  title: Texture filtering quality
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Trades texture filtering quality for speed.
+  implications: >
+    Performance can gain a little FPS with slightly blurrier or shimmering textures; quality looks best.
+  labels: { 0: "Performance", 1: "Balanced", 2: "Quality" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: msaa
+  title: Multisample anti-aliasing (MSAA)
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Smooths jagged edges by forcing a multisampling level, or leaves it to the game.
+  implications: >
+    Higher levels cost a lot of performance; many modern games ignore driver MSAA. Application choice is usually best.
+  labels: { 0: "Application choice", 1: "Off", 2: "2x", 4: "4x", 8: "8x", 16: "16x" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: cmaa
+  title: Conservative morphological anti-aliasing (CMAA)
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Intel's post-process edge smoothing: it can replace the game's MSAA or be added on top of the game's own image.
+  implications: >
+    Cheaper than MSAA with softer results; can slightly blur text and fine detail.
+  labels: { 0: "Off", 1: "Override MSAA", 2: "Enhance application" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: adaptiveTessellation
+  title: Adaptive tessellation
+  evidence: reported
+  tier: safe
+  description: >
+    Lowers tessellation detail where it isn't noticeable, to save GPU work.
+  implications: >
+    A little more FPS in tessellation-heavy games with a small loss of geometric detail.
+  labels: { 0: "Off", 1: "On" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: sharpeningFilter
+  title: Sharpening filter
+  evidence: cosmetic
+  tier: safe
+  description: >
+    Applies a sharpening filter to the game's image.
+  implications: >
+    Crisper image, especially with upscaling; too much shows halos and noise.
+  labels: { 0: "Off", 1: "On" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: frameGeneration
+  title: XeSS frame generation override
+  evidence: reported
+  tier: safe
+  description: >
+    In games that support XeSS frame generation, forces how many generated frames are added per rendered frame.
+  implications: >
+    Higher shown frame rate with some added input lag and possible visual artifacts; only works in supported games.
+  labels: { 0: "Application choice", 1: "2x", 2: "3x", 3: "4x" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]
+
+- feature: prebuiltShaderDownload
+  title: Download prebuilt shaders
+  evidence: reported
+  tier: safe
+  description: >
+    Lets the driver download shaders Intel has already compiled for supported games.
+  implications: >
+    Less stutter the first time a game runs; uses some internet data.
+  labels: { 0: "Off", 1: "On" }
+  sources: [https://intel.github.io/drivers.gpu.control-library/Control/api.html]

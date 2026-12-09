@@ -16,6 +16,9 @@ public enum ActionState { Applied, NotApplied, TargetMissing }
 [JsonDerivedType(typeof(AmdFeatureSnapshot), "amdFeature")]
 [JsonDerivedType(typeof(AmdProfileCreateSnapshot), "amdCreate")]
 [JsonDerivedType(typeof(AmdPropertySnapshot), "amdProp")]
+[JsonDerivedType(typeof(IntelFeatureSnapshot), "intelFeature")]
+[JsonDerivedType(typeof(IntelAppEntrySnapshot), "intelEntry")]
+[JsonDerivedType(typeof(IntelPerAppSwitchSnapshot), "intelSwitch")]
 public abstract record ActionSnapshot;
 
 public sealed record RegistrySnapshot(RegHive Hive, string Path, string Name, RegistryValue? Original) : ActionSnapshot;
@@ -91,3 +94,14 @@ public sealed record AmdProfileCreateSnapshot(string Profile, bool Existed) : Ac
 
 /// <summary>Original null: the property wasn't set, so revert removes it.</summary>
 public sealed record AmdPropertySnapshot(string Profile, string Property, string? Original) : ActionSnapshot;
+
+public sealed record IntelFeatureValue(Platform.IntelFeature Feature, int Value);
+
+/// <summary>The changed feature first, then each supported feature it conflicts with, at the same scope (App null = global).</summary>
+public sealed record IntelFeatureSnapshot(string? App, IReadOnlyList<IntelFeatureValue> Group) : ActionSnapshot;
+
+/// <summary>Existed false: ApexRig created the program's entry, so revert removes it if IGCL can.</summary>
+public sealed record IntelAppEntrySnapshot(string App, bool Existed) : ActionSnapshot;
+
+/// <summary>WasOn false: ApexRig turned the per-app switch on, so revert turns it off.</summary>
+public sealed record IntelPerAppSwitchSnapshot(bool WasOn) : ActionSnapshot;

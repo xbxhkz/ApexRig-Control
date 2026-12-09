@@ -47,6 +47,15 @@ The app and installer use the ARC icon.
   Installing the driver itself (driver only, clean install, deep clean) is built but switched off until it has been
   tested on a Radeon card.
   Built and tested against simulated AMD drivers only — please report anything that looks wrong on a real card.
+- **Intel** (Intel graphics) — appears for Intel Arc cards and for PCs whose only graphics is Intel. On a laptop where
+  Intel graphics sits beside an NVIDIA or AMD card it stays hidden unless you turn on **Settings → Show the Intel
+  graphics page**. **Curated** explains and changes the driver's system-wide 3D settings that your GPU reports
+  (frame limiter, low latency, anisotropic filtering, anti-aliasing, sharpening, tessellation and more; unsupported
+  ones are hidden); **Explore** lists every raw value the driver keeps for the adapter and edits number and text values
+  (Critical, restart needed); **Games** sets those values for one game by its program name, with export and import.
+  Intel's library can't list or remove a game's settings, so the Games list shows the games changed in ApexRig, and
+  undo puts the game's previous values back rather than removing its entry.
+  Tested on Intel integrated graphics only, not on an Arc card — please report anything that looks wrong.
 - **History & Restore** — every change is recorded and can be undone; risky changes get a restore point first.
 
 ## Download
