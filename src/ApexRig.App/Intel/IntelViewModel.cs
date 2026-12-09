@@ -1,5 +1,6 @@
 using System.Globalization;
 using ApexRig.App.Nvidia;
+using ApexRig.App.Presets;
 using ApexRig.App.Services;
 using ApexRig.Core.Amd;
 using ApexRig.Core.Catalog;
@@ -38,8 +39,9 @@ public sealed partial class IntelViewModel : ObservableObject
 
     public IntelViewModel(CatalogState state, IIntelSettings intel, IIntelAdapter adapter, IntelTweakSource source, ChangeSet pending,
         SettingsStore settings, IReadOnlyList<IntelCuratedSetting> curated, IReadOnlyList<IntelRawName> rawNames,
-        IntelArcDevices arc, IntelDisplayIds displays)
+        IntelArcDevices arc, IntelDisplayIds displays, IFileDialogs files)
     {
+        _files = files;
         _state = state;
         _intel = intel;
         _adapter = adapter;
@@ -55,6 +57,9 @@ public sealed partial class IntelViewModel : ObservableObject
         ExploreAvailable = adapter.ClassKeyPath is not null;
         ExploreUnavailableReason = ExploreAvailable ? null : "The Intel driver's settings key wasn't found in the registry.";
         AdapterName = intel.IsAvailable ? intel.AdapterName : adapter.DeviceName ?? "Intel graphics";
+        GamesAvailable = intel.IsAvailable && intel.Supported().Any(i => i.PerApp);
+        GamesUnavailableReason = GamesAvailable ? null
+            : intel.IsAvailable ? "This Intel driver doesn't offer any per-game settings." : CuratedUnavailableReason;
 
         _hasBackend = CuratedAvailable || ExploreAvailable;
         _discrete = intel.IsAvailable && intel.IsDiscrete || displays.PnpIds.Any(arc.IsArc);
@@ -157,6 +162,7 @@ public sealed partial class IntelViewModel : ObservableObject
         CuratedRows = CuratedAvailable ? BuildCurated() : [];
         _allRaw = ExploreAvailable ? BuildRaw() : [];
         ApplyFilter();
+        ReloadGames();
     }
 
     private List<IntelFeatureRow> BuildCurated()
@@ -169,26 +175,31 @@ public sealed partial class IntelViewModel : ObservableObject
             int current;
             try { current = _intel.Read(c.Feature, null); }
             catch (InvalidOperationException ex) { Warning = $"Couldn't read {c.Title}: {ex.Message}"; continue; }
-            string Label(int v) => c.ValueLabels.GetValueOrDefault(v) ?? v.ToString(CultureInfo.CurrentCulture);
-            var options = info.Choices is { } ch
-                ? ch.Select(v => new IntelValueOption(v, Label(v))).ToList()
-                : c.ValueLabels.Select(l => new IntelValueOption(l.Key, l.Value)).ToList();
-            var flags = info.IsFlags && info.Choices is { } fl
-                ? fl.Where(v => v != 0).Select(v => new IntelFlagOption { Value = v, Label = Label(v), IsChecked = (current & v) != 0 }).ToList()
-                : [];
             var id = IntelTweakSource.GlobalId(c.Feature);
-            var row = new IntelFeatureRow
-            {
-                Feature = c.Feature, Title = c.Title, Description = c.Description, Implications = c.Implications,
-                TierText = c.Tier.ToString(), EvidenceText = c.Evidence.ToString(), Info = info, Options = options, Flags = flags,
-                Current = current, Value = current, IsEditable = CanEdit,
-                SetByApexRig = _state.Status.TryGetValue(id, out var st) && st.State == TweakState.Applied,
-                IsPending = _pending.Items.ContainsKey(id),
-            };
+            var row = Row(c, info, current, current, _state.Status.TryGetValue(id, out var st) && st.State == TweakState.Applied,
+                _pending.Items.ContainsKey(id));
             if (c.Recommended is { } r) row.RecommendedText = "ApexRig suggests: " + row.Text(r);
             rows.Add(row);
         }
         return rows;
+    }
+
+    /// <summary>A feature's row for the Curated tab (system-wide) or the Games tab (one game).</summary>
+    private IntelFeatureRow Row(IntelCuratedSetting c, IntelFeatureInfo info, int current, int value, bool setByApexRig, bool pending)
+    {
+        string Label(int v) => c.ValueLabels.GetValueOrDefault(v) ?? v.ToString(CultureInfo.CurrentCulture);
+        var options = info.Choices is { } ch
+            ? ch.Select(v => new IntelValueOption(v, Label(v))).ToList()
+            : c.ValueLabels.Select(l => new IntelValueOption(l.Key, l.Value)).ToList();
+        var flags = info.IsFlags && info.Choices is { } fl
+            ? fl.Where(v => v != 0).Select(v => new IntelFlagOption { Value = v, Label = Label(v), IsChecked = (value & v) != 0 }).ToList()
+            : [];
+        return new IntelFeatureRow
+        {
+            Feature = c.Feature, Title = c.Title, Description = c.Description, Implications = c.Implications,
+            TierText = c.Tier.ToString(), EvidenceText = c.Evidence.ToString(), Info = info, Options = options, Flags = flags,
+            Current = current, Value = value, IsEditable = CanEdit, SetByApexRig = setByApexRig, IsPending = pending,
+        };
     }
 
     private List<IntelRawRow> BuildRaw()
@@ -231,5 +242,6 @@ public sealed partial class IntelViewModel : ObservableObject
     {
         foreach (var r in CuratedRows) r.IsPending = _pending.Items.ContainsKey(IntelTweakSource.GlobalId(r.Feature));
         foreach (var r in _allRaw) r.IsPending = _pending.Items.ContainsKey(IntelTweakSource.RawId(r.Name));
+        UpdateGamesPending();
     }
 }

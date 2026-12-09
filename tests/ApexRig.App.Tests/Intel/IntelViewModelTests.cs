@@ -28,7 +28,7 @@ public sealed class IntelViewModelTests : IDisposable
         _source = new IntelTweakSource(s, _adapter, IntelCatalog.LoadCurated(), IntelCatalog.LoadRawNames());
         _w = new TestWorld(_intel, [_source]);
         return new IntelViewModel(_w.State, s, _adapter, _source, _w.Set, _w.Settings, IntelCatalog.LoadCurated(), IntelCatalog.LoadRawNames(),
-            IntelCatalog.LoadArcDevices(), new IntelDisplayIds(displays ?? [IntelIgpu]));
+            IntelCatalog.LoadArcDevices(), new IntelDisplayIds(displays ?? [IntelIgpu]), new ApexRig.App.Tests.Presets.FakeFiles());
     }
 
     public void Dispose() => _w?.Dispose();

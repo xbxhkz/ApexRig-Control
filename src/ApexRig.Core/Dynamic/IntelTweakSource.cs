@@ -104,6 +104,19 @@ public sealed class IntelTweakSource : IDynamicTweakSource
         }
     }
 
+    /// <summary>The games with requests (normalised file names).</summary>
+    public IReadOnlyList<string> RequestedGames()
+    {
+        lock (_gate) return [.. _games.Keys];
+    }
+
+    /// <summary>The game's requested values, for the Games tab.</summary>
+    public IReadOnlyDictionary<IntelFeature, int> GameRequests(string exe)
+    {
+        lock (_gate)
+            return _games.TryGetValue(IntelExe.Normalize(exe), out var g) ? new Dictionary<IntelFeature, int>(g.Values) : [];
+    }
+
     public IReadOnlyList<TweakDefinition> Generate()
     {
         List<(IntelFeature Feature, int Value)> features;

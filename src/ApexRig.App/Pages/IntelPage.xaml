@@ -174,6 +174,81 @@
                     </ListBox>
                 </Grid>
             </TabItem>
+
+            <!-- GAMES: per-game values through IGCL's per-application calls -->
+            <TabItem Header="Games">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <StackPanel>
+                        <ui:InfoBar Title="Game settings unavailable" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding GamesUnavailableReason}" IsOpen="{Binding GamesAvailable, Converter={StaticResource Not}}" />
+                        <ui:InfoBar Title="Game list" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding GameListNote}" IsOpen="{Binding GameListNote, Converter={StaticResource NotNullBool}}" />
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,10" Foreground="{StaticResource TextSecondaryBrush}"
+                                   Text="Settings for one game, by its program name (game.exe). They take effect the next time the game starts. Undo puts back the values the game had before." />
+                    </StackPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="300" />
+                            <ColumnDefinition Width="16" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <DockPanel IsEnabled="{Binding GamesAvailable}">
+                            <ui:Button DockPanel.Dock="Top" Content="Add a game…" Icon="{ui:SymbolIcon Add24}" Margin="0,0,0,8"
+                                       HorizontalAlignment="Stretch" Command="{Binding AddGameCommand}" />
+                            <TextBlock DockPanel.Dock="Top" Text="CHANGED BY YOU OR ANOTHER TOOL" Style="{StaticResource SectionLabel}" Margin="0,12,0,6" />
+                            <ListBox ItemsSource="{Binding ChangedGames}" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2">
+                                            <ui:Button DockPanel.Dock="Right" Content="Open" Command="{Binding DataContext.OpenGameCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                            <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextPrimaryBrush}" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </DockPanel>
+                        <DockPanel Grid.Column="2" Visibility="{Binding SelectedGame, Converter={StaticResource VisibleWhen}}">
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
+                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                    <ui:Button Content="Export…" Margin="0,0,6,0" Icon="{ui:SymbolIcon ArrowExport24}" Command="{Binding ExportCommand}" />
+                                    <ui:Button Content="Import…" Icon="{ui:SymbolIcon ArrowImport24}" Command="{Binding ImportCommand}" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding SelectedGame}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
+                                           Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl ItemsSource="{Binding GameRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type intel:IntelFeatureRow}">
+                                            <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Margin="0,0,0,8" Padding="16,12">
+                                                <DockPanel>
+                                                    <StackPanel DockPanel.Dock="Right" Width="270" Margin="16,0,0,0" VerticalAlignment="Center">
+                                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FeatureEditor}" />
+                                                        <ui:Button Content="Stage change" Appearance="Primary" HorizontalAlignment="Right" Margin="0,4,0,0"
+                                                                   IsEnabled="{Binding IsEditable}"
+                                                                   Command="{Binding DataContext.StageGameCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                                    </StackPanel>
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                        <TextBlock FontSize="12" Margin="0,3,0,4" Foreground="{StaticResource TextSecondaryBrush}">
+                                                            <Run Text="This game: " /><Run Text="{Binding CurrentText, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                        <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pills}" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </DockPanel>
+                    </Grid>
+                </Grid>
+            </TabItem>
         </TabControl>
     </Grid>
 </Page>
