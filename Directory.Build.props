@@ -3,7 +3,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <Version>0.11.0</Version>
+    <Version>0.12.0</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <Platforms>x64</Platforms>
@@ -14,10 +14,13 @@
     <DeepCleanEnabled Condition="'$(DeepCleanEnabled)' == ''">false</DeepCleanEnabled>
     <!-- Lets ApexRig install AMD drivers itself (pnputil) and offers AMD deep clean (off until tested on a Radeon card). -->
     <AmdDriverInstallEnabled Condition="'$(AmdDriverInstallEnabled)' == ''">false</AmdDriverInstallEnabled>
+    <!-- Lets ApexRig install Intel graphics drivers itself (pnputil) (off until tested on Intel hardware). -->
+    <IntelDriverInstallEnabled Condition="'$(IntelDriverInstallEnabled)' == ''">false</IntelDriverInstallEnabled>
   </PropertyGroup>
   <ItemGroup>
     <AssemblyMetadata Include="ApexRig.UpdateCheckEnabled" Value="$(UpdateCheckEnabled)" />
     <AssemblyMetadata Include="ApexRig.DeepCleanEnabled" Value="$(DeepCleanEnabled)" />
     <AssemblyMetadata Include="ApexRig.AmdDriverInstallEnabled" Value="$(AmdDriverInstallEnabled)" />
+    <AssemblyMetadata Include="ApexRig.IntelDriverInstallEnabled" Value="$(IntelDriverInstallEnabled)" />
   </ItemGroup>
 </Project>

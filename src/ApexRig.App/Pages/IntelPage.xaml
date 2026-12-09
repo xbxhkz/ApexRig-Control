@@ -249,6 +249,79 @@
                     </Grid>
                 </Grid>
             </TabItem>
+
+            <!-- DRIVER: check and install Intel's driver (DataContext: IntelDriverViewModel, set in code-behind) -->
+            <TabItem x:Name="DriverTab" Header="Driver">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                    <StackPanel>
+                        <ui:InfoBar Title="No Intel graphics" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
+                                    Message="ApexRig didn't find an Intel display device, so there's no Intel driver to check."
+                                    IsOpen="{Binding IsAvailable, Converter={StaticResource Not}}" />
+
+                        <!-- GPU and Intel's download page -->
+                        <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Padding="18,14" Margin="0,0,0,12"
+                                Visibility="{Binding IsAvailable, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap">
+                                    <Run Text="{Binding GpuName, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" — installed driver " /><Run Text="{Binding InstalledVersion, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock TextWrapping="Wrap" Margin="0,6,0,10" Foreground="{StaticResource TextSecondaryBrush}">
+                                    <Run Text="Your driver: " /><Run Text="{Binding FamilyText, Mode=OneWay}" /><Run Text=". Intel's site can't be checked by ApexRig, so download the driver in your browser, then pick the file here. ApexRig checks it's Intel's and fits your graphics before anything runs." />
+                                </TextBlock>
+                                <WrapPanel IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}">
+                                    <ui:Button Content="Open Intel's download page" Icon="{ui:SymbolIcon Globe24}" Margin="0,0,8,8"
+                                               Command="{Binding OpenDownloadPageCommand}" />
+                                    <ui:Button Content="Use a file I downloaded…" Icon="{ui:SymbolIcon FolderOpen24}" Margin="0,0,8,8"
+                                               Command="{Binding UseLocalFileCommand}" />
+                                </WrapPanel>
+                                <DockPanel Margin="0,4,0,0">
+                                    <ui:Button DockPanel.Dock="Right" Content="Change…" Command="{Binding BrowseFolderCommand}" Margin="8,0,0,0"
+                                               IsEnabled="{Binding IsRunning, Converter={StaticResource Not}}" />
+                                    <TextBlock TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}">
+                                        <Run Text="Working folder: " /><Run Text="{Binding WorkFolder, Mode=OneWay}" /><Run Text=" · " /><Run Text="{Binding FreeSpaceText, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DockPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The checked package -->
+                        <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Padding="18,14" Margin="0,0,0,12"
+                                Visibility="{Binding Prepared, Converter={StaticResource VisibleWhen}}">
+                            <StackPanel>
+                                <TextBlock Text="CHECKED PACKAGE" Style="{StaticResource SectionLabel}" Margin="0,0,0,6" />
+                                <TextBlock Style="{StaticResource BodyText}" TextWrapping="Wrap">
+                                    <Run Text="Intel's, fits your graphics · " /><Run Text="{Binding ComparisonText, Mode=OneWay}" FontWeight="SemiBold" />
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Install -->
+                        <ui:InfoBar Title="Critical" Severity="Error" IsClosable="False" IsOpen="True" Margin="0,0,0,8"
+                                    Message="Changes your graphics driver. A restore point is made first. If something goes wrong: Device Manager → Display adapters → your Intel graphics → Roll Back Driver, or restore the point." />
+                        <ui:InfoBar Title="Not switched on yet" Severity="Warning" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding InstallWarning}" IsOpen="{Binding InstallWarning, Converter={StaticResource NotNullBool}}" />
+                        <WrapPanel Margin="0,0,0,12">
+                            <ui:Button Content="Open Intel's installer" Appearance="Caution" Icon="{ui:SymbolIcon Open24}" Margin="0,0,8,8"
+                                       Command="{Binding OpenIntelInstallerCommand}" />
+                            <ui:Button Content="Install driver only" Icon="{ui:SymbolIcon Wrench24}" Margin="0,0,8,8"
+                                       Command="{Binding InstallDriverOnlyCommand}" />
+                            <ui:Button Content="Cancel" Command="{Binding CancelCommand}" Margin="0,0,8,8"
+                                       Visibility="{Binding IsRunning, Converter={StaticResource VisibleWhen}}" />
+                            <ui:Button Content="Delete the checked files" Icon="{ui:SymbolIcon Delete24}" Margin="0,0,8,8"
+                                       Command="{Binding DeleteWorkFolderCommand}"
+                                       Visibility="{Binding CanDeleteWorkFolder, Converter={StaticResource VisibleWhen}}" />
+                        </WrapPanel>
+
+                        <ui:InfoBar Title="Done" Severity="Success" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding ResultText}" IsOpen="{Binding ResultIsSuccess}" />
+                        <ui:InfoBar Title="Stopped" Severity="Error" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding ResultText}" IsOpen="{Binding ResultIsError}" />
+                        <TextBox Text="{Binding Log, Mode=OneWay}" IsReadOnly="True" FontFamily="Consolas" FontSize="12" Height="160"
+                                 TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="OnLogChanged"
+                                 Visibility="{Binding Log, Converter={StaticResource VisibleWhen}}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
     </Grid>
 </Page>

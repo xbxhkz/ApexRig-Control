@@ -12,6 +12,15 @@ internal sealed class DebugFakeIntel
     public required IIntelSettings Settings { get; init; }
     public required IIntelAdapter Adapter { get; init; }
 
+    /// <summary>The sample Arc card for the Driver tab.</summary>
+    public ApexRig.Core.IntelDriver.IIntelGpuInfo Gpus { get; } = new FakeGpus();
+
+    private sealed class FakeGpus : ApexRig.Core.IntelDriver.IIntelGpuInfo
+    {
+        public IReadOnlyList<ApexRig.Core.IntelDriver.IntelGpu> All() =>
+            [new("Intel(R) Arc(TM) B580 Graphics (sample)", @"PCI\VEN_8086&DEV_E20B", "32.0.101.6629")];
+    }
+
     public static DebugFakeIntel? Create()
     {
 #if DEBUG
