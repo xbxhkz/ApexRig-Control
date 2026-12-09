@@ -17,5 +17,8 @@
   <ItemGroup>
     <!-- 7-Zip 26.06 (x64) standalone console, LGPL; written to the admin-only driver work folder and hash-checked before use. -->
     <EmbeddedResource Include="NvidiaDriver\7zip\7za.exe" LogicalName="tools/7za.exe" />
+    <!-- Full 7-Zip 26.06 (7z.exe + 7z.dll) for Intel driver packages, which 7za.exe can't open; same handling. -->
+    <EmbeddedResource Include="NvidiaDriver\7zip\full\7z.exe" LogicalName="tools/7z.exe" />
+    <EmbeddedResource Include="NvidiaDriver\7zip\full\7z.dll" LogicalName="tools/7z.dll" />
   </ItemGroup>
 </Project>

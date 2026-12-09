@@ -96,7 +96,7 @@ public static class Hosting
         // Intel Driver tab: checks a downloaded package always; installing it with pnputil only when the build switch is on.
         s.AddSingleton<ApexRig.Core.IntelDriver.IIntelGpuInfo>(_ => fakeIntel?.Gpus ?? new ApexRig.Windows.IntelDriver.IntelGpuInfo());
         s.AddSingleton<ApexRig.Core.IntelDriver.IIntelDriverPipeline>(sp => new ApexRig.Core.IntelDriver.IntelDriverPipeline(
-            new ApexRig.Windows.IntelDriver.IntelSignature(), new ApexRig.Windows.NvidiaDriver.SevenZip(), new ApexRig.Windows.AmdDriver.PnpUtil(),
+            new ApexRig.Windows.IntelDriver.IntelSignature(), new ApexRig.Windows.NvidiaDriver.SevenZipFull(), new ApexRig.Windows.AmdDriver.PnpUtil(),
             sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(), sp.GetRequiredService<IRestorePoints>(), sp.GetRequiredService<IJournal>(),
             SecureDirectory.EnsureAdminOnly, ApexRig.Windows.IntelDriver.IntelInstallerLauncher.StartAsync));
         // NVIDIA driver builder (Driver tab): lookup, download, verify, extract, slim and install.

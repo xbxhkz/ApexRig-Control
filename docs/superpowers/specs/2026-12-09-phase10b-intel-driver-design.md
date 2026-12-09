@@ -73,5 +73,11 @@ GPU, show whether it's newer than the installed one, then install it with the sa
 ## 8. Hardware checklist (before switching `IntelDriverInstallEnabled` on)
 
 1. Download the newest Arc & Core Ultra package; "Use a file I downloaded" passes all checks on the test laptop.
+   **Done 2026-12-09** with `gfx_win_101.9175.exe` (opt-in test `Real_package_prepares_for_this_gpu`,
+   `APEXRIG_INTEL_PACKAGE=<path>`). Finding: the bundled 7za.exe can't open Intel's package (a PE whose payload only
+   7z.dll's PE handler reads), so Intel packages use the full 7-Zip 26.06 console (`SevenZipFull`: 7z.exe + 7z.dll,
+   both hash-pinned). The display INF is `Graphics\iigd_dch.inf` (UTF-16), catalog `igdlh.cat` (WHQL).
+   Owner then installed 32.0.101.9175 on the test laptop's Intel Graphics with Intel's `Installer.exe -s` after a
+   restore point (outside ApexRig): exit 0, no restart; ApexRig's live Intel tests pass on the new driver.
 2. "Open Intel's installer" opens Intel's installer; History shows the entry and restore point.
 3. With the switch on in a local build, "Install driver only" installs the INF with pnputil and the display recovers.
