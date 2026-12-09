@@ -82,6 +82,15 @@ public static class Hosting
             ApexRig.Core.Amd.AmdCatalog.LoadUmdNames(),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "amd-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.AmdTweakSource>());
+        // Intel driver settings (page shown for Arc, Intel-only PCs, or by the Settings switch). DEBUG: APEXRIG_FAKE_INTEL=1.
+        var fakeIntel = DebugFakeIntel.Create();
+        s.AddSingleton<IIntelSettings>(_ => fakeIntel?.Settings ?? ApexRig.Windows.Intel.IgclSettings.Create());
+        s.AddSingleton<IIntelAdapter>(_ => fakeIntel?.Adapter ?? ApexRig.Windows.Intel.IntelAdapter.Create());
+        s.AddSingleton(_ => new ApexRig.App.Intel.IntelDisplayIds(fakeIntel is null ? ApexRig.Windows.Intel.IntelAdapter.DisplayPnpIds() : []));
+        s.AddSingleton(sp => new ApexRig.Core.Dynamic.IntelTweakSource(sp.GetRequiredService<IIntelSettings>(), sp.GetRequiredService<IIntelAdapter>(),
+            ApexRig.Core.Intel.IntelCatalog.LoadCurated(), ApexRig.Core.Intel.IntelCatalog.LoadRawNames(),
+            new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "intel-requests.json"))));
+        s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.IntelTweakSource>());
         // NVIDIA driver builder (Driver tab): lookup, download, verify, extract, slim and install.
         s.AddSingleton<ApexRig.Core.NvidiaDriver.IGpuInfo, ApexRig.Windows.NvidiaDriver.GpuInfo>();
         s.AddSingleton<ApexRig.Core.NvidiaDriver.IDriverCatalog>(_ => new ApexRig.Core.NvidiaDriver.DriverCatalogClient(new System.Net.Http.HttpClientHandler()));
@@ -138,7 +147,7 @@ public static class Hosting
         s.AddSingleton<IActionHandler>(sp => new ActionDispatcher(
             sp.GetRequiredService<IRegistryAccess>(), sp.GetRequiredService<IServiceAccess>(),
             sp.GetRequiredService<IScheduledTaskAccess>(), sp.GetRequiredService<IPowerAccess>(), sp.GetRequiredService<INvidiaDrs>(),
-            sp.GetRequiredService<IAmdSettings>(), sp.GetRequiredService<IAmdProfiles>()));
+            sp.GetRequiredService<IAmdSettings>(), sp.GetRequiredService<IAmdProfiles>(), sp.GetRequiredService<IIntelSettings>()));
         s.AddSingleton(sp => new BatchExecutor(
             sp.GetRequiredService<IActionHandler>(), sp.GetRequiredService<IJournal>(), sp.GetRequiredService<IRestorePoints>(),
             sp.GetRequiredService<IShellControl>(), user.User, sp.GetRequiredService<TimeProvider>()));

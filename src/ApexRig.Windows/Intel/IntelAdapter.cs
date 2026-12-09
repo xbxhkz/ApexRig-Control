@@ -28,14 +28,17 @@ public sealed partial class IntelAdapter : IIntelAdapter
             : null;
 
     /// <summary>PCI Intel display devices present now (Win32_VideoController), in WMI order.</summary>
-    internal static IReadOnlyList<string> PresentPnpIds()
+    internal static IReadOnlyList<string> PresentPnpIds() =>
+        [.. DisplayPnpIds().Where(id => id.StartsWith(@"PCI\VEN_8086", StringComparison.OrdinalIgnoreCase))];
+
+    /// <summary>Every display adapter present now (Win32_VideoController), any vendor; empty when WMI fails.</summary>
+    public static IReadOnlyList<string> DisplayPnpIds()
     {
         try
         {
             using var s = new ManagementObjectSearcher(@"root\cimv2", "SELECT PNPDeviceID FROM Win32_VideoController");
             using var results = s.Get();
-            return [.. results.Cast<ManagementBaseObject>().Select(o => o["PNPDeviceID"] as string).OfType<string>()
-                .Where(id => id.StartsWith(@"PCI\VEN_8086", StringComparison.OrdinalIgnoreCase))];
+            return [.. results.Cast<ManagementBaseObject>().Select(o => o["PNPDeviceID"] as string).OfType<string>()];
         }
         catch (Exception e) when (e is ManagementException or System.Runtime.InteropServices.COMException or UnauthorizedAccessException)
         {

@@ -18,13 +18,15 @@ public static class ShellNavigation
         new("Interrupts", typeof(InterruptsPage), SymbolRegular.DeveloperBoard24),
         new("NVIDIA", typeof(NvidiaPage), SymbolRegular.Games24),
         new("AMD", typeof(AmdPage), SymbolRegular.Games24),
+        new("Intel", typeof(IntelPage), SymbolRegular.Games24),
         new("History & Restore", typeof(HistoryPage), SymbolRegular.History24),
     ];
 
-    /// <summary>The main items for this PC: each GPU page only appears when that vendor's driver is available (both on a
-    /// laptop with two GPUs).</summary>
-    public static IReadOnlyList<NavItem> MainFor(bool nvidiaAvailable, bool amdAvailable) =>
-        Main.Where(n => (nvidiaAvailable || n.PageType != typeof(NvidiaPage)) && (amdAvailable || n.PageType != typeof(AmdPage))).ToList();
+    /// <summary>The main items for this PC: each GPU page only appears when that vendor's page is available (several on a
+    /// laptop with two GPUs; the Intel page follows <see cref="ApexRig.Core.Platform.IntelVisibility.ShowPage"/>).</summary>
+    public static IReadOnlyList<NavItem> MainFor(bool nvidiaAvailable, bool amdAvailable, bool intelAvailable) =>
+        Main.Where(n => (nvidiaAvailable || n.PageType != typeof(NvidiaPage)) && (amdAvailable || n.PageType != typeof(AmdPage))
+                        && (intelAvailable || n.PageType != typeof(IntelPage))).ToList();
 
     public static IReadOnlyList<NavItem> Footer { get; } =
     [

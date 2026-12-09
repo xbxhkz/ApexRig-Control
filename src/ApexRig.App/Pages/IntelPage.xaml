@@ -1,0 +1,179 @@
+<Page x:Class="ApexRig.App.Pages.IntelPage"
+      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+      xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+      xmlns:intel="clr-namespace:ApexRig.App.Intel"
+      x:Name="Root"
+      Title="Intel">
+    <Page.Resources>
+        <DataTemplate x:Key="Pills">
+            <WrapPanel>
+                <Border Style="{StaticResource Pill}" Margin="0,0,6,0" Background="#3322C55E" Visibility="{Binding SetByApexRig, Converter={StaticResource VisibleWhen}}">
+                    <TextBlock Text="Set by ApexRig" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource PositiveBrush}" />
+                </Border>
+                <Border Style="{StaticResource Pill}" Margin="0,0,6,0" Background="#334F8CFF" Visibility="{Binding IsPending, Converter={StaticResource VisibleWhen}}">
+                    <TextBlock Text="Pending" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                </Border>
+            </WrapPanel>
+        </DataTemplate>
+
+        <!-- The feature's editor: a switch, a picker, a number in a range, or one checkbox per flag. -->
+        <DataTemplate x:Key="FeatureEditor" DataType="{x:Type intel:IntelFeatureRow}">
+            <Grid Margin="0,0,0,6">
+                <ui:ToggleSwitch IsChecked="{Binding IsOn}" OnContent="On" OffContent="Off"
+                                 IsEnabled="{Binding DataContext.CanEdit, ElementName=Root}"
+                                 Visibility="{Binding IsToggle, Converter={StaticResource VisibleWhen}}" />
+                <ComboBox ItemsSource="{Binding Options}" DisplayMemberPath="Label" SelectedItem="{Binding SelectedOption}"
+                          IsEnabled="{Binding DataContext.CanEdit, ElementName=Root}"
+                          Visibility="{Binding IsChoice, Converter={StaticResource VisibleWhen}}" />
+                <ui:TextBox Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" PlaceholderText="{Binding RangeText}"
+                            IsEnabled="{Binding DataContext.CanEdit, ElementName=Root}"
+                            Visibility="{Binding IsRange, Converter={StaticResource VisibleWhen}}" />
+                <ItemsControl ItemsSource="{Binding Flags}" Visibility="{Binding IsFlags, Converter={StaticResource VisibleWhen}}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type intel:IntelFlagOption}">
+                            <CheckBox Content="{Binding Label}" IsChecked="{Binding IsChecked}" Margin="0,0,0,2"
+                                      IsEnabled="{Binding DataContext.CanEdit, ElementName=Root}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+        </DataTemplate>
+    </Page.Resources>
+
+    <Grid Margin="24,12,16,96">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Margin="0,0,16,12">
+            <TextBlock Text="Intel" Style="{StaticResource PageTitle}" Margin="0,0,0,2" />
+            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource TextSecondaryBrush}">
+                <Run Text="{Binding AdapterName, Mode=OneWay}" FontWeight="SemiBold" /><Run Text=" — Intel graphics driver settings with ApexRig's safety: every change goes to Pending first and can be undone from History &amp; Restore." />
+            </TextBlock>
+            <TextBlock Text="{x:Static intel:IntelViewModel.Subtitle}" TextWrapping="Wrap" Margin="0,4,0,0" FontSize="12"
+                       Foreground="{StaticResource TierAdvancedBrush}" />
+        </StackPanel>
+
+        <StackPanel Grid.Row="1" Margin="0,0,16,8">
+            <ui:InfoBar Title="Read-only" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
+                        Message="Changing driver settings needs Advanced mode (the switch at the top right). You can explore everything now."
+                        IsOpen="{Binding CanEdit, Converter={StaticResource Not}}" />
+            <ui:InfoBar Title="Heads up" Severity="Warning" IsClosable="False" Margin="0,0,0,8"
+                        Message="{Binding Warning}" IsOpen="{Binding Warning, Converter={StaticResource NotNullBool}}" />
+        </StackPanel>
+
+        <TabControl x:Name="Tabs" Grid.Row="2" Margin="0,0,16,0">
+            <!-- CURATED: IGCL system-wide 3D features -->
+            <TabItem Header="Curated">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,12,0,0">
+                    <StackPanel>
+                        <ui:InfoBar Title="Driver settings unavailable" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
+                                    Message="{Binding CuratedUnavailableReason}" IsOpen="{Binding CuratedAvailable, Converter={StaticResource Not}}" />
+                        <TextBlock Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,10"
+                                   Visibility="{Binding CuratedAvailable, Converter={StaticResource VisibleWhen}}"
+                                   Text="System-wide 3D settings from Intel Graphics Software, explained. They apply to every game unless the game has its own settings." />
+                        <ItemsControl ItemsSource="{Binding CuratedRows}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type intel:IntelFeatureRow}">
+                                    <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Margin="0,0,0,10" Padding="18,14">
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Right" Width="300" Margin="16,0,0,0" VerticalAlignment="Center">
+                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource FeatureEditor}" />
+                                                <ui:Button Content="Stage change" Appearance="Primary" HorizontalAlignment="Right" Margin="0,4,0,0"
+                                                           IsEnabled="{Binding IsEditable}"
+                                                           Command="{Binding DataContext.StageFeatureCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    <Border Style="{StaticResource Pill}" Margin="10,0,0,0" Background="#22FFFFFF">
+                                                        <TextBlock Text="{Binding TierText}" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    </Border>
+                                                    <Border Style="{StaticResource Pill}" Margin="6,0,0,0" Background="#22FFFFFF">
+                                                        <TextBlock Text="{Binding EvidenceText}" FontSize="11" Foreground="{StaticResource TextPrimaryBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock FontSize="12" Margin="0,3,0,0" Foreground="{StaticResource TextSecondaryBrush}">
+                                                    <Run Text="Current: " /><Run Text="{Binding CurrentText, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Description}" TextWrapping="Wrap" Margin="0,8,0,0" Foreground="{StaticResource TextSecondaryBrush}" />
+                                                <TextBlock Text="{Binding Implications}" TextWrapping="Wrap" Margin="0,6,0,0" FontSize="12" Opacity="0.85"
+                                                           Foreground="{StaticResource TextSecondaryBrush}" />
+                                                <TextBlock Text="{Binding RecommendedText}" FontSize="12" Margin="0,8,0,4" Foreground="{StaticResource AccentSolidBrush}"
+                                                           Visibility="{Binding RecommendedText, Converter={StaticResource VisibleWhen}}" />
+                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pills}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- EXPLORE: raw values in the adapter's class key -->
+            <TabItem Header="Explore">
+                <Grid Margin="0,12,0,0">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+                    <ui:InfoBar Title="Raw settings unavailable" Severity="Informational" IsClosable="False" Margin="0,0,0,8"
+                                Message="{Binding ExploreUnavailableReason}" IsOpen="{Binding ExploreAvailable, Converter={StaticResource Not}}" />
+                    <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                        <TextBlock TextWrapping="Wrap" Margin="0,0,0,8" Foreground="{StaticResource TextSecondaryBrush}"
+                                   Text="Every raw value the Intel driver keeps for this graphics adapter. Most are undocumented; changes are Critical, need a restart, and are undone from History &amp; Restore." />
+                        <StackPanel Orientation="Horizontal">
+                            <ui:TextBox PlaceholderText="Search name or description" Width="260" Margin="0,0,12,0"
+                                        Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" />
+                            <CheckBox Content="Changed only" IsChecked="{Binding ChangedOnly}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                    <ListBox Grid.Row="2" ItemsSource="{Binding ExploreRows}" Background="Transparent" BorderThickness="0"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type intel:IntelRawRow}">
+                                <Border Style="{StaticResource GlassCard}" Effect="{x:Null}" Margin="0,0,0,8" Padding="16,12">
+                                    <DockPanel>
+                                        <StackPanel DockPanel.Dock="Right" Width="270" Margin="16,0,0,0" VerticalAlignment="Center">
+                                            <ui:TextBox Text="{Binding TargetText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding IsEditable}" />
+                                            <ui:Button Content="Stage change" Appearance="Primary" HorizontalAlignment="Right" Margin="0,8,0,0"
+                                                       IsEnabled="{Binding IsEditable}"
+                                                       Command="{Binding DataContext.StageRawCommand, ElementName=Root}" CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                        <StackPanel>
+                                            <DockPanel>
+                                                <TextBlock Text="{Binding KindText}" DockPanel.Dock="Right" FontSize="12"
+                                                           Foreground="{StaticResource TextSecondaryBrush}" Margin="8,0,0,0" />
+                                                <TextBlock Text="{Binding Name}" FontFamily="Consolas" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                           Foreground="{StaticResource TextPrimaryBrush}" />
+                                            </DockPanel>
+                                            <TextBlock Text="{Binding Title}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"
+                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                       Visibility="{Binding Title, Converter={StaticResource VisibleWhen}}" />
+                                            <TextBlock FontSize="12" Margin="0,3,0,4" Foreground="{StaticResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis">
+                                                <Run Text="Current: " /><Run Text="{Binding CurrentText, Mode=OneWay}" /><Run Text="   ·   Driver default: " /><Run Text="{Binding DefaultText, Mode=OneWay}" />
+                                            </TextBlock>
+                                            <WrapPanel>
+                                                <Border Style="{StaticResource Pill}" Margin="0,0,6,0" Background="#33F2A33A" Visibility="{Binding IsChanged, Converter={StaticResource VisibleWhen}}">
+                                                    <TextBlock Text="Changed" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource TierAdvancedBrush}" />
+                                                </Border>
+                                                <ContentPresenter Content="{Binding}" ContentTemplate="{StaticResource Pills}" />
+                                            </WrapPanel>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </Grid>
+</Page>
