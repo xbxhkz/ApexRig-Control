@@ -68,11 +68,24 @@ public sealed class IntelAdapterTests
     public void Present_device_key_on_this_pc()
     {
         Gate.Intel();
-        var a = IntelAdapter.Create();
+        var a = IntelAdapter.Create(ApexRig.Core.Intel.IntelCatalog.LoadArcDevices().IsArc, preferDiscrete: true);
         a.IsPresent.ShouldBeTrue();
         using var key = Registry.LocalMachine.OpenSubKey(a.ClassKeyPath!);
         var matching = (key!.GetValue("MatchingDeviceId") as string)!;
         IntelAdapter.PresentPnpIds().ShouldContain(id => id.StartsWith(matching, StringComparison.OrdinalIgnoreCase));
         a.Values().ShouldNotBeEmpty();
+    }
+
+    [Fact]
+    public void Arc_key_first_when_igcl_drives_the_arc()
+    {
+        // Review: on an Arc desktop with the CPU's graphics on, WMI may list the iGPU first; Explore must follow the
+        // GPU the Curated tab drives (IGCL prefers the discrete card).
+        const string igpu = @"PCI\VEN_8086&DEV_A780&SUBSYS_00000000";
+        const string arc = @"PCI\VEN_8086&DEV_E20B&SUBSYS_00000000";
+        static bool IsArc(string id) => id.Contains("DEV_E20B", StringComparison.Ordinal);
+        IntelAdapter.Order([igpu, arc], IsArc, preferDiscrete: true).ShouldBe([arc, igpu]);
+        IntelAdapter.Order([arc, igpu], IsArc, preferDiscrete: false).ShouldBe([igpu, arc]);
+        IntelAdapter.Order([igpu], IsArc, preferDiscrete: true).ShouldBe([igpu]);
     }
 }

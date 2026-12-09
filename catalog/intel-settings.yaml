@@ -13,8 +13,8 @@
     Caps the frame rate at the number you choose, for every game (or one game), whether plugged in or on battery.
   implications: >
     A cap a few FPS under your monitor's refresh rate gives steadier frame times and lower power and heat; a cap below
-    what the game can reach costs smoothness. The driver turns Frame Pacing and Endurance Gaming off while it's set,
-    and ApexRig restores them on revert.
+    what the game can reach costs smoothness. The driver may turn Frame Pacing and Endurance Gaming off while it's set;
+    ApexRig restores the ones it can read on undo and warns before applying about any it can't.
   labels: { 0: "Off" }
   sources:
     - https://intel.github.io/drivers.gpu.control-library/Control/api.html

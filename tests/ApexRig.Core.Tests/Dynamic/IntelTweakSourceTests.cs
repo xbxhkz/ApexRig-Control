@@ -164,4 +164,26 @@ public sealed class IntelTweakSourceTests : IDisposable
         s.Generate().Select(t => t.Id).ShouldBe([IntelTweakSource.RawId("somevalue")]);
         Should.Throw<InvalidOperationException>(() => s.RequestFeature(Cmaa, 0));
     }
+
+    [Fact]
+    public void Unreadable_conflicts_warned_in_preview()
+    {
+        // Real IGCL: Frame limit conflicts with Endurance Gaming and Frame Pacing, which are custom-struct features ApexRig
+        // can't read, so undo can't turn them back on. The preview must say so.
+        _intel.Info[FrameLimit] = _intel.Info[FrameLimit] with { Conflicts = [FramePacing, EnduranceGaming] };
+        _intel.Unsupported.Add(FramePacing);
+        _intel.Unsupported.Add(EnduranceGaming);
+        var s = Source();
+        s.RequestFeature(FrameLimit, 60);
+        s.RequestGame("game.exe", FrameLimit, 60);
+        foreach (var t in s.Generate())
+            t.Warnings.ShouldContain(w => w.Message.Contains("Endurance Gaming") && w.Message.Contains("Frame pacing")
+                                          && w.Message.Contains("won't turn"));
+
+        _intel.Unsupported.Remove(FramePacing);
+        _intel.Unsupported.Remove(EnduranceGaming);
+        var readable = Source();
+        readable.RequestFeature(FrameLimit, 60);
+        readable.Generate().Single().Warnings.ShouldBeEmpty();   // readable conflicts are snapshotted and restored
+    }
 }

@@ -134,10 +134,10 @@ public sealed class IntelTweakSource : IDynamicTweakSource
         {
             var supported = _settings.Supported().ToDictionary(i => i.Feature);
             foreach (var (f, v) in features)
-                if (supported.ContainsKey(f)) result.Add(BuildFeature(f, v));
+                if (supported.ContainsKey(f)) result.Add(BuildFeature(f, v, supported));
             foreach (var (exe, newEntry, values) in games)
                 if (values.Where(e => supported.TryGetValue(e.Feature, out var i) && i.PerApp).ToList() is { Count: > 0 } ok)
-                    result.Add(BuildGame(exe, newEntry, ok));
+                    result.Add(BuildGame(exe, newEntry, ok, supported));
         }
         if (_adapter.ClassKeyPath is { } path)
             foreach (var (name, value) in raw) result.Add(BuildRaw(path, name, value));
@@ -237,15 +237,34 @@ public sealed class IntelTweakSource : IDynamicTweakSource
         catch (FormatException) { return null; }
     }
 
-    private TweakDefinition BuildFeature(IntelFeature f, int value)
+    private TweakDefinition BuildFeature(IntelFeature f, int value, IReadOnlyDictionary<IntelFeature, IntelFeatureInfo> supported)
     {
         var c = _curated.GetValueOrDefault(f);
         return Tweak(GlobalId(f), $"{Title(f)} → {Label(f, value)}", "System-wide", c?.Tier ?? Tier.Advanced,
             c?.Evidence ?? Evidence.Reported, RestartKind.None, c?.Description ?? "An Intel driver setting.",
-            (c?.Implications ?? "") + " Applies to every game right away.", [new IntelFeatureAction(f, null, value)]);
+            (c?.Implications ?? "") + " Applies to every game right away.", [new IntelFeatureAction(f, null, value)],
+            warnings: UnreadableConflicts([f], supported));
     }
 
-    private TweakDefinition BuildGame(string exe, bool newEntry, List<(IntelFeature Feature, int Value)> values)
+    /// <summary>
+    /// Conflicting features the driver may switch off that ApexRig can't read (custom-struct features such as Endurance
+    /// Gaming): undo restores the readable ones from its snapshot, but can't turn these back on, so the preview says so.
+    /// </summary>
+    private IReadOnlyList<LiveWarning> UnreadableConflicts(IEnumerable<IntelFeature> changed, IReadOnlyDictionary<IntelFeature, IntelFeatureInfo> supported)
+    {
+        var lost = changed.SelectMany(f => supported.TryGetValue(f, out var i) ? i.Conflicts : [])
+            .Where(c => !supported.ContainsKey(c)).Distinct().Order().Select(Title).ToList();
+        return lost.Count == 0 ? [] :
+        [
+            new LiveWarning(KnownConditions.IntelPresent, Severity.Medium,
+                $"The driver may switch off {string.Join(" and ", lost)} when this is applied. ApexRig can't read "
+                + (lost.Count == 1 ? "that setting" : "those settings") + ", so undo won't turn "
+                + (lost.Count == 1 ? "it" : "them") + " back on; check them in Intel Graphics Software afterwards."),
+        ];
+    }
+
+    private TweakDefinition BuildGame(string exe, bool newEntry, List<(IntelFeature Feature, int Value)> values,
+        IReadOnlyDictionary<IntelFeature, IntelFeatureInfo> supported)
     {
         var actions = new List<TweakAction>();
         var notes = new List<string>();
@@ -263,7 +282,7 @@ public sealed class IntelTweakSource : IDynamicTweakSource
         var description = string.Join(" ", new[] { "Per-game Intel graphics settings." }.Concat(notes));
         return Tweak(GameId(exe), $"{exe}: {string.Join(", ", values.Select(e => $"{Title(e.Feature)} → {Label(e.Feature, e.Value)}"))}",
             exe, Tier.Advanced, Evidence.Reported, RestartKind.None, description,
-            "Takes effect the next time the game starts.", actions);
+            "Takes effect the next time the game starts.", actions, warnings: UnreadableConflicts(values.Select(e => e.Feature), supported));
     }
 
     private TweakDefinition BuildRaw(string path, string name, RegistryValue value)
@@ -289,11 +308,12 @@ public sealed class IntelTweakSource : IDynamicTweakSource
         _curated.GetValueOrDefault(f)?.ValueLabels.GetValueOrDefault(value) ?? value.ToString(CultureInfo.InvariantCulture);
 
     private static TweakDefinition Tweak(string id, string title, string sub, Tier tier, Evidence evidence, RestartKind restart,
-        string description, string implications, IReadOnlyList<TweakAction> actions, string? recovery = null) =>
+        string description, string implications, IReadOnlyList<TweakAction> actions, string? recovery = null,
+        IReadOnlyList<LiveWarning>? warnings = null) =>
         new(Id: id, Title: title, Category: Category, Subcategory: sub, Tags: ["intel"], Tier: tier, Evidence: evidence,
             Reversibility: Reversibility.Exact, Restart: restart, Description: description, Implications: implications.Trim(),
             Breaks: [], DependsOn: [], ConflictsWith: [], Affects: [],
-            AppliesTo: new AppliesTo(AppliesTo.DefaultMinBuild, null, null, []), Recovery: recovery, Warnings: [], Actions: actions);
+            AppliesTo: new AppliesTo(AppliesTo.DefaultMinBuild, null, null, []), Recovery: recovery, Warnings: warnings ?? [], Actions: actions);
 
     private static string Hash(string s) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(s)))[..10];
 }

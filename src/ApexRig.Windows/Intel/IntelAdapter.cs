@@ -46,7 +46,15 @@ public sealed partial class IntelAdapter : IIntelAdapter
         }
     }
 
-    public static IntelAdapter Create() => new(Registry.LocalMachine, PresentPnpIds(), EnumPath, DisplayClassPath);
+    /// <param name="isArc">Whether a PNP id is an Arc discrete GPU.</param>
+    /// <param name="preferDiscrete">The GPU IGCL drives is discrete (true too when IGCL is unavailable), so the raw
+    /// settings follow the same card as the Curated tab.</param>
+    public static IntelAdapter Create(Func<string, bool> isArc, bool preferDiscrete) =>
+        new(Registry.LocalMachine, Order(PresentPnpIds(), isArc, preferDiscrete), EnumPath, DisplayClassPath);
+
+    /// <summary>The PNP ids with the preferred kind (Arc or integrated) first, otherwise in WMI order.</summary>
+    internal static IReadOnlyList<string> Order(IReadOnlyList<string> pnpIds, Func<string, bool> isArc, bool preferDiscrete) =>
+        [.. pnpIds.OrderBy(id => isArc(id) == preferDiscrete ? 0 : 1)];
 
     /// <param name="pnpIds">Present Intel display devices; the first whose driver key exists is used.</param>
     /// <param name="classPath">Tests point this at a fake tree; the path a device's Driver names is re-rooted onto it.</param>

@@ -85,7 +85,9 @@ public static class Hosting
         // Intel driver settings (page shown for Arc, Intel-only PCs, or by the Settings switch). DEBUG: APEXRIG_FAKE_INTEL=1.
         var fakeIntel = DebugFakeIntel.Create();
         s.AddSingleton<IIntelSettings>(_ => fakeIntel?.Settings ?? ApexRig.Windows.Intel.IgclSettings.Create());
-        s.AddSingleton<IIntelAdapter>(_ => fakeIntel?.Adapter ?? ApexRig.Windows.Intel.IntelAdapter.Create());
+        s.AddSingleton<IIntelAdapter>(sp => fakeIntel?.Adapter ?? ApexRig.Windows.Intel.IntelAdapter.Create(
+            ApexRig.Core.Intel.IntelCatalog.LoadArcDevices().IsArc,
+            sp.GetRequiredService<IIntelSettings>() is not { IsAvailable: true } igcl || igcl.IsDiscrete));
         s.AddSingleton(_ => new ApexRig.App.Intel.IntelDisplayIds(fakeIntel is null ? ApexRig.Windows.Intel.IntelAdapter.DisplayPnpIds() : []));
         s.AddSingleton(sp => new ApexRig.Core.Dynamic.IntelTweakSource(sp.GetRequiredService<IIntelSettings>(), sp.GetRequiredService<IIntelAdapter>(),
             ApexRig.Core.Intel.IntelCatalog.LoadCurated(), ApexRig.Core.Intel.IntelCatalog.LoadRawNames(),
