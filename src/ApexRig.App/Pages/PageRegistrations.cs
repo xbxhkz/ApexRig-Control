@@ -84,6 +84,11 @@ public static class PageRegistrations
             sp.GetRequiredService<SettingsStore>(), ApexRig.Core.Intel.IntelCatalog.LoadCurated(), ApexRig.Core.Intel.IntelCatalog.LoadRawNames(),
             ApexRig.Core.Intel.IntelCatalog.LoadArcDevices(), sp.GetRequiredService<ApexRig.App.Intel.IntelDisplayIds>(),
             sp.GetRequiredService<IFileDialogs>()));
+        s.AddSingleton(sp => new ApexRig.App.Intel.IntelDriverViewModel(sp.GetRequiredService<ApexRig.Core.IntelDriver.IIntelGpuInfo>(),
+            sp.GetRequiredService<IIntelSettings>(), ApexRig.Core.Intel.IntelCatalog.LoadArcDevices().IsArc,
+            sp.GetRequiredService<ICpuInfo>().Facts.Name, sp.GetRequiredService<ApexRig.Core.IntelDriver.IIntelDriverPipeline>(),
+            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(), sp.GetRequiredService<IDialogService>(),
+            sp.GetRequiredService<IFileDialogs>(), sp.GetRequiredService<CatalogState>(), ApexRig.App.Services.BrowserLauncher.Open));
         s.AddSingleton<IntelPage>();
         s.AddSingleton<SettingsViewModel>();
         s.AddSingleton<SettingsPage>();

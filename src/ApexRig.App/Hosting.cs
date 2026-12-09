@@ -93,6 +93,12 @@ public static class Hosting
             ApexRig.Core.Intel.IntelCatalog.LoadCurated(), ApexRig.Core.Intel.IntelCatalog.LoadRawNames(),
             new ApexRig.Core.Dynamic.DynamicRequestFile(Path.Combine(sp.GetRequiredService<DataPaths>().Root, "intel-requests.json"))));
         s.AddSingleton<ApexRig.Core.Dynamic.IDynamicTweakSource>(sp => sp.GetRequiredService<ApexRig.Core.Dynamic.IntelTweakSource>());
+        // Intel Driver tab: checks a downloaded package always; installing it with pnputil only when the build switch is on.
+        s.AddSingleton<ApexRig.Core.IntelDriver.IIntelGpuInfo>(_ => fakeIntel?.Gpus ?? new ApexRig.Windows.IntelDriver.IntelGpuInfo());
+        s.AddSingleton<ApexRig.Core.IntelDriver.IIntelDriverPipeline>(sp => new ApexRig.Core.IntelDriver.IntelDriverPipeline(
+            new ApexRig.Windows.IntelDriver.IntelSignature(), new ApexRig.Windows.NvidiaDriver.SevenZip(), new ApexRig.Windows.AmdDriver.PnpUtil(),
+            sp.GetRequiredService<ApexRig.Core.NvidiaDriver.IDiskSpace>(), sp.GetRequiredService<IRestorePoints>(), sp.GetRequiredService<IJournal>(),
+            SecureDirectory.EnsureAdminOnly, ApexRig.Windows.IntelDriver.IntelInstallerLauncher.StartAsync));
         // NVIDIA driver builder (Driver tab): lookup, download, verify, extract, slim and install.
         s.AddSingleton<ApexRig.Core.NvidiaDriver.IGpuInfo, ApexRig.Windows.NvidiaDriver.GpuInfo>();
         s.AddSingleton<ApexRig.Core.NvidiaDriver.IDriverCatalog>(_ => new ApexRig.Core.NvidiaDriver.DriverCatalogClient(new System.Net.Http.HttpClientHandler()));
